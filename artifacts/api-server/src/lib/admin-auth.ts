@@ -3,6 +3,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Request, RequestHandler, Response } from "express";
 import { db, suknaAdminSessions } from "@workspace/db";
 import { ShopError } from "./errors";
+import { logger } from "./logger";
 import {
   ADMIN_SESSION_COOKIE,
   ADMIN_SESSION_TTL_MS,
@@ -45,6 +46,11 @@ export async function authenticateAdmin(email: string, password: string): Promis
   const configuredPassword = process.env.ADMIN_PASSWORD ?? "";
   const secret = sessionSecret();
   if (!configuredEmail || configuredPassword.length < 14) {
+    logger.error({
+      adminEmailConfigured: Boolean(configuredEmail),
+      adminPasswordConfigured: Boolean(configuredPassword),
+      adminPasswordMeetsMinimum: configuredPassword.length >= 14,
+    }, "Admin sign-in configuration is incomplete");
     throw new ShopError(503, "إعدادات دخول الإدارة غير مكتملة. يرجى المحاولة لاحقاً.");
   }
 
