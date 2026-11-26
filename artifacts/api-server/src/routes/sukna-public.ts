@@ -8,8 +8,30 @@ import {
 import { randomUUID } from "node:crypto";
 import { categories, defaultSettings, initialProducts } from "../lib/sukna-catalog";
 import { databaseError, normalizePhone, requireAdmin, requireService, service, ShopError, uploadPath, validSupabaseUrl, verifyUpload } from "../lib/sukna-service";
+import { createOrRecoverOrder } from "../lib/order-idempotency";
 import { rateLimit } from "../middlewares/shop-security";
 const router: IRouter = Router();
+
+async function storedOrderConfirmation(client: ReturnType<typeof requireService>, key: string) {
+  const { data, error } = await client.from("sukna_orders").select("id,payload")
+    .eq("checkout_attempt_key", key).maybeSingle();
+  databaseError(error);
+  if (!data) return null;
+  const payload = data.payload as {
+    createdAt?: string;
+    grandTotalJod?: number;
+    items?: Array<{ productNameAr: string; priceJod: number; quantity: number; imageUrl: string | null }>;
+  };
+  return CreateOrderResponse.parse({
+    orderId: data.id,
+    status: "received",
+    grandTotalJod: payload.grandTotalJod,
+    createdAt: payload.createdAt,
+    items: payload.items?.map(({ productNameAr, priceJod, quantity, imageUrl }) => ({
+      productNameAr, priceJod, quantity, imageUrl,
+    })),
+  });
+}
 
 async function products() {
   if (!service) return ListProductsResponse.parse(initialProducts);
@@ -60,6 +82,12 @@ router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promis
   if (!parsed.success) throw new ShopError(400, "يرجى مراجعة بيانات الطلب والقياسات.");
   const client = requireService();
   const input = parsed.data;
+  const findExisting = () => storedOrderConfirmation(client, input.checkoutAttemptKey);
+  const existing = await findExisting();
+  if (existing) {
+    res.status(200).json(existing);
+    return;
+  }
   if (input.fullName.trim().split(/\s+/).length < 3) throw new ShopError(400, "يرجى إدخال الاسم الثلاثي.");
   if (input.paymentMethod === "cliq" && !input.cliqReference?.trim() && !input.receiptPath) throw new ShopError(400, "أرفق إيصال كليك أو رقم مرجع التحويل.");
   if (input.paymentMethod === "cliq") {
@@ -91,14 +119,25 @@ router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promis
     receiptPath: input.receiptPath ?? null, roomPhotoPath: input.roomPhotoPath ?? null, roomDimensions: input.roomDimensions ?? null,
     notes: input.notes ?? "", items, grandTotalJod, stage: "received", createdAt: now,
   };
-  const { error } = await client.from("sukna_orders").insert({ id: orderId, phone, stage: "received", payload, updated_at: now });
-  databaseError(error);
-  // Mark submitted upload references so they cannot be attached to another order.
-  for (const path of [input.receiptPath, input.roomPhotoPath].filter(Boolean)) {
-    await client.from("sukna_uploads").update({ claimed_order_id: orderId }).eq("object_path", path);
+  const confirmation = CreateOrderResponse.parse({ orderId, status: "received", grandTotalJod, createdAt: now, items });
+  const outcome = await createOrRecoverOrder(findExisting, async () => {
+    const { error } = await client.from("sukna_orders").insert({
+      id: orderId, checkout_attempt_key: input.checkoutAttemptKey, phone, stage: "received", payload, updated_at: now,
+    });
+    return { value: confirmation, error };
+  });
+  if ("error" in outcome) {
+    databaseError(outcome.error);
+    return;
   }
-  req.log.info({ orderId }, "Furniture order persisted");
-  res.status(201).json(CreateOrderResponse.parse({ orderId, status: "received", grandTotalJod, createdAt: now, items }));
+  if (!outcome.replayed) {
+    // Mark submitted upload references so they cannot be attached to another order.
+    for (const path of [input.receiptPath, input.roomPhotoPath].filter(Boolean)) {
+      await client.from("sukna_uploads").update({ claimed_order_id: orderId }).eq("object_path", path);
+    }
+  }
+  req.log.info({ orderId, replayed: outcome.replayed }, "Furniture order persisted");
+  res.status(outcome.replayed ? 200 : 201).json(outcome.value);
 });
 router.post("/orders/tracking", rateLimit("tracking", 15, 600000), async (req, res): Promise<void> => {
   const parsed = GetOrderTrackingBody.safeParse(req.body);

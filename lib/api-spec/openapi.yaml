@@ -122,6 +122,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderConfirmation"
+        "200":
+          description: Existing confirmation returned for a repeated checkout attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderConfirmation"
         "400":
           description: Invalid order
         "429":
@@ -630,6 +636,9 @@ components:
     OrderInput:
       type: object
       properties:
+        checkoutAttemptKey:
+          type: string
+          format: uuid
         fullName:
           type: string
           minLength: 6
@@ -676,7 +685,7 @@ components:
           maxItems: 20
           items:
             $ref: "#/components/schemas/OrderItemInput"
-      required: [fullName, phone, paymentMethod, items]
+      required: [checkoutAttemptKey, fullName, phone, paymentMethod, items]
     OrderConfirmation:
       type: object
       properties:

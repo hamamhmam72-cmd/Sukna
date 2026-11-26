@@ -217,6 +217,7 @@ export const createOrderBodyItemsMax = 20;
 
 
 export const CreateOrderBody = zod.object({
+  "checkoutAttemptKey": zod.uuid(),
   "fullName": zod.string().min(createOrderBodyFullNameMin).max(createOrderBodyFullNameMax),
   "phone": zod.string().min(createOrderBodyPhoneMin).max(createOrderBodyPhoneMax).regex(createOrderBodyPhoneRegExp),
   "paymentMethod": zod.enum(['cash', 'cliq']),

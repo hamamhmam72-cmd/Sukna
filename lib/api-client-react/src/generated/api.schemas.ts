@@ -232,6 +232,7 @@ export type OrderInputRoomDimensions = {
 } | null;
 
 export interface OrderInput {
+  checkoutAttemptKey: string;
   /**
      * @minLength 6
      * @maxLength 120

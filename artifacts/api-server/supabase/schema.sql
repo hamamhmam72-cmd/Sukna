@@ -10,12 +10,19 @@ create table if not exists public.sukna_products (
 );
 create table if not exists public.sukna_orders (
   id text primary key,
+  checkout_attempt_key text,
   phone text not null,
   stage text not null default 'received' check (stage in ('received','design','carpentry','finishing','ready','delivered')),
   payload jsonb not null check (jsonb_typeof(payload) = 'object'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Additive for projects that already have Sukna tables. NULL allows existing
+-- orders to remain unchanged; every newly submitted order supplies a key.
+alter table public.sukna_orders add column if not exists checkout_attempt_key text;
+create unique index if not exists sukna_orders_checkout_attempt_key_idx
+  on public.sukna_orders(checkout_attempt_key)
+  where checkout_attempt_key is not null;
 create table if not exists public.sukna_admins (
   user_id uuid primary key references auth.users(id) on delete cascade
 );

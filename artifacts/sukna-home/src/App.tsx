@@ -44,6 +44,41 @@ const stages: { id: OrderStage; label: string }[] = [
 type CartItem = OrderItemInput & { key: string; nameAr: string; price: number; image: string | null; woodTypeAr: string };
 type RoomData = { lengthCm: number; widthCm: number; heightCm: number; photoPath?: string };
 const money = (amount: number) => `${amount.toFixed(2)} د.أ`;
+const CHECKOUT_ATTEMPT_STORAGE_KEY = 'sukna-checkout-attempt';
+type CheckoutAttempt = { key: string; fingerprint: string };
+async function getCheckoutAttemptKey(
+  payload: Omit<OrderInput, 'checkoutAttemptKey'>,
+  receipt: File | null,
+  currentAttempt: { current: CheckoutAttempt | null },
+): Promise<string> {
+  const fingerprintInput = JSON.stringify({
+    ...payload,
+    receiptPath: null,
+    receiptFile: receipt ? [receipt.name, receipt.size, receipt.type, receipt.lastModified] : null,
+  });
+  const fingerprintBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprintInput));
+  const fingerprint = Array.from(new Uint8Array(fingerprintBytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (currentAttempt.current?.fingerprint === fingerprint) return currentAttempt.current.key;
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(CHECKOUT_ATTEMPT_STORAGE_KEY) || 'null') as { key?: string; fingerprint?: string } | null;
+    if (stored?.fingerprint === fingerprint && stored.key) {
+      currentAttempt.current = { key: stored.key, fingerprint };
+      return stored.key;
+    }
+    const key = crypto.randomUUID();
+    sessionStorage.setItem(CHECKOUT_ATTEMPT_STORAGE_KEY, JSON.stringify({ key, fingerprint }));
+    currentAttempt.current = { key, fingerprint };
+    return key;
+  } catch {
+    const key = crypto.randomUUID();
+    currentAttempt.current = { key, fingerprint };
+    return key;
+  }
+}
+function clearCheckoutAttemptKey(currentAttempt: { current: CheckoutAttempt | null }) {
+  currentAttempt.current = null;
+  try { sessionStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY); } catch { /* Storage may be unavailable in restricted browsers. */ }
+}
 const safeFile = (file: File, purpose: UploadInput['purpose']) =>
   file.size > 0 && file.size <= 10 * 1024 * 1024 &&
   (purpose === 'receipt'
@@ -304,6 +339,7 @@ function RoomPlanner() {
 }
 
 function CartPage() {
+  const checkoutAttempt = useRef<CheckoutAttempt | null>(null);
   const [cart,setCart] = useState<CartItem[]>([]);
   const [fullName,setFullName] = useState(''); const [phone,setPhone] = useState('');
   const [payment,setPayment] = useState<'cash'|'cliq'>('cash'); const [reference,setReference] = useState('');
@@ -329,8 +365,9 @@ function CartPage() {
     try {
       let path = '';
       if (receipt) path = await uploadFile(receipt,'receipt',upload.mutateAsync);
-      const payload: OrderInput = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,dimensions,notes,quantity})) };
-      const result = await createOrder.mutateAsync({data:payload});
+      const payload: Omit<OrderInput, 'checkoutAttemptKey'> = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,dimensions,notes,quantity})) };
+      const result = await createOrder.mutateAsync({data:{...payload, checkoutAttemptKey:await getCheckoutAttemptKey(payload,receipt,checkoutAttempt)}});
+      clearCheckoutAttemptKey(checkoutAttempt);
       const confirmedCart = cart.map((item,index) => ({
         ...item, price:result.items?.[index]?.priceJod ?? item.price,
         nameAr:result.items?.[index]?.productNameAr ?? item.nameAr,

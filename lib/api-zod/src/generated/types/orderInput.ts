@@ -10,6 +10,7 @@ import type { OrderInputRoomDimensions } from './orderInputRoomDimensions';
 import type { OrderItemInput } from './orderItemInput';
 
 export interface OrderInput {
+  checkoutAttemptKey: string;
   /**
      * @minLength 6
      * @maxLength 120
