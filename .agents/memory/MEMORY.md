@@ -1,2 +1,3 @@
 - [Sukna Home scope](sukna-home-scope.md) — Arabic furniture product; keep Supabase and furniture requirements ahead of unrelated NORV cafe guidance.
 - [Lazy 3D preview loading](lazy-3d-preview.md) — check a fresh proxied session when React errors differ between an open preview and screenshots.
+- [Sukna upload retention](sukna-upload-retention.md) — use a 30-day grace period for unclaimed receipt and room uploads; preserve every order reference.

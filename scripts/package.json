@@ -6,6 +6,8 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "sukna:setup": "tsx ./src/sukna-setup.ts",
+    "sukna:cleanup-uploads": "tsx ./src/sukna-upload-cleanup.ts",
+    "test": "node --experimental-strip-types --test src/sukna-upload-cleanup.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

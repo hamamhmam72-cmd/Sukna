@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type RequestHandler } from "express";
 import {
   GetPublicConfigResponse, ListProductsQueryParams, ListProductsResponse,
   GetProductParams, GetProductResponse, GetShowroomSummaryResponse,
@@ -7,10 +7,13 @@ import {
 } from "@workspace/api-zod";
 import { randomUUID } from "node:crypto";
 import { categories, defaultSettings, initialProducts } from "../lib/sukna-catalog";
-import { databaseError, normalizePhone, requireAdmin, requireService, service, ShopError, uploadPath, validSupabaseUrl, verifyUpload } from "../lib/sukna-service";
+import { databaseError, normalizePhone, previewUploadCleanup, requireAdmin, requireService, service, ShopError, uploadPath, validSupabaseUrl, verifyUpload } from "../lib/sukna-service";
 import { createOrRecoverOrder } from "../lib/order-idempotency";
 import { rateLimit } from "../middlewares/shop-security";
 const router: IRouter = Router();
+const adminOnly: RequestHandler = (req, res, next) => {
+  void requireAdmin(req, res, next).catch(next);
+};
 
 async function storedOrderConfirmation(client: ReturnType<typeof requireService>, key: string) {
   const { data, error } = await client.from("sukna_orders").select("id,payload")
@@ -127,13 +130,20 @@ router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promis
     return { value: confirmation, error };
   });
   if ("error" in outcome) {
+    if (outcome.error.code === "P0001" && outcome.error.message === "SUKNA_UPLOAD_UNAVAILABLE") {
+      throw new ShopError(400, "انتهت صلاحية أحد المرفقات أو يجري تنظيفه. يرجى رفعه مجدداً.");
+    }
     databaseError(outcome.error);
     return;
   }
   if (!outcome.replayed) {
-    // Mark submitted upload references so they cannot be attached to another order.
-    for (const path of [input.receiptPath, input.roomPhotoPath].filter(Boolean)) {
-      await client.from("sukna_uploads").update({ claimed_order_id: orderId }).eq("object_path", path);
+    // Keep pre-migration installs functional. Once schema.sql is applied, the
+    // database trigger has already made this claim atomically with the order.
+    const uploadPaths = [input.receiptPath, input.roomPhotoPath].filter((path): path is string => Boolean(path));
+    if (uploadPaths.length) {
+      const { error: claimError } = await client.from("sukna_uploads").update({ claimed_order_id: orderId })
+        .in("object_path", uploadPaths).is("claimed_order_id", null);
+      if (claimError) req.log.warn({ orderId }, "Order was saved but upload claim marker needs review");
     }
   }
   req.log.info({ orderId, replayed: outcome.replayed }, "Furniture order persisted");
@@ -169,4 +179,26 @@ router.post("/uploads/presign", rateLimit("uploads", 10, 3600000), async (req, r
   databaseError(recordError);
   res.status(201).json(CreateUploadUrlResponse.parse({ signedUrl: data.signedUrl, bucket, objectPath: path, token: data.token }));
 });
+
+router.post("/admin/uploads/cleanup-preview", rateLimit("upload-cleanup-preview", 5, 3600000), adminOnly, async (req, res): Promise<void> => {
+  const body = req.body as { graceDays?: unknown; limit?: unknown } | null;
+  const graceDays = body?.graceDays ?? 30;
+  const limit = body?.limit ?? 25;
+  if (!Number.isInteger(graceDays) || (graceDays as number) < 1 || (graceDays as number) > 365
+      || !Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 100) {
+    throw new ShopError(400, "مدة الاحتفاظ يجب أن تكون بين يوم و365 يوماً، والدفعة بين ملف و100 ملف.");
+  }
+  const report = await previewUploadCleanup(graceDays as number, limit as number);
+  req.log.info({
+    runId: report.runId,
+    graceDays: report.graceDays,
+    eligibleCount: report.eligibleCount,
+    candidateCount: report.candidateCount,
+    claimedSkippedCount: report.claimedSkippedCount,
+    orderReferenceSkippedCount: report.orderReferenceSkippedCount,
+    activeReservationSkippedCount: report.activeReservationSkippedCount,
+  }, "Sukna upload cleanup dry run recorded");
+  res.set("Cache-Control", "no-store").json(report);
+});
+
 export default router;

@@ -21,6 +21,97 @@ export function requireService(): SupabaseClient {
   if (!service) throw new ShopError(503, "الاتصال بقاعدة البيانات غير جاهز. لم يتم حفظ أي طلب؛ يرجى التواصل مع الورشة.");
   return service;
 }
+export type UploadCleanupCandidate = {
+  objectPath: string;
+  purpose: "receipt" | "room-photo";
+  expiresAt: string;
+  sizeBytes: number;
+};
+export type UploadCleanupPreview = {
+  runId: string;
+  dryRun: true;
+  graceDays: number;
+  cutoffAt: string;
+  limit: number;
+  eligibleCount: number;
+  candidateCount: number;
+  truncated: boolean;
+  claimedSkippedCount: number;
+  orderReferenceSkippedCount: number;
+  activeReservationSkippedCount: number;
+  candidates: UploadCleanupCandidate[];
+};
+
+export async function previewUploadCleanup(graceDays: number, limit: number): Promise<UploadCleanupPreview> {
+  const { data, error } = await requireService().rpc("sukna_upload_cleanup_preview", {
+    p_grace_days: graceDays,
+    p_limit: limit,
+  });
+  databaseError(error);
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new ShopError(503, "تعذر تجهيز تقرير تنظيف الملفات. يرجى المحاولة لاحقاً.");
+  }
+
+  const report = data as Record<string, unknown>;
+  const validCandidate = (candidate: unknown): candidate is UploadCleanupCandidate => {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
+    const file = candidate as Record<string, unknown>;
+    return typeof file.objectPath === "string"
+      && /^(receipt|room-photo)\/[a-f0-9-]{36}\.(jpg|png|webp|pdf|mp4|mov|webm)$/.test(file.objectPath)
+      && file.purpose === file.objectPath.split("/")[0]
+      && typeof file.expiresAt === "string"
+      && Number.isFinite(Date.parse(file.expiresAt))
+      && Number.isInteger(file.sizeBytes)
+      && (file.sizeBytes as number) > 0
+      && (file.sizeBytes as number) <= 10 * 1024 * 1024;
+  };
+  if (report.dryRun !== true
+      || typeof report.runId !== "string"
+      || !/^[a-f0-9-]{36}$/.test(report.runId)
+      || typeof report.cutoffAt !== "string"
+      || !Number.isFinite(Date.parse(report.cutoffAt))
+      || typeof report.graceDays !== "number"
+      || report.graceDays !== graceDays
+      || typeof report.limit !== "number"
+      || report.limit !== limit
+      || typeof report.eligibleCount !== "number"
+      || !Number.isInteger(report.eligibleCount)
+      || typeof report.candidateCount !== "number"
+      || !Number.isInteger(report.candidateCount)
+      || typeof report.claimedSkippedCount !== "number"
+      || !Number.isInteger(report.claimedSkippedCount)
+      || typeof report.orderReferenceSkippedCount !== "number"
+      || !Number.isInteger(report.orderReferenceSkippedCount)
+      || typeof report.activeReservationSkippedCount !== "number"
+      || !Number.isInteger(report.activeReservationSkippedCount)
+      || typeof report.truncated !== "boolean"
+      || report.eligibleCount < 0
+      || report.candidateCount < 0
+      || (report.claimedSkippedCount as number) < 0
+      || (report.orderReferenceSkippedCount as number) < 0
+      || (report.activeReservationSkippedCount as number) < 0
+      || (report.candidateCount as number) > limit
+      || !Array.isArray(report.candidates)
+      || report.candidates.length > limit
+      || report.candidateCount !== report.candidates.length
+      || !report.candidates.every(validCandidate)) {
+    throw new ShopError(503, "تعذر التحقق من تقرير تنظيف الملفات. لم يتم حذف أي ملف.");
+  }
+  return {
+    runId: report.runId,
+    dryRun: true,
+    graceDays: report.graceDays as number,
+    cutoffAt: report.cutoffAt,
+    limit: report.limit as number,
+    eligibleCount: report.eligibleCount as number,
+    candidateCount: report.candidateCount as number,
+    truncated: report.truncated,
+    claimedSkippedCount: report.claimedSkippedCount as number,
+    orderReferenceSkippedCount: report.orderReferenceSkippedCount as number,
+    activeReservationSkippedCount: report.activeReservationSkippedCount as number,
+    candidates: report.candidates as UploadCleanupCandidate[],
+  };
+}
 export function databaseError(error: { code?: string } | null): void {
   if (!error) return;
   throw new ShopError(503, "تعذر الوصول إلى بيانات المتجر. يرجى المحاولة لاحقاً أو التواصل مع الورشة.");

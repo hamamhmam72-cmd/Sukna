@@ -1,4 +1,4 @@
-export type OrderInsertError = { code?: string };
+export type OrderInsertError = { code?: string; message?: string };
 
 export type IdempotentOrderResult<T> =
   | { value: T; replayed: boolean }

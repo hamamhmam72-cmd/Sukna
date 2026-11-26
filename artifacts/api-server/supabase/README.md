@@ -36,8 +36,37 @@ is connected. These are illustrative designs and prices, not real stock or order
   CAPTCHA and signup policy before publishing.
 - In-process request quotas are a first-build limit, not a distributed rate limiter.
   Add a shared limiter before scaling to multiple server instances.
-- A production retention process should delete unclaimed expired upload records
-  and files; there is no automatic destructive cleanup job in this first build.
+- Unclaimed guest receipt and room uploads use a 30-day grace period after their
+  upload expiry, based on the workshop recommendation. Destructive execution is
+  fixed to 30 days; previews can compare other windows. Product images and any
+  path referenced by an order are never cleanup candidates.
+- `POST /api/admin/uploads/cleanup-preview` is a protected, rate-limited dry run.
+  It records an audit row and reports only random object paths, file purpose,
+  expiry, size and counts—never customer names or phone numbers.
+- The operator CLI defaults to dry-run and caps each batch at 100 files. A dry
+  run leaves Storage objects untouched:
+
+  ```sh
+  pnpm --filter @workspace/scripts run sukna:cleanup-uploads -- --dry-run --grace-days=30 --limit=25
+  ```
+
+- Review recorded reports in `public.sukna_upload_cleanup_runs`. The audit stores
+  only run metadata, aggregate counts and random object paths; it never stores
+  customer names or phone numbers.
+- Destructive cleanup is a manual operation only. After review and explicit
+  workshop approval of the grace period and production deletion, invoke:
+
+  ```sh
+  pnpm --filter @workspace/scripts run sukna:cleanup-uploads -- --execute --grace-days=30 --limit=25 --approve-grace-days=30 --approve-production-deletion
+  ```
+
+  The script requires the approval flags even when the target environment is
+  uncertain. There is no scheduled cleanup workflow, and deploying the API does
+  not delete files.
+- Order insertion claims referenced uploads atomically in PostgreSQL. Cleanup
+  reserves candidates before calling Storage, and checks the claim and all order
+  payload references again before removing metadata. Apply the schema change
+  before running either preview or cleanup.
 - Customer PII is limited to order name, phone, notes and optional room/receipt
   attachments. It is not placed in logs. Admin exports/deletions and a published
   retention/privacy policy still need a workshop-approved retention policy.
@@ -46,4 +75,7 @@ is connected. These are illustrative designs and prices, not real stock or order
 
 Supabase is an external database. Replit Publish does not apply this schema.
 Apply reviewed changes to the intended Supabase environment explicitly; do not
-silently switch the app to the provisioned Replit database.
+silently switch the app to the provisioned Replit database. Apply this schema
+before deploying the updated API, because checkout claim guards and cleanup
+preview depend on the added columns, tables and functions. Applying the schema
+does not delete any Storage objects.
