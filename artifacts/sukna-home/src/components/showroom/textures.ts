@@ -42,14 +42,35 @@ export function grainTexture(kind: 'wood' | 'flat' | 'stripe', size = 512) {
   g.fillStyle = '#f2f2f2';
   g.fillRect(0, 0, size, size);
   if (kind === 'wood') {
-    for (let i = 0; i < 160; i++) {
+    // Fine, gently varied bands read as wood grain without adding a larger map.
+    for (let i = 0; i < 190; i++) {
       const y = r() * size;
-      g.strokeStyle = `rgba(60,40,25,${0.04 + r() * 0.1})`;
-      g.lineWidth = 0.6 + r() * 2.4;
+      const phase = r() * Math.PI * 2;
+      const wave = 2 + r() * 5;
+      g.strokeStyle = `rgba(${i % 4 === 0 ? '255,245,228' : '54,35,22'},${0.025 + r() * 0.075})`;
+      g.lineWidth = 0.45 + r() * (i % 9 === 0 ? 2.2 : 1.2);
       g.beginPath();
       g.moveTo(0, y);
-      for (let x = 0; x <= size; x += 16) g.lineTo(x, y + Math.sin(x / (40 + r() * 60) + i) * (2 + r() * 4));
+      for (let x = 0; x <= size; x += 16) {
+        const drift = Math.sin(x / (48 + (i % 5) * 18) + phase) * wave;
+        g.lineTo(x, y + drift + Math.sin(x / 15 + phase) * 0.7);
+      }
       g.stroke();
+    }
+    // Sparse, subtle knots make large panels less mechanically uniform.
+    for (let i = 0; i < 5; i++) {
+      const x = 35 + r() * (size - 70), y = 35 + r() * (size - 70);
+      g.save();
+      g.translate(x, y);
+      g.rotate((r() - 0.5) * 0.4);
+      g.strokeStyle = 'rgba(58,38,24,0.11)';
+      g.lineWidth = 1;
+      for (let ring = 0; ring < 3; ring++) {
+        g.beginPath();
+        g.ellipse(0, 0, 3 + ring * 2.5, 7 + ring * 4, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.restore();
     }
   } else if (kind === 'stripe') {
     for (let x = 0; x < size; x += 6) {
@@ -85,7 +106,7 @@ export function parquetTexture(size = 1024) {
         const x = col * plankW + r() * plankW;
         g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 4, y + plankL / 3, x - 4, y + (2 * plankL) / 3, x, y + plankL); g.stroke();
       }
-      g.strokeStyle = 'rgba(60,35,15,.55)'; g.lineWidth = 2;
+      g.strokeStyle = 'rgba(60,35,15,.32)'; g.lineWidth = 1.5;
       g.strokeRect(col * plankW, y, plankW, plankL);
     }
   }

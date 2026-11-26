@@ -43,6 +43,93 @@ const privateUploadTypes = new Set([
   "video/webm",
 ]);
 
+export async function previewUploadCleanup(graceDays: number, limit: number): Promise<UploadCleanupPreview> {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - graceDays * 24 * 60 * 60 * 1000);
+  const oldRows = await db
+    .select()
+    .from(suknaUploads)
+    .where(and(
+      inArray(suknaUploads.purpose, ["receipt", "room-photo"]),
+      lte(suknaUploads.expiresAt, now),
+      lte(suknaUploads.createdAt, cutoff),
+    ))
+    .orderBy(asc(suknaUploads.createdAt))
+    .limit(5001);
+
+  const objectPaths = oldRows.map((row) => row.objectPath);
+  const referencedPaths = new Set<string>();
+  if (objectPaths.length) {
+    const references = await db
+      .select({ receiptPath: suknaOrders.receiptPath, roomPhotoPath: suknaOrders.roomPhotoPath })
+      .from(suknaOrders)
+      .where(or(
+        inArray(suknaOrders.receiptPath, objectPaths),
+        inArray(suknaOrders.roomPhotoPath, objectPaths),
+      ));
+    for (const reference of references) {
+      if (reference.receiptPath) referencedPaths.add(reference.receiptPath);
+      if (reference.roomPhotoPath) referencedPaths.add(reference.roomPhotoPath);
+    }
+  }
+
+  const activeReservationCutoff = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+  const claimedSkippedCount = oldRows.filter((row) => Boolean(row.claimedOrderId)).length;
+  const activeReservationSkippedCount = oldRows.filter((row) =>
+    !row.claimedOrderId && row.cleanupReservedAt && row.cleanupReservedAt > activeReservationCutoff,
+  ).length;
+  const orderReferenceSkippedCount = oldRows.filter((row) =>
+    !row.claimedOrderId
+    && !(row.cleanupReservedAt && row.cleanupReservedAt > activeReservationCutoff)
+    && referencedPaths.has(row.objectPath),
+  ).length;
+  const eligible = oldRows.filter((row) =>
+    !row.claimedOrderId
+    && !(row.cleanupReservedAt && row.cleanupReservedAt > activeReservationCutoff)
+    && !referencedPaths.has(row.objectPath),
+  );
+  const candidates = eligible.slice(0, limit).map((row) => ({
+    objectPath: row.objectPath,
+    purpose: row.purpose as "receipt" | "room-photo",
+    expiresAt: row.expiresAt.toISOString(),
+    sizeBytes: row.sizeBytes,
+  }));
+  const runId = randomUUID();
+  const report: UploadCleanupPreview = {
+    runId,
+    dryRun: true,
+    graceDays,
+    cutoffAt: cutoff.toISOString(),
+    limit,
+    eligibleCount: eligible.length,
+    candidateCount: candidates.length,
+    truncated: eligible.length > limit || oldRows.length > 5000,
+    claimedSkippedCount,
+    orderReferenceSkippedCount,
+    activeReservationSkippedCount,
+    candidates,
+  };
+  await db.insert(suknaUploadCleanupRuns).values({
+    id: runId,
+    dryRun: true,
+    state: "preview",
+    graceDays,
+    limit,
+    cutoffAt: cutoff,
+    eligibleCount: report.eligibleCount,
+    candidateCount: report.candidateCount,
+    truncated: report.truncated,
+    claimedSkippedCount,
+    orderReferenceSkippedCount,
+    activeReservationSkippedCount,
+    candidates,
+    finishedAt: now,
+  });
+  return report;
+}
+
+export const requireAdminHandler: RequestHandler = requireAdmin;
+
 export function databaseError(error: unknown): void {
   if (!error) return;
   const code = typeof error === "object" && error !== null && "code" in error
@@ -109,91 +196,3 @@ export async function verifyUpload(path: string | null | undefined, purpose: "re
     .limit(1);
   if (!upload) throw new ShopError(400, "انتهت صلاحية المرفق أو لم يكتمل رفعه. يرجى رفعه مجدداً.");
 }
-
-export async function previewUploadCleanup(graceDays: number, limit: number): Promise<UploadCleanupPreview> {
-  const now = new Date();
-  const cutoff = new Date(now.getTime() - graceDays * 24 * 60 * 60 * 1000);
-  const oldRows = await db
-    .select()
-    .from(suknaUploads)
-    .where(and(
-      inArray(suknaUploads.purpose, ["receipt", "room-photo"]),
-      lte(suknaUploads.expiresAt, now),
-      lte(suknaUploads.createdAt, cutoff),
-    ))
-    .orderBy(asc(suknaUploads.createdAt))
-    .limit(5001);
-
-  const objectPaths = oldRows.map((row) => row.objectPath);
-  const referencedPaths = new Set<string>();
-  if (objectPaths.length) {
-    const references = await db
-      .select({ receiptPath: suknaOrders.receiptPath, roomPhotoPath: suknaOrders.roomPhotoPath })
-      .from(suknaOrders)
-      .where(or(
-        inArray(suknaOrders.receiptPath, objectPaths),
-        inArray(suknaOrders.roomPhotoPath, objectPaths),
-      ));
-    for (const reference of references) {
-      if (reference.receiptPath) referencedPaths.add(reference.receiptPath);
-      if (reference.roomPhotoPath) referencedPaths.add(reference.roomPhotoPath);
-    }
-  }
-
-  const activeReservationCutoff = new Date(now.getTime() - 2 * 60 * 60 * 1000);
-  const claimedSkippedCount = oldRows.filter((row) => Boolean(row.claimedOrderId)).length;
-  const activeReservationSkippedCount = oldRows.filter((row) =>
-    !row.claimedOrderId && row.cleanupReservedAt && row.cleanupReservedAt > activeReservationCutoff,
-  ).length;
-  const orderReferenceSkippedCount = oldRows.filter((row) =>
-    !row.claimedOrderId
-    && !(row.cleanupReservedAt && row.cleanupReservedAt > activeReservationCutoff)
-    && referencedPaths.has(row.objectPath),
-  ).length;
-  const eligible = oldRows.filter((row) =>
-    !row.claimedOrderId
-    && !(row.cleanupReservedAt && row.cleanupReservedAt > activeReservationCutoff)
-    && !referencedPaths.has(row.objectPath),
-  );
-  const candidates = eligible.slice(0, limit).map((row) => ({
-    objectPath: row.objectPath,
-    purpose: row.purpose as "receipt" | "room-photo",
-    expiresAt: row.expiresAt.toISOString(),
-    sizeBytes: row.sizeBytes,
-  }));
-
-  const runId = randomUUID();
-  const report: UploadCleanupPreview = {
-    runId,
-    dryRun: true,
-    graceDays,
-    cutoffAt: cutoff.toISOString(),
-    limit,
-    eligibleCount: eligible.length,
-    candidateCount: candidates.length,
-    truncated: eligible.length > limit || oldRows.length > 5000,
-    claimedSkippedCount,
-    orderReferenceSkippedCount,
-    activeReservationSkippedCount,
-    candidates,
-  };
-  await db.insert(suknaUploadCleanupRuns).values({
-    id: runId,
-    dryRun: true,
-    state: "preview",
-    graceDays,
-    limit,
-    cutoffAt: cutoff,
-    eligibleCount: report.eligibleCount,
-    candidateCount: report.candidateCount,
-    truncated: report.truncated,
-    claimedSkippedCount,
-    orderReferenceSkippedCount,
-    activeReservationSkippedCount,
-    candidates,
-    finishedAt: now,
-  });
-  return report;
-}
-
-export const requireAdminHandler: RequestHandler = requireAdmin;

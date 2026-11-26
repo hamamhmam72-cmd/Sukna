@@ -66,7 +66,7 @@ export function Room({ night }: { night: boolean }) {
   const back = cz - d / 2, front = cz + d / 2;
   return <group>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, cz]} material={floor} receiveShadow><planeGeometry args={[w, d]} /></mesh>
-    <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, h, cz]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#f7f1e7" roughness={1} /></mesh>
+    <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, h, cz]}><planeGeometry args={[w, d]} /><meshStandardMaterial color={night ? '#a79a87' : '#f7f1e7'} emissive={night ? '#6d5139' : '#d6c6ac'} emissiveIntensity={night ? 0.06 : 0.2} roughness={1} /></mesh>
     <mesh position={[0, h / 2, back]} material={accent} receiveShadow><planeGeometry args={[w, h]} /></mesh>
     <mesh position={[-w / 2, h / 2, cz]} rotation={[0, Math.PI / 2, 0]} material={wall} receiveShadow><planeGeometry args={[d, h]} /></mesh>
     <mesh position={[w / 2, h / 2, cz]} rotation={[0, -Math.PI / 2, 0]} material={wall} receiveShadow><planeGeometry args={[d, h]} /></mesh>

@@ -27,12 +27,12 @@ export const findFinish = (hex?: string) =>
 export type Zone = 'home' | ProductCategory;
 
 export const ZONES: { id: Zone; label: string; cam: [number, number, number]; target: [number, number, number] }[] = [
-  { id: 'home', label: 'الرئيسية', cam: [2.6, 1.65, 3.3], target: [-0.3, 0.9, -0.6] },
-  { id: 'beds', label: 'التخوت', cam: [0.4, 1.55, 1.6], target: [-1.6, 0.6, -1.9] },
-  { id: 'bedroom-sets', label: 'غرف النوم', cam: [1.9, 1.7, 2.2], target: [-1.2, 0.8, -1.6] },
-  { id: 'desks', label: 'المكاتب', cam: [0.9, 1.5, 0.6], target: [2.3, 0.85, -1.2] },
-  { id: 'wardrobes', label: 'خزائن الملابس', cam: [-0.6, 1.6, 1.4], target: [-3.2, 1.2, 0.8] },
-  { id: 'shoe-cabinets', label: 'خزائن الأحذية', cam: [1.2, 1.3, 2.2], target: [3.2, 0.5, 1.4] },
+  { id: 'home', label: 'الرئيسية', cam: [2.55, 1.68, 3.15], target: [-0.25, 1.0, 0.25] },
+  { id: 'beds', label: 'التخوت', cam: [0.45, 1.68, 1.65], target: [-1.55, 1.05, -1.35] },
+  { id: 'bedroom-sets', label: 'غرف النوم', cam: [1.9, 1.68, 2.2], target: [-1.15, 1.05, -1.3] },
+  { id: 'desks', label: 'المكاتب', cam: [0.95, 1.68, 0.55], target: [2.3, 1.05, -1.25] },
+  { id: 'wardrobes', label: 'خزائن الملابس', cam: [-0.65, 1.68, 1.45], target: [-3.05, 1.25, 0.9] },
+  { id: 'shoe-cabinets', label: 'خزائن الأحذية', cam: [1.2, 1.68, 2.25], target: [3.0, 1.0, 1.45] },
 ];
 
 // Room bounds (camera never leaves): x [-3.6,3.6], z [-2.6,3.6], y [0.4,2.6]

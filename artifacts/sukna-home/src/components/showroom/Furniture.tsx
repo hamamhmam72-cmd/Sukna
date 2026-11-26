@@ -10,7 +10,14 @@ type Common = { finish: Finish; open: boolean; guides: boolean; reduced: boolean
 export function useFinishMaterial(finish: Finish) {
   const map = useMemo(() => grainTexture(finish.grain), [finish.grain]);
   useEffect(() => () => map.dispose(), [map]);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map, roughness: finish.roughness, metalness: 0.02 }), [map, finish.roughness]);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({
+    map,
+    roughnessMap: map,
+    bumpMap: finish.grain === 'wood' ? map : null,
+    bumpScale: finish.grain === 'wood' ? 0.012 : 0,
+    roughness: finish.roughness,
+    metalness: 0.015,
+  }), [map, finish.grain, finish.roughness]);
   const target = useMemo(() => new THREE.Color(finish.hex), [finish.hex]);
   // first paint immediately
   if (mat.userData.init !== true) { mat.color.copy(target); mat.userData.init = true; }

@@ -1,11 +1,11 @@
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AdaptiveDpr, ContactShadows, OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import * as THREE from 'three';
 import type { ComponentRef } from 'react';
 type OrbitControlsImpl = ComponentRef<typeof OrbitControls>;
 import type { ProductCategory } from '@workspace/api-client-react';
-import { Moon, Ruler, Sun, DoorOpen } from 'lucide-react';
+import { Moon, Ruler, Sun, DoorOpen, Play, Pause } from 'lucide-react';
 import { FINISHES, ZONES, findFinish, type Finish, type Zone } from './palette';
 import { Room } from './Room';
 import { Bed, Desk, Nightstand, ShoeCabinet, Wardrobe } from './Furniture';
@@ -56,10 +56,16 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-const MIN = new THREE.Vector3(-3.4, 0.5, -2.3);
-const MAX = new THREE.Vector3(3.4, 2.5, 3.5);
+const CAMERA_MIN = new THREE.Vector3(-3.4, 0.5, -2.3);
+const CAMERA_MAX = new THREE.Vector3(3.4, 2.5, 3.5);
+const TARGET_MIN = new THREE.Vector3(-3.2, 0.45, -2.35);
+const TARGET_MAX = new THREE.Vector3(3.2, 2.35, 3.25);
+const DAY_SUN = new THREE.Color('#fff0d8');
+const NIGHT_SUN = new THREE.Color('#8b9fc8');
+const DAY_AMBIENT = new THREE.Color('#f5eee2');
+const NIGHT_AMBIENT = new THREE.Color('#f0bf8e');
 
-function CameraRig({ zone, reduced }: { zone: Zone; reduced: boolean }) {
+function CameraRig({ zone, reduced, onUserAction }: { zone: Zone; reduced: boolean; onUserAction: () => void }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const { camera } = useThree();
   const goal = useMemo(() => ZONES.find((z) => z.id === zone) ?? ZONES[0], [zone]);
@@ -67,52 +73,74 @@ function CameraRig({ zone, reduced }: { zone: Zone; reduced: boolean }) {
   const camGoal = useMemo(() => new THREE.Vector3(...goal.cam), [goal]);
   const tgtGoal = useMemo(() => new THREE.Vector3(...goal.target), [goal]);
   useEffect(() => { moving.current = true; }, [goal]);
+  useEffect(() => {
+    const element = controls.current?.domElement;
+    if (!element) return;
+    const stop = () => {
+      moving.current = false;
+      onUserAction();
+    };
+    element.addEventListener('pointerdown', stop);
+    element.addEventListener('touchstart', stop, { passive: true });
+    element.addEventListener('wheel', stop, { passive: true });
+    return () => {
+      element.removeEventListener('pointerdown', stop);
+      element.removeEventListener('touchstart', stop);
+      element.removeEventListener('wheel', stop);
+    };
+  }, [onUserAction]);
   useFrame((_, dt) => {
     const c = controls.current;
     if (!c?.target || !camera?.position) return;
     if (moving.current) {
       if (reduced) { camera.position.copy(camGoal); c.target.copy(tgtGoal); moving.current = false; }
       else {
-        const k = 1 - Math.exp(-3.2 * dt);
+        // Exponential damping gives each zone change a slow, eased settle.
+        const k = 1 - Math.exp(-1.9 * dt);
         camera.position.lerp(camGoal, k);
         c.target.lerp(tgtGoal, k);
-        if (camera.position.distanceTo(camGoal) < 0.01) moving.current = false;
+        if (camera.position.distanceTo(camGoal) < 0.008 && c.target.distanceTo(tgtGoal) < 0.008) moving.current = false;
       }
     }
-    camera.position.clamp(MIN, MAX); // never clip through walls
+    c.target.clamp(TARGET_MIN, TARGET_MAX);
+    camera.position.clamp(CAMERA_MIN, CAMERA_MAX);
     c.update();
-    camera.position.clamp(MIN, MAX);
+    // Clamp again after OrbitControls applies damping, so user input cannot
+    // carry the camera outside the room-safe volume.
+    camera.position.clamp(CAMERA_MIN, CAMERA_MAX);
   });
   return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.08} enablePan={false}
     minDistance={0.8} maxDistance={4.2} minPolarAngle={Math.PI * 0.22} maxPolarAngle={Math.PI * 0.52}
     minAzimuthAngle={-Math.PI} maxAzimuthAngle={Math.PI}
-    onStart={() => { moving.current = false; }} />;
+    onStart={() => { moving.current = false; onUserAction(); }} />;
 }
 
 function Lights({ night }: { night: boolean }) {
   const sun = useRef<THREE.DirectionalLight>(null);
   const amb = useRef<THREE.HemisphereLight>(null);
+  const { gl } = useThree();
   useFrame((_, dt) => {
     const s = sun.current, a = amb.current;
     if (!s || !a) return;
-    s.intensity = THREE.MathUtils.damp(s.intensity, night ? 0.25 : 2.6, 3, dt);
-    s.color.lerp(new THREE.Color(night ? '#8ea2d6' : '#fff1dc'), 0.06);
-    a.intensity = THREE.MathUtils.damp(a.intensity, night ? 0.35 : 0.9, 3, dt);
-    a.color.lerp(new THREE.Color(night ? '#ffcf9a' : '#f6efe4'), 0.06);
+    s.intensity = THREE.MathUtils.damp(s.intensity, night ? 0.18 : 2.35, 3, dt);
+    s.color.lerp(night ? NIGHT_SUN : DAY_SUN, 1 - Math.exp(-2.5 * dt));
+    a.intensity = THREE.MathUtils.damp(a.intensity, night ? 0.38 : 0.82, 3, dt);
+    a.color.lerp(night ? NIGHT_AMBIENT : DAY_AMBIENT, 1 - Math.exp(-2.5 * dt));
+    gl.toneMappingExposure = THREE.MathUtils.damp(gl.toneMappingExposure, night ? 0.82 : 1.05, 2.5, dt);
   });
   return <>
-    <hemisphereLight ref={amb} args={['#f6efe4', '#8a6a4a', 0.9]} />
-    <directionalLight ref={sun} position={[6, 3.6, 0.8]} intensity={2.6} castShadow
+    <hemisphereLight ref={amb} args={['#f5eee2', '#8a6a4a', 0.82]} />
+    <directionalLight ref={sun} position={[6, 3.6, 0.8]} intensity={2.35} color="#fff0d8" castShadow
       shadow-mapSize={[1536, 1536]} shadow-bias={-0.0004} shadow-normalBias={0.03}
       shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={4} shadow-camera-bottom={-4} />
     {night && <>
-      <pointLight position={[-1.2, 2.6, 0.4]} intensity={1.4} distance={6} color="#ffbf80" />
-      <pointLight position={[2.3, 1.2, -1.3]} intensity={1.1} distance={3} color="#ffc98a" />
+      <pointLight position={[-1.2, 2.6, 0.4]} intensity={1.15} distance={6} color="#ffbf80" />
+      <pointLight position={[2.3, 1.2, -1.3]} intensity={0.9} distance={3} color="#ffc98a" />
     </>}
   </>;
 }
 
-function Scene({ zone, finish, night, guides, open, reduced, dims }: { zone: Zone; finish: Finish; night: boolean; guides: boolean; open: boolean; reduced: boolean; dims: { l: number; w: number; h: number } }) {
+function Scene({ zone, finish, night, guides, open, reduced, dims, onUserAction }: { zone: Zone; finish: Finish; night: boolean; guides: boolean; open: boolean; reduced: boolean; dims: { l: number; w: number; h: number }; onUserAction: () => void }) {
   const common = { finish, open, guides, reduced };
   const g = (z: Zone) => guides && (zone === z || zone === 'home' || (zone === 'bedroom-sets' && z === 'beds'));
   return <>
@@ -124,8 +152,8 @@ function Scene({ zone, finish, night, guides, open, reduced, dims }: { zone: Zon
     <group position={[2.4, 0, -1.9]}><Desk {...common} guides={g('desks')} /></group>
     <group position={[-3.45, 0, 1.0]} rotation={[0, Math.PI / 2, 0]}><Wardrobe {...common} guides={g('wardrobes')} /></group>
     <group position={[3.5, 0, 1.4]} rotation={[0, -Math.PI / 2, 0]}><ShoeCabinet {...common} guides={g('shoe-cabinets')} /></group>
-    <ContactShadows position={[0, 0.008, 0.5]} scale={8} blur={2.4} opacity={night ? 0.5 : 0.35} far={2} resolution={512} frames={1} />
-    <CameraRig zone={zone} reduced={reduced} />
+    <ContactShadows position={[0, 0.01, 0.5]} scale={8} blur={2.8} opacity={night ? 0.48 : 0.38} far={2.4} resolution={512} frames={1} />
+    <CameraRig zone={zone} reduced={reduced} onUserAction={onUserAction} />
   </>;
 }
 
@@ -157,6 +185,8 @@ export default function Showroom3D({ category, color, dimensions, className = ''
   const [night, setNight] = useState(false);
   const [guides, setGuides] = useState(false);
   const [open, setOpen] = useState(false);
+  const [tour, setTour] = useState(false);
+  const tourActive = useRef(false);
   const [ready, setReady] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
   const [sceneAttempt, setSceneAttempt] = useState(0);
@@ -164,7 +194,6 @@ export default function Showroom3D({ category, color, dimensions, className = ''
   const [dpr, setDpr] = useState<[number, number]>([1, 1.6]);
   const [gl] = useState(() => (typeof window === 'undefined' ? false : webglAvailable()));
 
-  useEffect(() => { if (category) setZone(category); }, [category]);
   useEffect(() => { if (color) setFinish(findFinish(color)); }, [color]);
   useEffect(() => {
     const canvas = rendererRef.current?.domElement;
@@ -183,6 +212,33 @@ export default function Showroom3D({ category, color, dimensions, className = ''
   }, [dimensions?.lengthCm, dimensions?.widthCm, dimensions?.heightCm]);
 
   const pick = (f: Finish) => { setFinish(f); onColorChange?.({ nameAr: f.nameAr, hex: f.hex }); };
+  const stopTour = useCallback(() => {
+    tourActive.current = false;
+    setTour(false);
+  }, []);
+  useEffect(() => {
+    if (!category) return;
+    stopTour();
+    setZone(category);
+  }, [category, stopTour]);
+  const handleCameraInput = useCallback(() => {
+    if (tourActive.current) stopTour();
+  }, [stopTour]);
+  const toggleTour = () => {
+    const next = !tourActive.current;
+    tourActive.current = next;
+    setTour(next);
+  };
+  useEffect(() => {
+    if (!tour || reduced) return;
+    const interval = window.setInterval(() => {
+      setZone((current) => {
+        const index = ZONES.findIndex((item) => item.id === current);
+        return ZONES[(index + 1) % ZONES.length].id;
+      });
+    }, 8000);
+    return () => window.clearInterval(interval);
+  }, [tour, reduced]);
   const retryScene = () => {
     rendererRef.current = null;
     setSceneFailed(false);
@@ -196,15 +252,15 @@ export default function Showroom3D({ category, color, dimensions, className = ''
        {!gl ? <Fallback message="متصفحك لا يدعم العرض ثلاثي الأبعاد. هذه صورة مرجعية للقطعة." /> :
         sceneFailed ? <SceneFallback onRetry={retryScene} /> :
         <SceneBoundary key={sceneAttempt} onError={() => setSceneFailed(true)} fallback={null}>
-          <Canvas fallback={<span>معاينة سرير سكنى</span>} shadows dpr={dpr} camera={{ position: [2.6, 1.65, 3.3], fov: 52, near: 0.05, far: 30 }}
-            gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: night ? 0.85 : 1.05, outputColorSpace: THREE.SRGBColorSpace, powerPreference: 'high-performance' }}
+          <Canvas fallback={<span>معاينة سرير سكنى</span>} shadows dpr={dpr} camera={{ position: [2.55, 1.68, 3.15], fov: 52, near: 0.05, far: 30 }}
+            gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: THREE.SRGBColorSpace, powerPreference: 'high-performance' }}
             onCreated={({ gl: r }) => { rendererRef.current = r; r.shadowMap.type = THREE.PCFShadowMap; setReady(true); }}
             frameloop={reduced ? 'demand' : 'always'}>
-            <color attach="background" args={[night ? '#1d2230' : '#efe7da']} />
+              <color attach="background" args={[night ? '#27242a' : '#efe7da']} />
             <PerformanceMonitor onDecline={() => setDpr([0.75, 1])} onIncline={() => setDpr([1, 1.6])} />
             <AdaptiveDpr pixelated={false} />
             <Suspense fallback={null}>
-              <Scene zone={zone} finish={finish} night={night} guides={guides} open={open} reduced={reduced} dims={dims} />
+              <Scene zone={zone} finish={finish} night={night} guides={guides} open={open} reduced={reduced} dims={dims} onUserAction={handleCameraInput} />
             </Suspense>
           </Canvas>
         </SceneBoundary>}
@@ -213,7 +269,7 @@ export default function Showroom3D({ category, color, dimensions, className = ''
 
     {/* Zones */}
     <nav aria-label="مناطق المعرض" className="pointer-events-auto absolute inset-x-3 top-3 flex gap-1.5 overflow-x-auto pb-1">
-      {ZONES.map((z) => <button key={z.id} type="button" onClick={() => setZone(z.id)} aria-pressed={zone === z.id} className={btn(zone === z.id)} data-testid={`button-zone-${z.id}`}>{z.label}</button>)}
+      {ZONES.map((z) => <button key={z.id} type="button" onClick={() => { stopTour(); setZone(z.id); }} aria-pressed={zone === z.id} className={btn(zone === z.id)} data-testid={`button-zone-${z.id}`}>{z.label}</button>)}
     </nav>
 
     {/* Toggles */}
@@ -221,6 +277,9 @@ export default function Showroom3D({ category, color, dimensions, className = ''
       <button type="button" onClick={() => setNight((n) => !n)} aria-pressed={night} className={btn(night)} data-testid="button-toggle-night">{night ? <Moon size={14} /> : <Sun size={14} />}{night ? 'مساء دافئ' : 'نهار'}</button>
       <button type="button" onClick={() => setGuides((v) => !v)} aria-pressed={guides} className={btn(guides)} data-testid="button-toggle-guides"><Ruler size={14} />القياسات</button>
       <button type="button" onClick={() => setOpen((v) => !v)} aria-pressed={open} className={btn(open)} data-testid="button-toggle-doors"><DoorOpen size={14} />{open ? 'إغلاق الأبواب' : 'فتح الأبواب والأدراج'}</button>
+      <button type="button" onClick={toggleTour} aria-pressed={tour} aria-label={tour ? 'إيقاف الجولة التلقائية' : 'بدء الجولة التلقائية'} disabled={reduced} className={`${btn(tour)} disabled:cursor-not-allowed disabled:opacity-60`} data-testid="button-toggle-tour">
+        {tour ? <Pause size={14} /> : <Play size={14} />}{tour ? 'إيقاف الجولة' : 'جولة تلقائية'}
+      </button>
     </div>
 
     {/* Swatches */}
