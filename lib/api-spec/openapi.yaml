@@ -3,13 +3,21 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Sukna Home product, order, tracking, and workshop API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: catalog
+    description: Public product catalog and showroom
+  - name: orders
+    description: Customer orders and status tracking
+  - name: uploads
+    description: Secure customer and admin file uploads
+  - name: admin
+    description: Authenticated workshop administration
 paths:
   /healthz:
     get:
@@ -24,7 +32,351 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /public/config:
+    get:
+      operationId: getPublicConfig
+      tags: [catalog]
+      summary: Get safe public storefront configuration
+      responses:
+        "200":
+          description: Public app configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicConfig"
+  /products:
+    get:
+      operationId: listProducts
+      tags: [catalog]
+      summary: List visible furniture products
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProductCategory"
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 80
+      responses:
+        "200":
+          description: Product catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+  /products/{productId}:
+    get:
+      operationId: getProduct
+      tags: [catalog]
+      summary: Get one visible product
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+      responses:
+        "200":
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          description: Product not found
+  /showroom/summary:
+    get:
+      operationId: getShowroomSummary
+      tags: [catalog]
+      summary: Get storefront category counts and featured products
+      responses:
+        "200":
+          description: Showroom summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShowroomSummary"
+  /orders:
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Submit a furniture order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderInput"
+      responses:
+        "201":
+          description: Order accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderConfirmation"
+        "400":
+          description: Invalid order
+        "429":
+          description: Too many order submissions
+  /orders/tracking:
+    post:
+      operationId: getOrderTracking
+      tags: [orders]
+      summary: Look up public order progress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackingLookupInput"
+      responses:
+        "200":
+          description: Order progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderTracking"
+        "404":
+          description: No matching order
+        "429":
+          description: Too many lookup attempts
+  /uploads/presign:
+    post:
+      operationId: createUploadUrl
+      tags: [uploads]
+      summary: Create a short-lived upload URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadInput"
+      responses:
+        "201":
+          description: Upload destination
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrl"
+        "400":
+          description: Unsupported file or purpose
+        "429":
+          description: Upload limit reached
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Get workshop overview
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Workshop overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboard"
+        "401":
+          description: Admin sign-in required
+  /admin/orders:
+    get:
+      operationId: listAdminOrders
+      tags: [admin]
+      summary: List orders for workshop staff
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: stage
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OrderStage"
+      responses:
+        "200":
+          description: Workshop orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminOrder"
+        "401":
+          description: Admin sign-in required
+  /admin/orders/{orderId}/stage:
+    patch:
+      operationId: updateOrderStage
+      tags: [admin]
+      summary: Advance or change an order stage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 48
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderStageInput"
+      responses:
+        "200":
+          description: Updated order stage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOrder"
+        "401":
+          description: Admin sign-in required
+        "404":
+          description: Order not found
+  /admin/products:
+    get:
+      operationId: listAdminProducts
+      tags: [admin]
+      summary: List all products for workshop staff
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+        "401":
+          description: Admin sign-in required
+    post:
+      operationId: createProduct
+      tags: [admin]
+      summary: Add a catalog product
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "201":
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "401":
+          description: Admin sign-in required
+  /admin/products/{productId}:
+    patch:
+      operationId: updateProduct
+      tags: [admin]
+      summary: Update a catalog product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductUpdate"
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "401":
+          description: Admin sign-in required
+        "404":
+          description: Product not found
+    delete:
+      operationId: deleteProduct
+      tags: [admin]
+      summary: Remove a catalog product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+      responses:
+        "204":
+          description: Product removed
+        "401":
+          description: Admin sign-in required
+        "404":
+          description: Product not found
+  /admin/settings:
+    get:
+      operationId: getAdminSettings
+      tags: [admin]
+      summary: Read payment and delivery settings
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Workshop settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShopSettings"
+        "401":
+          description: Admin sign-in required
+    put:
+      operationId: updateAdminSettings
+      tags: [admin]
+      summary: Update payment and delivery settings
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShopSettingsInput"
+      responses:
+        "200":
+          description: Saved workshop settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShopSettings"
+        "401":
+          description: Admin sign-in required
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +385,503 @@ components:
           type: string
       required:
         - status
+    ProductCategory:
+      type: string
+      enum: [beds, desks, bedroom-sets, wardrobes, shoe-cabinets]
+    ProductStage:
+      type: string
+      enum: [received, design, carpentry, finishing, ready, delivered]
+    ProductSwatch:
+      type: object
+      properties:
+        id:
+          type: string
+        nameAr:
+          type: string
+          minLength: 1
+          maxLength: 40
+        hex:
+          type: string
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        finish:
+          type: string
+          maxLength: 40
+      required: [id, nameAr, hex, finish]
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        nameAr:
+          type: string
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        descriptionAr:
+          type: string
+        imageUrl:
+          type: ["string", "null"]
+        images:
+          type: array
+          items:
+            type: string
+            maxLength: 300
+        basePriceJod:
+          type: number
+          minimum: 0
+        standardDimensions:
+          type: string
+        woodTypeAr:
+          type: string
+        thicknessMm:
+          type: ["number", "null"]
+        available:
+          type: boolean
+        featured:
+          type: boolean
+        swatches:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSwatch"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - slug
+        - nameAr
+        - category
+        - descriptionAr
+        - imageUrl
+        - images
+        - basePriceJod
+        - standardDimensions
+        - woodTypeAr
+        - thicknessMm
+        - available
+        - featured
+        - swatches
+        - createdAt
+    ProductInput:
+      type: object
+      properties:
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 80
+          pattern: "^[a-z0-9-]+$"
+        nameAr:
+          type: string
+          minLength: 2
+          maxLength: 100
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        descriptionAr:
+          type: string
+          maxLength: 2000
+        imageUrl:
+          type: ["string", "null"]
+        images:
+          type: array
+          maxItems: 12
+          items:
+            type: string
+            maxLength: 300
+        basePriceJod:
+          type: number
+          minimum: 0
+          maximum: 100000
+        standardDimensions:
+          type: string
+          maxLength: 120
+        woodTypeAr:
+          type: string
+          maxLength: 80
+        thicknessMm:
+          type: ["number", "null"]
+          minimum: 1
+          maximum: 100
+        available:
+          type: boolean
+        featured:
+          type: boolean
+        swatches:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ProductSwatch"
+      required:
+        - slug
+        - nameAr
+        - category
+        - descriptionAr
+        - basePriceJod
+        - standardDimensions
+        - woodTypeAr
+        - available
+        - featured
+        - swatches
+    ProductUpdate:
+      type: object
+      properties:
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 80
+          pattern: "^[a-z0-9-]+$"
+        nameAr:
+          type: string
+          minLength: 2
+          maxLength: 100
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        descriptionAr:
+          type: string
+          maxLength: 2000
+        imageUrl:
+          type: ["string", "null"]
+        images:
+          type: array
+          maxItems: 12
+          items:
+            type: string
+            maxLength: 300
+        basePriceJod:
+          type: number
+          minimum: 0
+          maximum: 100000
+        standardDimensions:
+          type: string
+          maxLength: 120
+        woodTypeAr:
+          type: string
+          maxLength: 80
+        thicknessMm:
+          type: ["number", "null"]
+          minimum: 1
+          maximum: 100
+        available:
+          type: boolean
+        featured:
+          type: boolean
+        swatches:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ProductSwatch"
+    ShowroomSummary:
+      type: object
+      properties:
+        productCount:
+          type: integer
+        categoryCounts:
+          type: array
+          items:
+            type: object
+            properties:
+              category:
+                $ref: "#/components/schemas/ProductCategory"
+              count:
+                type: integer
+            required: [category, count]
+        featuredProducts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+      required: [productCount, categoryCounts, featuredProducts]
+    OrderItemInput:
+      type: object
+      properties:
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 80
+        colorNameAr:
+          type: string
+          maxLength: 40
+        colorHex:
+          type: string
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        dimensions:
+          type: object
+          properties:
+            lengthCm:
+              type: number
+              minimum: 1
+              maximum: 2000
+            widthCm:
+              type: number
+              minimum: 1
+              maximum: 2000
+            heightCm:
+              type: number
+              minimum: 1
+              maximum: 2000
+          required: [lengthCm, widthCm, heightCm]
+        notes:
+          type: string
+          maxLength: 1000
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 10
+      required: [productId, colorNameAr, colorHex, dimensions, quantity]
+    OrderInput:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 6
+          maxLength: 120
+        phone:
+          type: string
+          minLength: 8
+          maxLength: 20
+          pattern: "^\\+?[0-9][0-9 ()-]{7,18}$"
+        paymentMethod:
+          type: string
+          enum: [cash, cliq]
+        cliqReference:
+          type: ["string", "null"]
+          maxLength: 120
+        receiptPath:
+          type: ["string", "null"]
+          maxLength: 300
+        roomPhotoPath:
+          type: ["string", "null"]
+          maxLength: 300
+        roomDimensions:
+          type: ["object", "null"]
+          properties:
+            lengthCm:
+              type: number
+              minimum: 1
+              maximum: 5000
+            widthCm:
+              type: number
+              minimum: 1
+              maximum: 5000
+            heightCm:
+              type: number
+              minimum: 1
+              maximum: 1000
+          required: [lengthCm, widthCm, heightCm]
+        notes:
+          type: string
+          maxLength: 2000
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/OrderItemInput"
+      required: [fullName, phone, paymentMethod, items]
+    OrderConfirmation:
+      type: object
+      properties:
+        orderId:
+          type: string
+        status:
+          $ref: "#/components/schemas/OrderStage"
+        grandTotalJod:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+      required: [orderId, status, grandTotalJod, createdAt]
+    OrderStage:
+      type: string
+      enum: [received, design, carpentry, finishing, ready, delivered]
+    OrderTracking:
+      type: object
+      properties:
+        orderId:
+          type: string
+        currentStage:
+          $ref: "#/components/schemas/OrderStage"
+        updatedAt:
+          type: string
+          format: date-time
+      required: [orderId, currentStage, updatedAt]
+    TrackingLookupInput:
+      type: object
+      properties:
+        orderId:
+          type: string
+          minLength: 8
+          maxLength: 48
+        phone:
+          type: string
+          minLength: 8
+          maxLength: 20
+          pattern: "^\\+?[0-9][0-9 ()-]{7,18}$"
+      required: [orderId, phone]
+    UploadInput:
+      type: object
+      properties:
+        purpose:
+          type: string
+          enum: [receipt, room-photo, product-image]
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        contentType:
+          type: string
+          maxLength: 100
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 10485760
+      required: [purpose, fileName, contentType, sizeBytes]
+    UploadUrl:
+      type: object
+      properties:
+        signedUrl:
+          type: string
+        bucket:
+          type: string
+        objectPath:
+          type: string
+        token:
+          type: string
+      required: [signedUrl, bucket, objectPath, token]
+    PublicConfig:
+      type: object
+      properties:
+        supabaseUrl:
+          type: string
+        supabaseAnonKey:
+          type: string
+        whatsappPhone:
+          type: string
+      required: [supabaseUrl, supabaseAnonKey, whatsappPhone]
+    AdminDashboard:
+      type: object
+      properties:
+        totalOrders:
+          type: integer
+        pendingOrders:
+          type: integer
+        totalProducts:
+          type: integer
+        stages:
+          type: array
+          items:
+            type: object
+            properties:
+              stage:
+                $ref: "#/components/schemas/OrderStage"
+              count:
+                type: integer
+            required: [stage, count]
+        recentOrders:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminOrder"
+      required: [totalOrders, pendingOrders, totalProducts, stages, recentOrders]
+    AdminOrder:
+      type: object
+      properties:
+        orderId:
+          type: string
+        fullName:
+          type: string
+        phone:
+          type: string
+        paymentMethod:
+          type: string
+          enum: [cash, cliq]
+        cliqReference:
+          type: ["string", "null"]
+        receiptPath:
+          type: ["string", "null"]
+        roomPhotoPath:
+          type: ["string", "null"]
+        roomDimensions:
+          type: ["object", "null"]
+          properties:
+            lengthCm:
+              type: number
+            widthCm:
+              type: number
+            heightCm:
+              type: number
+        notes:
+          type: ["string", "null"]
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productId:
+                type: string
+              productNameAr:
+                type: string
+              colorNameAr:
+                type: string
+              dimensionsText:
+                type: string
+              priceJod:
+                type: number
+              quantity:
+                type: integer
+              imageUrl:
+                type: ["string", "null"]
+              woodTypeAr:
+                type: string
+              thicknessMm:
+                type: ["number", "null"]
+            required: [productId, productNameAr, colorNameAr, dimensionsText, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
+        grandTotalJod:
+          type: number
+        stage:
+          $ref: "#/components/schemas/OrderStage"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - orderId
+        - fullName
+        - phone
+        - paymentMethod
+        - cliqReference
+        - receiptPath
+        - roomPhotoPath
+        - roomDimensions
+        - notes
+        - items
+        - grandTotalJod
+        - stage
+        - createdAt
+    OrderStageInput:
+      type: object
+      properties:
+        stage:
+          $ref: "#/components/schemas/OrderStage"
+      required: [stage]
+    ShopSettings:
+      type: object
+      properties:
+        cliqAlias:
+          type: string
+        cliqInstructionsAr:
+          type: string
+        deliveryLeadTimeAr:
+          type: string
+      required: [cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+    ShopSettingsInput:
+      type: object
+      properties:
+        cliqAlias:
+          type: string
+          maxLength: 100
+        cliqInstructionsAr:
+          type: string
+          maxLength: 1000
+        deliveryLeadTimeAr:
+          type: string
+          maxLength: 300
+      required: [cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
 
