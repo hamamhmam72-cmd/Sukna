@@ -31,6 +31,8 @@ import type {
 const queryClient = new QueryClient();
 const Showroom3D = lazy(() => import('@/components/showroom'));
 const ASSET = `${import.meta.env.BASE_URL}assets/`;
+const DEFAULT_WHATSAPP_PHONE = '962798857367';
+const whatsappPhone = (phone?: string | null) => phone?.replace(/\D/g, '') || DEFAULT_WHATSAPP_PHONE;
 const categories: { id: ProductCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'كل القطع' }, { id: 'beds', label: 'تخوت' }, { id: 'desks', label: 'مكاتب' },
   { id: 'bedroom-sets', label: 'غرف نوم' }, { id: 'wardrobes', label: 'خزائن ملابس' },
@@ -136,7 +138,7 @@ function Footer() {
   return <footer className="mt-20 bg-[#203b5e] text-[#f4eddf]">
     <div className="mx-auto grid max-w-[1440px] gap-8 px-5 py-12 md:grid-cols-[1.2fr_1fr_1fr] md:px-10">
       <div><p className="text-xl font-semibold tracking-widest">SUKNA HOME</p><p className="arabic mt-3 max-w-sm text-sm leading-7 text-[#d8d0c1]">أثاث يُفصّل على احتياجك، ويُصنع في ورشتنا بعناية.</p></div>
-      <div className="arabic"><h2 className="font-semibold">نحن هنا لمساعدتك</h2><p className="mt-3 text-sm text-[#d8d0c1]">عمّان، الأردن</p><a className="mt-2 inline-block text-sm text-[#e8bc7d] underline underline-offset-4" href="tel:0781764789">0781764789</a></div>
+      <div className="arabic"><h2 className="font-semibold">نحن هنا لمساعدتك</h2><p className="mt-3 text-sm text-[#d8d0c1]">عمّان، الأردن</p><a className="mt-2 inline-block text-sm text-[#e8bc7d] underline underline-offset-4" href="tel:+962798857367">0798857367</a></div>
       <div className="arabic"><h2 className="font-semibold">من الورشة إلى بيتك</h2><p className="mt-3 text-sm leading-7 text-[#d8d0c1]">كل قطعة تبدأ بفكرة، ثم قياس مضبوط، ثم يد حرفي تعرف الخشب.</p></div>
     </div>
     <div className="border-t border-white/15 px-5 py-4 text-center text-xs text-[#d8d0c1]">Developer: Hammam Alhawamdeh | 0781764789 | جميع الحقوق محفوظة © 2026</div>
@@ -145,7 +147,7 @@ function Footer() {
 
 function WhatsApp() {
   const { data } = useGetPublicConfig({ query: { queryKey: getGetPublicConfigQueryKey() } });
-  const phone = data?.whatsappPhone?.replace(/\D/g, '') || '962781764789';
+  const phone = whatsappPhone(data?.whatsappPhone);
   return <a href={`https://wa.me/${phone}?text=${encodeURIComponent('مرحباً سكنى هوم، أود الاستفسار عن تفصيل الأثاث.')}`} target="_blank" rel="noreferrer" aria-label="تواصل معنا عبر واتساب" className="fixed bottom-5 left-5 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-[#d9cbb5] bg-[#f7f0e4] text-[#203b5e] shadow-lg transition-transform hover:-translate-y-1"><Armchair size={24} /></a>;
 }
 
@@ -398,13 +400,13 @@ function CartPage() {
        const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;justify-content:space-between}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش'}</p>${confirmedCart.map(item=>`<div class="line"><span>${escapeHtml(item.nameAr)}<br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm?`${item.thicknessMm} ملم`:'حسب تحديد الورشة'} · ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}</small></span><b>${money(item.price*item.quantity)}</b></div>`).join('')}<h2>المجموع: ${money(result.grandTotalJod)}</h2><p>${escapeHtml(notes)}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
       setReceiptHtml(receiptHtml);
        const message = `طلب سكنى هوم ${result.orderId}\nالاسم: ${fullName}\nالهاتف: ${phone}\nالدفع: ${payment === 'cliq' ? 'كليك' : 'كاش'}\n${confirmedCart.map((item) => `${item.nameAr} | ${item.colorNameAr} | ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم | العدد ${item.quantity} | ${(item.price*item.quantity).toFixed(2)} د.أ`).join('\n')}\nالإجمالي: ${money(result.grandTotalJod)}\nملاحظات: ${notes}\nسأرفق ملف PDF الذي تم تنزيله.`;
-      if (dispatchWindow) dispatchWindow.location.replace(`https://wa.me/962781764789?text=${encodeURIComponent(message)}`);
+      if (dispatchWindow) dispatchWindow.location.replace(`https://wa.me/${whatsappPhone(config?.whatsappPhone)}?text=${encodeURIComponent(message)}`);
       try { await downloadOrderPdf(result, payload, confirmedCart); }
       catch { setError('تم حفظ الطلب، لكن تعذر تنزيل PDF تلقائياً. استخدم زر تنزيل الملخص أدناه.'); }
     } catch(err) { dispatchWindow?.close(); setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب. حاول مرة أخرى.'); }
   };
   if (confirmation) {
-    const wa = config?.whatsappPhone?.replace(/\D/g,'');
+    const wa = whatsappPhone(config?.whatsappPhone);
     const waText = `مرحباً سكنى هوم، أرسلت طلب رقم ${confirmation.orderId}. الاسم: ${fullName}، الإجمالي: ${money(confirmation.grandTotalJod)}. سأرفق ملخص الطلب.`;
     const printReceipt = () => {
       void downloadOrderPdf(confirmation, {fullName,phone,paymentMethod:payment,notes},cart).catch(() => {

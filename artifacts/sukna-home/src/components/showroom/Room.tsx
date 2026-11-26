@@ -91,7 +91,7 @@ export function Room({ night }: { night: boolean }) {
       <mesh position={[0, 0, 0.035]}><planeGeometry args={[0.42, 0.57]} /><meshStandardMaterial map={art} roughness={0.9} /></mesh>
     </group>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.4, 0.006, 0.6]} material={rug} receiveShadow><planeGeometry args={[2.6, 1.8]} /></mesh>
-    <Plant position={[2.9, 0, -1.9]} />
+    <Plant position={[3.4, 0, -2.4]} />
     <Plant position={[-3.3, 0, 3.0]} />
     <FloorLamp position={[0.9, 0, -2.2]} night={night} />
   </group>;

@@ -58,7 +58,7 @@ router.get("/public/config", async (_req, res): Promise<void> => {
   res.set("Cache-Control", "no-store").json(GetPublicConfigResponse.parse({
     supabaseUrl: validSupabaseUrl ? process.env.SUPABASE_URL : "",
     supabaseAnonKey: validSupabaseUrl ? process.env.SUPABASE_ANON_KEY ?? "" : "",
-    whatsappPhone: "962781764789",
+    whatsappPhone: "962798857367",
     backendReady: ready, catalogPreview: !service,
     setupMessage: ready ? "" : "المتجر قيد الإعداد. الطلب الإلكتروني غير متاح بعد. التصاميم والأسعار المعروضة استرشادية، ويمكن التواصل مع الورشة عبر واتساب.",
     ...settings,
