@@ -23,7 +23,13 @@ export const HealthCheckResponse = zod.object({
 export const GetPublicConfigResponse = zod.object({
   "supabaseUrl": zod.string(),
   "supabaseAnonKey": zod.string(),
-  "whatsappPhone": zod.string()
+  "whatsappPhone": zod.string(),
+  "backendReady": zod.boolean().optional(),
+  "catalogPreview": zod.boolean().optional(),
+  "setupMessage": zod.string().optional(),
+  "cliqAlias": zod.string().optional(),
+  "cliqInstructionsAr": zod.string().optional(),
+  "deliveryLeadTimeAr": zod.string().optional()
 })
 
 
@@ -238,6 +244,12 @@ export const CreateOrderBody = zod.object({
 })
 
 export const CreateOrderResponse = zod.object({
+  "items": zod.array(zod.object({
+  "productNameAr": zod.string(),
+  "priceJod": zod.number(),
+  "quantity": zod.int(),
+  "imageUrl": zod.string().nullable()
+})).optional(),
   "orderId": zod.string(),
   "status": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
   "grandTotalJod": zod.number(),

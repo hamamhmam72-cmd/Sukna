@@ -1,9 +1,11 @@
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import { ClearanceCheck } from '@/components/clearance-check';
+import { downloadOrderPdf } from '@/lib/order-pdf';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -26,7 +28,8 @@ import type {
 } from '@workspace/api-client-react';
 
 const queryClient = new QueryClient();
-const ASSET = '/assets/';
+const Showroom3D = lazy(() => import('@/components/showroom'));
+const ASSET = `${import.meta.env.BASE_URL}assets/`;
 const categories: { id: ProductCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'كل القطع' }, { id: 'beds', label: 'تخوت' }, { id: 'desks', label: 'مكاتب' },
   { id: 'bedroom-sets', label: 'غرف نوم' }, { id: 'wardrobes', label: 'خزائن ملابس' },
@@ -44,9 +47,10 @@ const safeFile = (file: File, purpose: UploadInput['purpose']) =>
   file.size > 0 && file.size <= 10 * 1024 * 1024 &&
   (purpose === 'receipt'
     ? /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(file.type)
-    : /^image\/(jpeg|png|webp)$/.test(file.type));
+     : purpose === 'room-photo' ? /^(image\/(jpeg|png|webp)|video\/(mp4|quicktime|webm))$/.test(file.type) : /^image\/(jpeg|png|webp)$/.test(file.type));
 
 function AppShell({ children }: { children: ReactNode }) {
+  const { data: config } = useGetPublicConfig();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   useEffect(() => {
@@ -83,6 +87,7 @@ function AppShell({ children }: { children: ReactNode }) {
         {[['/', 'الرئيسية'], ['/#showroom', 'المعرض'], ['/room-planner', 'خطط مساحتك'], ['/track-order', 'تتبّع طلبك']].map(([href, label]) => <Link key={href} href={href} onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 hover:bg-[#eee4d4]">{label}</Link>)}
       </nav>}
     </header>
+    {config?.setupMessage && <div role="status" data-testid="setup-notice" className="arabic border-b border-[#d8cbb7] bg-[#f3dfba] px-5 py-3 text-center text-sm leading-7 text-[#49351d]">{config.setupMessage}</div>}
     {children}
     <Footer />
     <WhatsApp />
@@ -96,21 +101,21 @@ function Footer() {
       <div className="arabic"><h2 className="font-semibold">نحن هنا لمساعدتك</h2><p className="mt-3 text-sm text-[#d8d0c1]">عمّان، الأردن</p><a className="mt-2 inline-block text-sm text-[#e8bc7d] underline underline-offset-4" href="tel:0781764789">0781764789</a></div>
       <div className="arabic"><h2 className="font-semibold">من الورشة إلى بيتك</h2><p className="mt-3 text-sm leading-7 text-[#d8d0c1]">كل قطعة تبدأ بفكرة، ثم قياس مضبوط، ثم يد حرفي تعرف الخشب.</p></div>
     </div>
-    <div className="border-t border-white/15 px-5 py-4 text-center text-xs text-[#d8d0c1]">Developer: Hammam Alhawamdeh · 0781764789 · جميع الحقوق محفوظة © 2026</div>
+    <div className="border-t border-white/15 px-5 py-4 text-center text-xs text-[#d8d0c1]">Developer: Hammam Alhawamdeh | 0781764789 | جميع الحقوق محفوظة © 2026</div>
   </footer>;
 }
 
 function WhatsApp() {
   const { data } = useGetPublicConfig({ query: { queryKey: getGetPublicConfigQueryKey() } });
-  const phone = data?.whatsappPhone?.replace(/\D/g, '');
-  return <a href={phone ? `https://wa.me/${phone}` : 'https://wa.me/'} target="_blank" rel="noreferrer" aria-label="تواصل معنا عبر واتساب" className="fixed bottom-5 left-5 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-[#d9cbb5] bg-[#f7f0e4] text-[#203b5e] shadow-lg transition-transform hover:-translate-y-1"><Armchair size={24} /></a>;
+  const phone = data?.whatsappPhone?.replace(/\D/g, '') || '962781764789';
+  return <a href={`https://wa.me/${phone}?text=${encodeURIComponent('مرحباً سكنى هوم، أود الاستفسار عن تفصيل الأثاث.')}`} target="_blank" rel="noreferrer" aria-label="تواصل معنا عبر واتساب" className="fixed bottom-5 left-5 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-[#d9cbb5] bg-[#f7f0e4] text-[#203b5e] shadow-lg transition-transform hover:-translate-y-1"><Armchair size={24} /></a>;
 }
 
 function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Product) => void }) {
-  const image = product.imageUrl || product.images?.[0] || (product.category === 'beds' ? `${ASSET}bed-white.webp` : `${ASSET}headboard-storage.webp`);
+  const image = product.imageUrl || product.images?.[0];
   return <article className="group overflow-hidden rounded-[1.4rem] border border-[#e1d7c7] bg-[#fbf8f1] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_16px_40px_rgba(43,51,62,.10)]" data-testid={`card-product-${product.id}`}>
     <button onClick={() => onSelect(product)} className="relative block aspect-[1.16] w-full overflow-hidden bg-[#eee9df] text-right" aria-label={`خصص ${product.nameAr}`}>
-      <img src={image} alt={product.nameAr} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" />
+      {image ? <img src={image} alt={product.nameAr} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" /> : <div className="flex h-full min-h-56 flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#e8ddcb] to-[#d1ba97] p-8 text-[#203b5e]"><Armchair size={64} strokeWidth={1}/><span className="text-lg">{product.nameAr}</span><span className="text-xs">افتح المعاينة ثلاثية الأبعاد</span></div>}
       <span className="absolute right-4 top-4 rounded-full bg-[#f8f4eb]/90 px-3 py-1 text-xs text-[#203b5e]">{product.featured ? 'اختيار الورشة' : 'تفصيل حسب الطلب'}</span>
     </button>
     <div className="p-5">
@@ -163,6 +168,10 @@ function Home() {
         </div>
       </div>
     </section>
+    <section id="room-3d" className="mx-auto max-w-[1440px] px-5 pt-14 md:px-10" aria-label="معرض سكنى ثلاثي الأبعاد">
+      <div className="arabic mb-6"><p className="text-sm text-[#a87943]">داخل بيت سكنى</p><h2 className="mt-2 text-3xl font-semibold">جرّب الخشب في مساحته.</h2><p className="mt-3 text-sm leading-7 text-[#766b5c]">تنقّل بين زوايا البيت، غيّر لون الخشب وعاين الإضاءة النهارية والمسائية. المعاينة تمثيلية وليست مخطط تصنيع نهائياً.</p></div>
+      <Suspense fallback={<div role="status" className="flex h-[520px] items-center justify-center rounded-3xl bg-[#e8ddcb]">جارٍ تجهيز البيت ثلاثي الأبعاد…</div>}><Showroom3D className="h-[600px] md:h-[700px]" /></Suspense>
+    </section>
     <section className="mx-auto max-w-[1440px] px-5 py-16 md:px-10 md:py-24" id="showroom">
       <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
         <div><p className="arabic text-xs font-semibold tracking-widest text-[#b37f42]">معرض سكنى</p><h2 className="arabic mt-2 text-3xl font-semibold text-[#203b5e] md:text-4xl">اختر البداية.</h2><p className="arabic mt-2 text-sm text-[#766b5c]">كل قطعة قابلة للتعديل على قياسك وذوقك.</p></div>
@@ -190,8 +199,24 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
   const [height, setHeight] = useState(dims[2] || 45);
   const [notes, setNotes] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const dialogRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    dialog?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Tab' || !dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input, textarea, select, a[href]'));
+      const first = focusable[0], last = focusable.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => { document.removeEventListener('keydown', keydown); previous?.focus(); };
+  }, [onClose]);
   const add = () => {
-    if (!swatch) return;
+    if (!swatch || [length,width,height].some((n) => !Number.isFinite(n) || n < 1 || n > 2000)) return;
     const item: CartItem = { key: `${currentProduct.id}-${Date.now()}`, productId: currentProduct.id, nameAr: currentProduct.nameAr, price: currentProduct.basePriceJod, image: currentProduct.imageUrl || currentProduct.images?.[0] || null, woodTypeAr: currentProduct.woodTypeAr, colorNameAr: swatch.nameAr, colorHex: swatch.hex, dimensions: { lengthCm: Number(length), widthCm: Number(width), heightCm: Number(height) }, notes: notes.trim().slice(0,1000), quantity };
     let cart: CartItem[] = [];
     try { cart = JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]; } catch { cart = []; }
@@ -200,13 +225,16 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
     onClose();
   };
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#182b40]/65 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <section role="dialog" aria-modal="true" aria-labelledby="customize-title" className="max-h-[94dvh] w-full max-w-4xl overflow-y-auto rounded-t-[1.5rem] bg-[#f8f4eb] shadow-2xl sm:rounded-[1.5rem]">
+    <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="customize-title" className="max-h-[94dvh] w-full max-w-4xl overflow-y-auto rounded-t-[1.5rem] bg-[#f8f4eb] shadow-2xl sm:rounded-[1.5rem]">
       <div className="flex items-center justify-between border-b border-[#e1d7c7] p-5"><h2 id="customize-title" className="arabic text-xl font-semibold">خصّص قطعتك</h2><button onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb]"><X /></button></div>
       <div className="grid md:grid-cols-[.9fr_1.1fr]">
-        <div className="min-h-64 bg-[#e9e2d6]"><img src={currentProduct.imageUrl || currentProduct.images?.[0] || `${ASSET}bed-white.webp`} alt={currentProduct.nameAr} className="h-full max-h-[540px] w-full object-cover" /></div>
+        <div className="min-h-64 bg-[#e9e2d6]">
+          <Suspense fallback={<p className="p-6">جارٍ تحميل المعاينة…</p>}><Showroom3D category={currentProduct.category} color={swatch?.hex} dimensions={{ lengthCm:length,widthCm:width,heightCm:height }} className="h-[500px]" onColorChange={({hex}) => { const match = currentProduct.swatches.find((s) => s.hex.toLowerCase() === hex.toLowerCase()); if (match) setSwatch(match); }} /></Suspense>
+          <div className="flex flex-wrap gap-2 p-3">{(currentProduct.images ?? []).map((image) => <a key={image} href={image} target="_blank" rel="noreferrer"><img src={image} alt={`صورة ${currentProduct.nameAr}`} className="h-20 w-24 rounded-lg object-cover" /></a>)}</div>
+        </div>
         <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr}{currentProduct.thicknessMm ? ` · سماكة ${currentProduct.thicknessMm} ملم` : ''}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>
           <fieldset className="mt-6"><legend className="mb-3 text-sm font-semibold">اللون والتشطيب</legend><div className="flex flex-wrap gap-3">{currentProduct.swatches.map(s => <button key={s.id} type="button" onClick={() => setSwatch(s)} aria-pressed={swatch?.id === s.id} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs ${swatch?.id === s.id ? 'border-[#203b5e] bg-[#e8ddcb]' : 'border-[#d8cdbb]'}`}><span className="h-5 w-5 rounded-full border border-black/10" style={{ background: s.hex }} />{s.nameAr}</button>)}</div></fieldset>
-          <div className="mt-6"><p className="mb-3 text-sm font-semibold">القياسات بالسنتيمتر</p><div className="grid grid-cols-3 gap-3">{[['الطول',length,setLength],['العرض',width,setWidth],['الارتفاع',height,setHeight]].map(([label,val,set] : any) => <label key={label} className="text-xs text-[#74695a]">{label}<input type="number" min="1" max="2000" value={val} onChange={e => set(Number(e.target.value))} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-base text-[#203b5e]" /></label>)}</div></div>
+          <div className="mt-6"><p className="mb-3 text-sm font-semibold">القياسات بالسنتيمتر</p><div className="grid grid-cols-3 gap-3">{([['الطول',length,setLength],['العرض',width,setWidth],['الارتفاع',height,setHeight]] as const).map(([label,val,set]) => <label key={label} className="text-xs text-[#74695a]">{label}<input type="number" min="1" max="2000" value={val} onChange={e => set(Number(e.target.value))} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-base text-[#203b5e]" /></label>)}</div><p className="mt-2 text-xs text-[#766b5c]">المعاينة تمثيلية وقد لا تعكس جميع الأبعاد؛ هذه القياسات هي المرجع المرسل للورشة.</p></div>
           <label className="mt-5 block text-xs text-[#74695a]">ملاحظات للورشة<textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="مثلاً: درج إضافي من الجهة اليمنى" className="mt-1 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3 text-sm" /></label>
           <div className="mt-5 flex items-center justify-between"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-2"><button onClick={() => setQuantity(Math.max(1,quantity-1))} aria-label="تقليل الكمية"><Minus size={16} /></button><span>{quantity}</span><button onClick={() => setQuantity(Math.min(10,quantity+1))} aria-label="زيادة الكمية"><Plus size={16} /></button></div><b className="text-lg">{money(currentProduct.basePriceJod * quantity)}</b></div>
           <button onClick={add} disabled={!swatch || !length || !width || !height || !currentProduct.available} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{currentProduct.available?'أضف إلى السلة':'غير متاح حالياً'} <ShoppingBag size={17} /></button>
@@ -221,6 +249,10 @@ async function uploadFile(file: File, purpose: UploadInput['purpose'], create: R
   const target = await create({ data: { purpose, fileName: file.name.slice(0,160), contentType: file.type, sizeBytes: file.size } });
   const response = await fetch(target.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type, ...(target.token ? { 'x-upsert': 'false' } : {}) }, body: file });
   if (!response.ok) throw new Error('لم نتمكن من رفع الملف. حاول مرة أخرى.');
+  if (purpose === 'product-image') {
+    const url = new URL(target.signedUrl);
+    return `${url.origin}/storage/v1/object/public/${target.bucket}/${target.objectPath}`;
+  }
   return target.objectPath;
 }
 
@@ -232,7 +264,7 @@ function RoomPlanner() {
   const area = (length * width / 10000).toFixed(1);
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if ([length,width,height].some(n => !Number.isFinite(n) || n < 1 || n > 5000)) { setMessage('تحقق من القياسات؛ أدخل قيماً بين 1 و5000 سم.'); return; }
+    if ([length,width].some(n => !Number.isFinite(n) || n < 1 || n > 5000) || !Number.isFinite(height) || height < 1 || height > 1000) { setMessage('تحقق من القياسات؛ الطول والعرض حتى 5000 سم والارتفاع حتى 1000 سم.'); return; }
     setMessage('');
     try {
       let path = photoPath;
@@ -246,8 +278,10 @@ function RoomPlanner() {
     <p className="arabic text-xs font-semibold tracking-widest text-[#a87943]">خطوة قبل التفصيل</p><h1 className="arabic mt-3 text-4xl font-semibold text-[#203b5e]">مساحتك، كما هي.</h1><p className="arabic mt-3 max-w-2xl leading-8 text-[#72695e]">أدخل أبعاد الغرفة وارفع صورة اختيارية. هذه أداة تخطيط تقريبية فقط؛ سيؤكد فريق الورشة القياسات قبل بدء التصنيع.</p>
     <div className="mt-9 grid gap-7 lg:grid-cols-[1fr_.85fr]">
       <form onSubmit={save} className="arabic rounded-[1.8rem] border border-[#ded4c3] bg-[#fbf8f1] p-6 md:p-9">
-        <h2 className="text-xl font-semibold">أبعاد الغرفة</h2><div className="mt-5 grid grid-cols-3 gap-3">{[['طول الغرفة',length,setLength],['عرض الغرفة',width,setWidth],['ارتفاع السقف',height,setHeight]].map(([label,value,set] : any) => <label key={label} className="text-sm">{label} <span className="text-xs text-[#80766a]">سم</span><input type="number" min="1" max="5000" required value={value} onChange={e => set(Number(e.target.value))} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-3" /></label>)}</div>
+        <h2 className="text-xl font-semibold">أبعاد الغرفة</h2><div className="mt-5 grid grid-cols-3 gap-3">{([['طول الغرفة',length,setLength],['عرض الغرفة',width,setWidth],['ارتفاع السقف',height,setHeight]] as const).map(([label,value,set]) => <label key={label} className="text-sm">{label} <span className="text-xs text-[#80766a]">سم</span><input type="number" min="1" max={label==='ارتفاع السقف'?1000:5000} required value={value} onChange={e => set(Number(e.target.value))} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-3" /></label>)}</div>
         <div className="mt-8"><h3 className="font-semibold">صورة الغرفة <span className="font-normal text-[#80766a]">اختياري</span></h3><label className="mt-3 flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#bca98e] bg-[#f5efe3] p-5 text-center hover:bg-[#eee4d4]"><ImagePlus className="text-[#b7864a]" /><span className="mt-2 text-sm">{file?.name || (photoPath ? 'تم إرفاق صورة الغرفة' : 'اختر صورة من جهازك')}</span><span className="mt-1 text-xs text-[#80766a]">JPG أو PNG أو WebP · حتى 10 ميغابايت</span><input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={e => setFile(e.target.files?.[0] || null)} /></label></div>
+        <label className="mt-4 block text-sm">أو التقط صورة بالكاميرا<input aria-label="تصوير الغرفة بالكاميرا" className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+        <label className="mt-4 block text-sm">فيديو قصير للمساحة (حتى 10 ميغابايت)<input className="mt-2 block w-full text-sm" type="file" accept="video/mp4,video/quicktime,video/webm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
         <label className="mt-5 flex items-start gap-3 text-sm leading-6"><input type="checkbox" checked={estimate} onChange={e => setEstimate(e.target.checked)} className="mt-1 accent-[#203b5e]" />استخدم الصورة كمرجع بصري فقط. القياسات اليدوية هي الأساس، ولا يتم تقدير الأبعاد تلقائياً.</label>
         <button disabled={createUpload.isPending} className="arabic mt-6 inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-6 py-3.5 font-semibold text-white disabled:opacity-60">{createUpload.isPending ? <LoaderCircle className="animate-spin" size={17} /> : <Check size={17} />} احفظ وأكمل</button>
         {message && <p role="status" className="arabic mt-4 text-sm text-[#416247]">{message}</p>}
@@ -261,6 +295,7 @@ function RoomPlanner() {
           </div>
         </div>
         <p className="mt-5 text-sm text-[#5e594f]">المساحة التقديرية <b className="text-[#203b5e]">{area} م²</b></p><p className="mt-2 text-xs leading-6 text-[#72695e]">تأكد من ترك ممر حركة حول الأثاث، واحتسب مساحة فتح الأبواب والأدراج قبل اعتماد القياس.</p>
+        <ClearanceCheck roomLength={length} roomWidth={width} roomHeight={height} />
         <div className="mt-6 flex gap-2"><Link href="/#showroom" className="rounded-full border border-[#b6a68f] px-4 py-2 text-sm hover:bg-white/40">تصفح القطع</Link><Link href="/cart" className="rounded-full bg-[#203b5e] px-4 py-2 text-sm text-white">تابع للسلة</Link></div>
       </aside>
     </div>
@@ -286,21 +321,38 @@ function CartPage() {
   const complete = async (e: FormEvent) => {
     e.preventDefault(); setError('');
     if (!cart.length) { setError('أضف قطعة واحدة على الأقل إلى السلة.'); return; }
-    if (fullName.trim().length < 6 || !/^\+?[0-9][0-9 ()-]{7,18}$/.test(phone.trim())) { setError('يرجى إدخال الاسم ورقم هاتف صحيح.'); return; }
+    if (fullName.trim().split(/\s+/).length < 3 || !/^\+?[0-9][0-9 ()-]{7,18}$/.test(phone.trim())) { setError('يرجى إدخال الاسم الثلاثي ورقم هاتف صحيح.'); return; }
+    if (payment === 'cliq' && (!config?.cliqAlias || (!reference.trim() && !receipt))) { setError('تحقق من اسم كليك وأرفق الإيصال أو مرجع التحويل.'); return; }
+    const dispatchWindow = window.open('', '_blank');
+    if (dispatchWindow) { dispatchWindow.opener = null; dispatchWindow.document.title = 'تجهيز تفاصيل الطلب'; }
     try {
       let path = '';
       if (receipt) path = await uploadFile(receipt,'receipt',upload.mutateAsync);
       const payload: OrderInput = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,dimensions,notes,quantity})) };
       const result = await createOrder.mutateAsync({data:payload});
+      const confirmedCart = cart.map((item,index) => ({
+        ...item, price:result.items?.[index]?.priceJod ?? item.price,
+        nameAr:result.items?.[index]?.productNameAr ?? item.nameAr,
+        image:result.items?.[index]?.imageUrl ?? item.image,
+      }));
+      setCart(confirmedCart);
       setConfirmation(result); localStorage.removeItem('sukna-cart'); window.dispatchEvent(new Event('sukna-cart-change'));
       const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;justify-content:space-between}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش'}</p>${cart.map(item=>`<div class="line"><span>${escapeHtml(item.nameAr)}<br><small>${escapeHtml(item.colorNameAr)} · ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}</small></span><b>${money(item.price*item.quantity)}</b></div>`).join('')}<h2>المجموع: ${money(result.grandTotalJod)}</h2><p>${escapeHtml(notes)}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
       setReceiptHtml(receiptHtml);
-    } catch(err) { setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب. حاول مرة أخرى.'); }
+      const message = `طلب سكنى هوم ${result.orderId}\nالاسم: ${fullName}\nالهاتف: ${phone}\nالدفع: ${payment === 'cliq' ? 'كليك' : 'كاش'}\n${cart.map((item) => `${item.nameAr} | ${item.colorNameAr} | ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم | العدد ${item.quantity} | ${(item.price*item.quantity).toFixed(2)} د.أ`).join('\n')}\nالإجمالي: ${money(result.grandTotalJod)}\nملاحظات: ${notes}\nسأرفق ملف PDF الذي تم تنزيله.`;
+      if (dispatchWindow) dispatchWindow.location.replace(`https://wa.me/962781764789?text=${encodeURIComponent(message)}`);
+      try { await downloadOrderPdf(result, payload, confirmedCart); }
+      catch { setError('تم حفظ الطلب، لكن تعذر تنزيل PDF تلقائياً. استخدم زر تنزيل الملخص أدناه.'); }
+    } catch(err) { dispatchWindow?.close(); setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب. حاول مرة أخرى.'); }
   };
   if (confirmation) {
     const wa = config?.whatsappPhone?.replace(/\D/g,'');
     const waText = `مرحباً سكنى هوم، أرسلت طلب رقم ${confirmation.orderId}. الاسم: ${fullName}، الإجمالي: ${money(confirmation.grandTotalJod)}. سأرفق ملخص الطلب.`;
-    const printReceipt = () => { const win = window.open('','_blank'); if(win){win.document.write(receiptHtml);win.document.close();} };
+    const printReceipt = () => {
+      void downloadOrderPdf(confirmation, {fullName,phone,paymentMethod:payment,notes},cart).catch(() => {
+        const win = window.open('','_blank'); if(win){win.document.write(receiptHtml);win.document.close();}
+      });
+    };
     return <AppShell><main className="arabic mx-auto max-w-3xl px-5 py-20 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#dce6d9] text-[#416247]"><Check size={38} /></div><p className="mt-6 text-sm text-[#a87943]">تم استلام طلبك</p><h1 className="mt-2 text-4xl font-semibold text-[#203b5e]">شكراً لاختيارك سكنى.</h1><p className="mt-4 text-[#70685e]">رقم الطلب <b dir="ltr">{confirmation.orderId}</b></p><p className="mt-2 text-xl font-semibold">{money(confirmation.grandTotalJod)}</p><div className="mt-8 flex flex-wrap justify-center gap-3"><button onClick={printReceipt} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-white"><FileDown size={17} /> طباعة / حفظ ملخص الطلب PDF</button>{wa&&<a href={`https://wa.me/${wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer" className="rounded-full border border-[#c9baa4] px-5 py-3">أكمل التواصل عبر واتساب</a>}<Link href="/track-order" className="rounded-full border border-[#c9baa4] px-5 py-3">تتبّع الطلب</Link><Link href="/" className="rounded-full border border-[#c9baa4] px-5 py-3">العودة للمعرض</Link></div><p className="mt-5 text-xs text-[#766b5c]">من نافذة الطباعة اختر «حفظ بتنسيق PDF» لتنزيل نسخة.</p></main></AppShell>;
   }
   return <AppShell><main className="mx-auto max-w-[1250px] px-5 py-12 md:px-10 md:py-16">
@@ -316,13 +368,14 @@ function CartPage() {
         <h2 className="text-xl font-semibold">بيانات الطلب</h2><label className="mt-5 block text-sm">الاسم الكامل<input required minLength={6} maxLength={120} value={fullName} onChange={e => setFullName(e.target.value)} placeholder="الاسم الثلاثي" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
         <label className="mt-4 block text-sm">رقم التواصل<input required type="tel" dir="ltr" minLength={8} maxLength={20} value={phone} onChange={e => setPhone(e.target.value)} placeholder="+962 7X XXX XXXX" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /></label>
         <fieldset className="mt-5"><legend className="text-sm font-semibold">طريقة الدفع</legend><div className="mt-2 grid grid-cols-2 gap-3">{[['cash','كاش عند الاستلام'],['cliq','كليك']].map(([id,label]) => <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 ${payment===id?'border-[#203b5e] bg-[#eee4d4]':'border-[#d8cdbb]'}`}><input type="radio" name="payment" value={id} checked={payment===id} onChange={() => setPayment(id as 'cash'|'cliq')} />{label}</label>)}</div></fieldset>
-        {payment === 'cliq' && <div className="mt-4 rounded-xl bg-[#eee4d4] p-4 text-sm"><p className="font-semibold">تعليمات كليك</p><p className="mt-2 leading-6">سيؤكد فريق سكنى بيانات التحويل المناسبة قبل اعتماد الطلب. أرفق إيصال التحويل أو أضف رقم المرجع ليسهل التحقق.</p><label className="mt-3 block">رقم مرجع التحويل<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#cdbfa8] bg-[#fffdf8] px-3" /></label>
+        {payment === 'cliq' && <div className="mt-4 rounded-xl bg-[#eee4d4] p-4 text-sm"><p className="font-semibold">تعليمات كليك</p><p className="mt-2 leading-6">{config?.cliqInstructionsAr || 'لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.'}</p>{config?.cliqAlias && <p className="mt-2">الاسم المستعار: <b dir="ltr">{config.cliqAlias}</b></p>}<label className="mt-3 block">رقم مرجع التحويل<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#cdbfa8] bg-[#fffdf8] px-3" /></label>
           <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#ad997c] p-3"><Upload size={16} />{receipt?.name || 'إرفاق صورة إيصال كليك'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceipt(e.target.files?.[0] || null)} className="sr-only" /></label></div>}
         {roomDimensions && <div className="mt-4 rounded-xl border border-[#d8cdbb] p-3 text-sm">قياسات الغرفة المرفقة: {roomDimensions.lengthCm} × {roomDimensions.widthCm} × {roomDimensions.heightCm} سم</div>}
         <label className="mt-4 block text-sm">ملاحظات للورشة<textarea maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" placeholder="أي تفاصيل إضافية تساعدنا في تنفيذ طلبك" /></label>
         <div className="mt-6 border-t border-[#e3d9ca] pt-5"><div className="flex justify-between text-sm"><span>المجموع التقديري</span><b className="text-lg">{money(total)}</b></div><p className="mt-2 text-xs leading-5 text-[#766b5c]">السعر النهائي يؤكد بعد مراجعة قياسات وتفاصيل القطعة من الورشة.</p></div>
         {error && <p role="alert" className="mt-4 text-sm text-[#a53932]">{error}</p>}
-        <button disabled={createOrder.isPending || upload.isPending || !cart.length} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} أرسل الطلب إلى الورشة</button>
+        <p className="mt-4 text-xs leading-6 text-[#766b5c]">عند التأكيد تُحفظ بياناتك لمعالجة الطلب، ويُفتح واتساب بملخصه لتختار إرساله. أرفق PDF يدوياً؛ لا يمكن للموقع إرساله تلقائياً من حسابك.</p>
+        <button disabled={createOrder.isPending || upload.isPending || !cart.length || !config?.backendReady || (payment === 'cliq' && !config?.cliqAlias)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} {config?.backendReady ? 'أرسل الطلب إلى الورشة' : 'الطلب الإلكتروني قيد الإعداد'}</button>
       </form>
     </div>
   </main></AppShell>;
@@ -331,9 +384,16 @@ function escapeHtml(value: string) { return value.replace(/[&<>"']/g, ch => ({'&
 
 function TrackingPage() {
   const mutation = useGetOrderTracking();
+  const [submitted,setSubmitted] = useState<{orderId:string;phone:string}|null>(null);
   const [orderId,setOrderId] = useState(''); const [phone,setPhone] = useState('');
   const [formError,setFormError] = useState('');
-  const lookup = (e: FormEvent) => { e.preventDefault(); setFormError(''); if(orderId.trim().length<8 || !/^\+?[0-9][0-9 ()-]{7,18}$/.test(phone.trim())) { setFormError('تحقق من رقم الطلب ورقم الهاتف.'); return; } mutation.mutate({data:{orderId:orderId.trim().slice(0,48),phone:phone.trim()} }); };
+  const lookup = (e: FormEvent) => { e.preventDefault(); setFormError(''); if(orderId.trim().length<8 || !/^\+?[0-9][0-9 ()-]{7,18}$/.test(phone.trim())) { setFormError('تحقق من رقم الطلب ورقم الهاتف.'); return; } const data={orderId:orderId.trim().slice(0,48),phone:phone.trim()}; setSubmitted(data); mutation.mutate({data}); };
+  const {mutate:refreshTracking} = mutation;
+  useEffect(() => {
+    if (!submitted) return;
+    const timer = window.setInterval(() => { if (!document.hidden) refreshTracking({data:submitted}); }, 60000);
+    return () => window.clearInterval(timer);
+  }, [submitted,refreshTracking]);
   const active = mutation.data ? stages.findIndex(s=>s.id===mutation.data.currentStage) : -1;
   return <AppShell><main className="arabic mx-auto min-h-[65vh] max-w-4xl px-5 py-14 md:px-10 md:py-20">
     <p className="text-xs font-semibold tracking-widest text-[#a87943]">رحلة قطعتك</p><h1 className="mt-3 text-4xl font-semibold text-[#203b5e]">من الورشة إلى بابك.</h1><p className="mt-3 leading-8 text-[#72695e]">أدخل رقم الطلب ورقم الهاتف المستخدم عند الشراء لمتابعة آخر تحديث.</p>
@@ -359,12 +419,12 @@ function AdminPortal() {
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!config?.supabaseUrl || !config.supabaseAnonKey) return;
-    const client = createClient(config.supabaseUrl,config.supabaseAnonKey);
+    const client = createClient(config.supabaseUrl,config.supabaseAnonKey,{auth:{persistSession:false,autoRefreshToken:true}});
     setSupabase(client);
     client.auth.getSession().then(({data})=>setSessionToken(data.session?.access_token || ''));
     const {data:{subscription}} = client.auth.onAuthStateChange((_event,session)=>setSessionToken(session?.access_token || ''));
     return () => subscription.unsubscribe();
-  },[config]);
+  },[config?.supabaseUrl,config?.supabaseAnonKey]);
   const request = useMemo(() => sessionToken ? {headers:{Authorization:`Bearer ${sessionToken}`}} : undefined,[sessionToken]);
   const signIn = async (e: FormEvent) => { e.preventDefault(); setAuthError(''); if(!supabase) return; const {error} = await supabase.auth.signInWithPassword({email:email.trim(),password}); if(error) setAuthError('تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.'); };
   const signOut = async () => { await supabase?.auth.signOut(); queryClient.clear(); };
@@ -378,7 +438,7 @@ function AdminPortal() {
       {authError&&<p role="alert" className="mt-3 text-sm text-[#a53932]">{authError}</p>}
       <button disabled={!supabase} className="mt-6 w-full rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white disabled:opacity-50">دخول آمن</button>
     </form></main> : <AdminDashboardPage token={sessionToken} request={request} tab={tab} setTab={setTab} />}
-    <div className="border-t border-[#d8d0c2] py-4 text-center text-xs text-[#71695e]">Developer: Hammam Alhawamdeh · 0781764789 · جميع الحقوق محفوظة © 2026</div>
+    <div className="border-t border-[#d8d0c2] py-4 text-center text-xs text-[#71695e]">Developer: Hammam Alhawamdeh | 0781764789 | جميع الحقوق محفوظة © 2026</div>
   </div>;
 }
 
@@ -426,21 +486,34 @@ function AdminDashboardPage({token,request,tab,setTab}: {token:string;request?:{
       {products.isLoading?<AdminSkeleton/>:products.isError?<Retry onRetry={()=>void products.refetch()}/>:<div className="overflow-x-auto rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1]"><table className="arabic w-full min-w-[740px] text-right text-sm"><thead className="bg-[#e8ddcb]"><tr>{['القطعة','الفئة','السعر','التوفر','إجراءات'].map(x=><th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{products.data?.map(p=><tr key={p.id} className="border-t border-[#e5dccf]"><td className="p-4 font-semibold">{p.nameAr}<small className="mt-1 block font-normal text-[#766b5c]">{p.slug}</small></td><td className="p-4">{categories.find(c=>c.id===p.category)?.label}</td><td className="p-4">{money(p.basePriceJod)}</td><td className="p-4">{p.available?'متاح':'غير متاح'}</td><td className="p-4"><div className="flex gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></td></tr>)}</tbody></table></div>}
     </section>}
     {tab==='settings'&&<form onSubmit={saveSettings} className="arabic mt-6 max-w-3xl rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-6"><h2 className="text-xl font-semibold">إعدادات المتجر</h2><label className="mt-5 block text-sm">اسم كليك المستعار<input maxLength={100} required value={shopForm.cliqAlias} onChange={e=>setShopForm({...shopForm,cliqAlias:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><label className="mt-4 block text-sm">تعليمات الدفع<textarea maxLength={1000} required value={shopForm.cliqInstructionsAr} onChange={e=>setShopForm({...shopForm,cliqInstructionsAr:e.target.value})} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" /></label><label className="mt-4 block text-sm">مدة التجهيز المتوقعة<input maxLength={300} required value={shopForm.deliveryLeadTimeAr} onChange={e=>setShopForm({...shopForm,deliveryLeadTimeAr:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><button disabled={updateSettings.isPending} className="mt-5 rounded-full bg-[#203b5e] px-6 py-3 text-white">حفظ الإعدادات</button></form>}
-    {showForm&&<ProductFormModal form={form} setForm={setForm} editing={!!editing} onClose={()=>setShowForm(false)} onSubmit={saveProduct} busy={pending}/>}
+    {showForm&&<ProductFormModal form={form} setForm={setForm} editing={!!editing} onClose={()=>setShowForm(false)} onSubmit={saveProduct} busy={pending} request={request}/>}
   </main>;
 }
 
 function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,stage:OrderStage)=>void}) {
-  const [stage,setStage]=useState<OrderStage>(order.stage);
+  const stage=order.stage;
   const printSpec = () => { const w=window.open('','_blank'); if(!w)return; w.document.write(`<html dir="rtl"><meta charset="utf-8"><title>مواصفات طلب ${escapeHtml(order.orderId)}</title><style>body{font:16px Arial;padding:36px;color:#203b5e}h1{border-bottom:2px solid #c99a61;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{border:1px solid #bbb;padding:12px;text-align:right}small{color:#666}</style><h1>مواصفات الورشة · سكنى هوم</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>العميل: ${escapeHtml(order.fullName)} · ${escapeHtml(order.phone)}</p><table><tr><th>القطعة</th><th>المقاس</th><th>اللون</th><th>الخشب</th><th>عدد</th></tr>${order.items.map(i=>`<tr><td>${escapeHtml(i.productNameAr)}</td><td>${escapeHtml(i.dimensionsText)}</td><td>${escapeHtml(i.colorNameAr)}</td><td>${escapeHtml(i.woodTypeAr)} ${i.thicknessMm||''} ملم</td><td>${i.quantity}</td></tr>`).join('')}</table><p>ملاحظات: ${escapeHtml(order.notes||'—')}</p><p>قياس الغرفة: ${order.roomDimensions?`${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`:'غير مرفق'}</p><script>window.print()</script></html>`); w.document.close(); };
   return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> مواصفات الورشة</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
     <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><img src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg object-cover"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · {item.colorNameAr} · {item.woodTypeAr}</p></div></div>)}</div>
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>{setStage(e.target.value as OrderStage);onStage(order.orderId,e.target.value as OrderStage);}} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.orderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
+    {(order.roomDimensions || order.roomPhotoPath) && <div className="mt-3 rounded-lg border p-3 text-sm">{order.roomDimensions && <p>قياس الغرفة: {order.roomDimensions.lengthCm} × {order.roomDimensions.widthCm} × {order.roomDimensions.heightCm} سم</p>}{order.roomPhotoPath && <a className="mt-2 inline-block underline" href={order.roomPhotoPath} target="_blank" rel="noreferrer">فتح صورة / فيديو المساحة</a>}</div>}
     {order.notes&&<p className="mt-3 rounded-lg bg-[#eee8dd] p-3 text-sm"><b>ملاحظات:</b> {order.notes}</p>}
   </article>;
 }
 
-function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:ProductInput;setForm:(form:ProductInput)=>void;editing:boolean;onClose:()=>void;onSubmit:(e:FormEvent,swatches:ProductInput['swatches'])=>void;busy:boolean}) {
+function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy,request}:{form:ProductInput;setForm:(form:ProductInput)=>void;editing:boolean;onClose:()=>void;onSubmit:(e:FormEvent,swatches:ProductInput['swatches'])=>void;busy:boolean;request?:{headers:{Authorization:string}}}) {
+  const upload = useCreateUploadUrl({request});
+  const [uploadError,setUploadError] = useState('');
+  const addImages = async (files: FileList | null) => {
+    if (!files) return;
+    setUploadError('');
+    try {
+      const images=[...(form.images ?? [])];
+      for (const file of Array.from(files).slice(0,12-images.length)) images.push(await uploadFile(file,'product-image',upload.mutateAsync));
+      setForm({...form,images,imageUrl:form.imageUrl || images[0] || null});
+      setImageList(images.join(', '));
+    } catch { setUploadError('تعذر رفع الصور. تحقق من حجمها وصلاحيات التخزين.'); }
+  };
   const [swatchLines,setSwatchLines] = useState(form.swatches.map(s=>`${s.nameAr} | ${s.hex} | ${s.finish}`).join('\n'));
   const [swatchError,setSwatchError] = useState('');
   const [imageList,setImageList] = useState((form.images||[]).join(', '));
@@ -458,6 +531,9 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
   };
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#182b40]/65 p-0 sm:items-center sm:p-5"><form onSubmit={submit} className="arabic max-h-[94dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-[#f8f4eb] p-6 shadow-xl sm:rounded-3xl md:p-8">
     <div className="flex items-center justify-between"><h2 className="text-2xl font-semibold">{editing?'تعديل قطعة':'إضافة قطعة جديدة'}</h2><button type="button" onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb]"><X/></button></div>
+    <label className="mt-5 block rounded-xl border border-dashed border-[#bca98e] p-4 text-sm">رفع صور المنتج إلى المتجر (حتى 12 صورة)<input disabled={upload.isPending} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(e) => void addImages(e.target.files)} className="mt-2 block w-full" /></label>
+    {upload.isPending && <p role="status" className="mt-2 text-sm">جارٍ رفع الصور…</p>}
+    {uploadError && <p role="alert" className="mt-2 text-sm text-[#a53932]">{uploadError}</p>}
     <div className="mt-5 grid gap-4 sm:grid-cols-2">
       <label className="text-sm">الاسم بالعربية<input required minLength={2} maxLength={100} value={form.nameAr} onChange={e=>setForm({...form,nameAr:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
       <label className="text-sm">معرّف الرابط<input required pattern="[a-z0-9-]+" minLength={2} maxLength={80} dir="ltr" value={form.slug} onChange={e=>setForm({...form,slug:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/></label>

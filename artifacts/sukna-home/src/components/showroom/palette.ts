@@ -1,0 +1,39 @@
+import type { ProductCategory } from '@workspace/api-client-react';
+
+export type Finish = { id: string; nameAr: string; hex: string; grain: 'wood' | 'flat' | 'stripe'; roughness: number };
+
+// Matches the Sukna wood/finish reference board (public/assets/wood-swatches.png)
+export const FINISHES: Finish[] = [
+  { id: 'burnt-brown', nameAr: 'البني المحروق', hex: '#3B281C', grain: 'wood', roughness: 0.55 },
+  { id: 'black', nameAr: 'الأسود', hex: '#191919', grain: 'wood', roughness: 0.5 },
+  { id: 'white', nameAr: 'الأبيض', hex: '#F4F2EC', grain: 'flat', roughness: 0.42 },
+  { id: 'sukni', nameAr: 'السكني', hex: '#999183', grain: 'wood', roughness: 0.6 },
+  { id: 'beige', nameAr: 'البيج', hex: '#CBC0AC', grain: 'wood', roughness: 0.6 },
+  { id: 'honey-walnut', nameAr: 'العسلي الجوزي', hex: '#784420', grain: 'wood', roughness: 0.45 },
+  { id: 'natural', nameAr: 'الخشابي', hex: '#BB9364', grain: 'wood', roughness: 0.6 },
+  { id: 'rustic', nameAr: 'العنفي', hex: '#8B633B', grain: 'wood', roughness: 0.7 },
+  { id: 'off-white', nameAr: 'أوف وايت كريمي', hex: '#E8DFCE', grain: 'flat', roughness: 0.55 },
+  { id: 'greige', nameAr: 'بيج رمادي دافئ', hex: '#AA9B84', grain: 'flat', roughness: 0.6 },
+  { id: 'mid-grey', nameAr: 'رمادي متوسط', hex: '#777771', grain: 'flat', roughness: 0.6 },
+  { id: 'taupe', nameAr: 'رمادي بني غامق', hex: '#62594F', grain: 'flat', roughness: 0.6 },
+  { id: 'striped-grey', nameAr: 'المخطط الرمادي', hex: '#73736C', grain: 'stripe', roughness: 0.65 },
+  { id: 'deep-black', nameAr: 'أسود غامق', hex: '#101112', grain: 'flat', roughness: 0.5 },
+];
+
+export const findFinish = (hex?: string) =>
+  FINISHES.find((f) => f.hex.toLowerCase() === hex?.toLowerCase()) ??
+  (hex && /^#[0-9a-f]{6}$/i.test(hex) ? { id: 'custom', nameAr: 'لون مخصص', hex, grain: 'wood' as const, roughness: 0.55 } : FINISHES[2]);
+
+export type Zone = 'home' | ProductCategory;
+
+export const ZONES: { id: Zone; label: string; cam: [number, number, number]; target: [number, number, number] }[] = [
+  { id: 'home', label: 'الرئيسية', cam: [2.6, 1.65, 3.3], target: [-0.3, 0.9, -0.6] },
+  { id: 'beds', label: 'التخوت', cam: [0.4, 1.55, 1.6], target: [-1.6, 0.6, -1.9] },
+  { id: 'bedroom-sets', label: 'غرف النوم', cam: [1.9, 1.7, 2.2], target: [-1.2, 0.8, -1.6] },
+  { id: 'desks', label: 'المكاتب', cam: [0.9, 1.5, 0.6], target: [2.3, 0.85, -1.2] },
+  { id: 'wardrobes', label: 'خزائن الملابس', cam: [-0.6, 1.6, 1.4], target: [-3.2, 1.2, 0.8] },
+  { id: 'shoe-cabinets', label: 'خزائن الأحذية', cam: [1.2, 1.3, 2.2], target: [3.2, 0.5, 1.4] },
+];
+
+// Room bounds (camera never leaves): x [-3.6,3.6], z [-2.6,3.6], y [0.4,2.6]
+export const ROOM = { w: 7.6, d: 6.6, h: 2.9, cx: 0, cz: 0.5 };

@@ -5,9 +5,11 @@
  * Sukna Home product, order, tracking, and workshop API
  * OpenAPI spec version: 0.1.0
  */
+import type { OrderConfirmationItemsItem } from './orderConfirmationItemsItem';
 import type { OrderStage } from './orderStage';
 
 export interface OrderConfirmation {
+  items?: OrderConfirmationItemsItem[];
   orderId: string;
   status: OrderStage;
   grandTotalJod: number;

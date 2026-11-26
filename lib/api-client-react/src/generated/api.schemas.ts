@@ -270,6 +270,14 @@ export interface OrderInput {
   items: OrderItemInput[];
 }
 
+export type OrderConfirmationItemsItem = {
+  productNameAr: string;
+  priceJod: number;
+  quantity: number;
+  /** @nullable */
+  imageUrl: string | null;
+};
+
 export type OrderStage = typeof OrderStage[keyof typeof OrderStage];
 
 
@@ -283,6 +291,7 @@ export const OrderStage = {
 } as const;
 
 export interface OrderConfirmation {
+  items?: OrderConfirmationItemsItem[];
   orderId: string;
   status: OrderStage;
   grandTotalJod: number;
@@ -345,6 +354,12 @@ export interface PublicConfig {
   supabaseUrl: string;
   supabaseAnonKey: string;
   whatsappPhone: string;
+  backendReady?: boolean;
+  catalogPreview?: boolean;
+  setupMessage?: string;
+  cliqAlias?: string;
+  cliqInstructionsAr?: string;
+  deliveryLeadTimeAr?: string;
 }
 
 export type AdminDashboardStagesItem = {

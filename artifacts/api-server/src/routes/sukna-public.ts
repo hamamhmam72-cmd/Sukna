@@ -1,0 +1,133 @@
+import { Router, type IRouter } from "express";
+import {
+  GetPublicConfigResponse, ListProductsQueryParams, ListProductsResponse,
+  GetProductParams, GetProductResponse, GetShowroomSummaryResponse,
+  CreateOrderBody, CreateOrderResponse, GetOrderTrackingBody, GetOrderTrackingResponse,
+  CreateUploadUrlBody, CreateUploadUrlResponse,
+} from "@workspace/api-zod";
+import { randomUUID } from "node:crypto";
+import { categories, defaultSettings, initialProducts } from "../lib/sukna-catalog";
+import { databaseError, normalizePhone, requireAdmin, requireService, service, ShopError, uploadPath, validSupabaseUrl, verifyUpload } from "../lib/sukna-service";
+import { rateLimit } from "../middlewares/shop-security";
+const router: IRouter = Router();
+
+async function products() {
+  if (!service) return ListProductsResponse.parse(initialProducts);
+  const { data, error } = await service.from("sukna_products").select("payload").eq("visible", true).limit(200);
+  databaseError(error);
+  return ListProductsResponse.parse((data ?? []).map((row) => row.payload));
+}
+router.get("/public/config", async (_req, res): Promise<void> => {
+  let settings = defaultSettings;
+  let ready = false;
+  if (service) {
+    const { data, error } = await service.from("sukna_settings").select("payload").eq("id", "shop").maybeSingle();
+    if (!error && data) { settings = { ...defaultSettings, ...data.payload }; ready = true; }
+  }
+  res.set("Cache-Control", "no-store").json(GetPublicConfigResponse.parse({
+    supabaseUrl: validSupabaseUrl ? process.env.SUPABASE_URL : "",
+    supabaseAnonKey: validSupabaseUrl ? process.env.SUPABASE_ANON_KEY ?? "" : "",
+    whatsappPhone: "962781764789",
+    backendReady: ready, catalogPreview: !service,
+    setupMessage: ready ? "" : "المتجر قيد الإعداد. الطلب الإلكتروني غير متاح بعد. التصاميم والأسعار المعروضة استرشادية، ويمكن التواصل مع الورشة عبر واتساب.",
+    ...settings,
+  }));
+});
+router.get("/products", rateLimit("catalog", 120), async (req, res): Promise<void> => {
+  const parsed = ListProductsQueryParams.safeParse(req.query);
+  if (!parsed.success) throw new ShopError(400, "خيارات البحث غير صحيحة.");
+  let list = await products();
+  if (parsed.data.category) list = list.filter((p) => p.category === parsed.data.category);
+  if (parsed.data.q) list = list.filter((p) => `${p.nameAr} ${p.descriptionAr}`.includes(parsed.data.q!));
+  res.json(ListProductsResponse.parse(list));
+});
+router.get("/products/:productId", async (req, res): Promise<void> => {
+  const parsed = GetProductParams.safeParse(req.params);
+  if (!parsed.success) throw new ShopError(400, "مرجع القطعة غير صحيح.");
+  const product = (await products()).find((p) => p.id === parsed.data.productId);
+  if (!product) throw new ShopError(404, "القطعة غير موجودة.");
+  res.json(GetProductResponse.parse(product));
+});
+router.get("/showroom/summary", async (_req, res): Promise<void> => {
+  const list = await products();
+  res.json(GetShowroomSummaryResponse.parse({
+    productCount: list.length, categoryCounts: categories.map((category) => ({ category, count: list.filter((p) => p.category === category).length })),
+    featuredProducts: list.filter((p) => p.featured).slice(0, 6),
+  }));
+});
+router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promise<void> => {
+  const parsed = CreateOrderBody.safeParse(req.body);
+  if (!parsed.success) throw new ShopError(400, "يرجى مراجعة بيانات الطلب والقياسات.");
+  const client = requireService();
+  const input = parsed.data;
+  if (input.fullName.trim().split(/\s+/).length < 3) throw new ShopError(400, "يرجى إدخال الاسم الثلاثي.");
+  if (input.paymentMethod === "cliq" && !input.cliqReference?.trim() && !input.receiptPath) throw new ShopError(400, "أرفق إيصال كليك أو رقم مرجع التحويل.");
+  if (input.paymentMethod === "cliq") {
+    const { data, error } = await client.from("sukna_settings").select("payload").eq("id", "shop").single();
+    databaseError(error);
+    if (!data?.payload?.cliqAlias) throw new ShopError(400, "الدفع بكليك غير متاح حتى تضبط الورشة بيانات التحويل.");
+  }
+  await verifyUpload(input.receiptPath, "receipt");
+  await verifyUpload(input.roomPhotoPath, "room-photo");
+  const phone = normalizePhone(input.phone);
+  const catalog = await products();
+  const items = input.items.map((item) => {
+    const product = catalog.find((p) => p.id === item.productId && p.available);
+    if (!product) throw new ShopError(400, "إحدى القطع لم تعد متاحة. يرجى تحديث السلة.");
+    const swatch = product.swatches.find((s) => s.hex.toLowerCase() === item.colorHex.toLowerCase() && s.nameAr === item.colorNameAr);
+    if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
+    return {
+      productId: product.id, productNameAr: product.nameAr, colorNameAr: swatch.nameAr, colorHex: swatch.hex,
+      dimensionsText: `${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
+      dimensions: item.dimensions, notes: item.notes ?? "", quantity: item.quantity,
+      priceJod: product.basePriceJod, imageUrl: product.imageUrl, woodTypeAr: product.woodTypeAr, thicknessMm: product.thicknessMm,
+    };
+  });
+  const orderId = `SK-${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
+  const now = new Date().toISOString();
+  const grandTotalJod = Math.round(items.reduce((total, item) => total + item.priceJod * item.quantity, 0) * 100) / 100;
+  const payload = {
+    orderId, fullName: input.fullName.trim(), phone, paymentMethod: input.paymentMethod, cliqReference: input.cliqReference ?? null,
+    receiptPath: input.receiptPath ?? null, roomPhotoPath: input.roomPhotoPath ?? null, roomDimensions: input.roomDimensions ?? null,
+    notes: input.notes ?? "", items, grandTotalJod, stage: "received", createdAt: now,
+  };
+  const { error } = await client.from("sukna_orders").insert({ id: orderId, phone, stage: "received", payload, updated_at: now });
+  databaseError(error);
+  // Mark submitted upload references so they cannot be attached to another order.
+  for (const path of [input.receiptPath, input.roomPhotoPath].filter(Boolean)) {
+    await client.from("sukna_uploads").update({ claimed_order_id: orderId }).eq("object_path", path);
+  }
+  req.log.info({ orderId }, "Furniture order persisted");
+  res.status(201).json(CreateOrderResponse.parse({ orderId, status: "received", grandTotalJod, createdAt: now, items }));
+});
+router.post("/orders/tracking", rateLimit("tracking", 15, 600000), async (req, res): Promise<void> => {
+  const parsed = GetOrderTrackingBody.safeParse(req.body);
+  if (!parsed.success) throw new ShopError(400, "أدخل رقم الطلب ورقم الهاتف الصحيحين.");
+  const { data, error } = await requireService().from("sukna_orders").select("id,stage,updated_at")
+    .eq("id", parsed.data.orderId.toUpperCase()).eq("phone", normalizePhone(parsed.data.phone)).maybeSingle();
+  databaseError(error);
+  if (!data) throw new ShopError(404, "لم نعثر على طلب مطابق.");
+  res.set("Cache-Control", "no-store").json(GetOrderTrackingResponse.parse({ orderId: data.id, currentStage: data.stage, updatedAt: data.updated_at }));
+});
+router.post("/uploads/presign", rateLimit("uploads", 10, 3600000), async (req, res, next): Promise<void> => {
+  const parsed = CreateUploadUrlBody.safeParse(req.body);
+  if (!parsed.success) throw new ShopError(400, "نوع الملف أو حجمه غير صالح. الحد الأقصى 10 ميغابايت.");
+  if (parsed.data.purpose === "product-image") {
+    await new Promise<void>((resolve, reject) => {
+      void requireAdmin(req, res, (error) => { if (error) reject(error); else resolve(); }).catch(reject);
+    });
+  }
+  const client = requireService();
+  const { purpose, contentType, sizeBytes } = parsed.data;
+  const path = uploadPath(purpose, contentType);
+  const bucket = purpose === "product-image" ? "sukna-products" : "sukna-private";
+  const { data, error } = await client.storage.from(bucket).createSignedUploadUrl(path, { upsert: false });
+  if (error || !data) { next(new ShopError(503, "تعذر تجهيز رفع الملف. يرجى المحاولة لاحقاً.")); return; }
+  const { error: recordError } = await client.from("sukna_uploads").insert({
+    object_path: path, bucket, content_type: contentType, size_bytes: sizeBytes,
+    expires_at: new Date(Date.now() + 2 * 3600000).toISOString(),
+  });
+  databaseError(recordError);
+  res.status(201).json(CreateUploadUrlResponse.parse({ signedUrl: data.signedUrl, bucket, objectPath: path, token: data.token }));
+});
+export default router;

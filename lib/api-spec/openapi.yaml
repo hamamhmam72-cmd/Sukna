@@ -680,6 +680,21 @@ components:
     OrderConfirmation:
       type: object
       properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productNameAr:
+                type: string
+              priceJod:
+                type: number
+              quantity:
+                type: integer
+              imageUrl:
+                type: string
+                nullable: true
+            required: [productNameAr, priceJod, quantity, imageUrl]
         orderId:
           type: string
         status:
@@ -755,6 +770,18 @@ components:
         supabaseAnonKey:
           type: string
         whatsappPhone:
+          type: string
+        backendReady:
+          type: boolean
+        catalogPreview:
+          type: boolean
+        setupMessage:
+          type: string
+        cliqAlias:
+          type: string
+        cliqInstructionsAr:
+          type: string
+        deliveryLeadTimeAr:
           type: string
       required: [supabaseUrl, supabaseAnonKey, whatsappPhone]
     AdminDashboard:

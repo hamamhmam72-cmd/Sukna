@@ -59,12 +59,23 @@ export default defineConfig({
     },
     dedupe: ['react', 'react-dom'],
   },
+  // Discover the lazy 3D/PDF modules before the first browser session. Late
+  // dependency optimization can otherwise leave an open preview with two React
+  // module generations and cause an invalid-hook-call until a full reload.
+  optimizeDeps: {
+    include: [
+      'react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime',
+      '@react-three/fiber', '@react-three/drei', 'three', 'jspdf',
+      '@supabase/supabase-js', '@tanstack/react-query', 'wouter', 'lucide-react',
+    ],
+  },
   root: path.resolve(import.meta.dirname),
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
   },
   server: {
+    headers: { 'Cache-Control': 'no-store' },
     port,
     strictPort: true,
     host: '0.0.0.0',

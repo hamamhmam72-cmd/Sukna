@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "hello": "tsx ./src/hello.ts",
+    "sukna:setup": "tsx ./src/sukna-setup.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "pg": "8.23.1",
+    "@types/pg": "8.23.1",
     "@types/node": "catalog:",
     "tsx": "catalog:"
   }
