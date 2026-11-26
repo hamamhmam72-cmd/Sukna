@@ -1,3 +1,4 @@
 - [Sukna Home scope](sukna-home-scope.md) — Arabic furniture app; latest data choice is Replit PostgreSQL and App Storage, not Supabase.
 - [Lazy 3D preview loading](lazy-3d-preview.md) — check a fresh proxied session when React errors differ between an open preview and screenshots.
+- [Sukna Node seed scripts](sukna-node-seed-script.md) — run workspace TypeScript scripts importing package source with `tsx`, not Node's strip-types mode.
 - [Sukna upload retention](sukna-upload-retention.md) — use a 30-day grace period for unclaimed receipt and room uploads; preserve every order reference.

@@ -41,11 +41,10 @@ test("cleanup bounds reject unbounded or duplicate options", () => {
   assert.throws(() => parseCleanupOptions(["--execute", "--dry-run"]), /Choose either/);
 });
 
-test("cleanup paths are limited to generated guest receipt and room object names", () => {
+test("cleanup paths are limited to generated Replit App Storage object names", () => {
   const uuid = "0c5d7f19-24a1-46b0-9f75-a5c11b60b456";
-  assert.equal(isSafeCleanupObjectPath(`receipt/${uuid}.jpg`), true);
-  assert.equal(isSafeCleanupObjectPath(`room-photo/${uuid}.mp4`), true);
-  assert.equal(isSafeCleanupObjectPath(`product-image/${uuid}.webp`), false);
-  assert.equal(isSafeCleanupObjectPath(`receipt/../../orders.json`), false);
-  assert.equal(isSafeCleanupObjectPath(`receipt/${uuid}.exe`), false);
+  assert.equal(isSafeCleanupObjectPath(`/objects/uploads/${uuid}`), true);
+  assert.equal(isSafeCleanupObjectPath(`/objects/uploads/../../orders.json`), false);
+  assert.equal(isSafeCleanupObjectPath(`receipt/${uuid}.jpg`), false);
+  assert.equal(isSafeCleanupObjectPath(`/objects/uploads/${uuid}.exe`), false);
 });

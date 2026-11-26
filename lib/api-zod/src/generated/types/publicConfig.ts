@@ -7,13 +7,11 @@
  */
 
 export interface PublicConfig {
-  supabaseUrl: string;
-  supabaseAnonKey: string;
   whatsappPhone: string;
-  backendReady?: boolean;
-  catalogPreview?: boolean;
-  setupMessage?: string;
-  cliqAlias?: string;
-  cliqInstructionsAr?: string;
-  deliveryLeadTimeAr?: string;
+  backendReady: boolean;
+  catalogPreview: boolean;
+  setupMessage: string;
+  cliqAlias: string;
+  cliqInstructionsAr: string;
+  deliveryLeadTimeAr: string;
 }

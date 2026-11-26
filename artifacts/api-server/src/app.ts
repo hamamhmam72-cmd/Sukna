@@ -1,4 +1,5 @@
 import express, { type Express, type ErrorRequestHandler } from "express";
+import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
@@ -7,6 +8,7 @@ import { sameOrigin } from "./middlewares/shop-security";
 
 const app: Express = express();
 
+app.set("trust proxy", 1);
 app.use(
   pinoHttp({
     logger,
@@ -28,6 +30,7 @@ app.use(
 );
 app.disable("x-powered-by");
 app.use(sameOrigin);
+app.use(cookieParser());
 app.use(express.json({ limit: "128kb" }));
 
 app.use("/api", router);

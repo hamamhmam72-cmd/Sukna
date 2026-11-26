@@ -21,8 +21,24 @@ export function rateLimit(scope: string, limit: number, windowMs = 60000): Reque
   };
 }
 export const sameOrigin: RequestHandler = (req, res, next) => {
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && req.headers["sec-fetch-site"] === "cross-site") {
-    res.status(403).json({ error: "مصدر الطلب غير مسموح." }); return;
+  const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
+  if (isMutation && req.headers["sec-fetch-site"] === "cross-site") {
+    res.status(403).json({ error: "مصدر الطلب غير مسموح." });
+    return;
+  }
+  if (isMutation && req.headers.origin) {
+    const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const expectedHost = forwardedHost || req.get("host");
+    try {
+      const originHost = new URL(req.headers.origin).host;
+      if (!expectedHost || originHost.toLowerCase() !== expectedHost.toLowerCase()) {
+        res.status(403).json({ error: "مصدر الطلب غير مسموح." });
+        return;
+      }
+    } catch {
+      res.status(403).json({ error: "مصدر الطلب غير مسموح." });
+      return;
+    }
   }
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "strict-origin-when-cross-origin");

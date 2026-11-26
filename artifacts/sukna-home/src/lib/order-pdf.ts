@@ -56,7 +56,7 @@ export async function downloadOrderPdf(confirmation: OrderConfirmation, order: P
     if (item.image) {
       try {
         const url = new URL(item.image, window.location.origin);
-        if (url.origin !== window.location.origin && !(url.protocol === "https:" && url.hostname.endsWith(".supabase.co") && url.pathname.startsWith("/storage/v1/object/public/sukna-products/"))) throw new Error("untrusted image source");
+        if (url.origin !== window.location.origin) throw new Error("untrusted image source");
         const image = await new Promise<HTMLImageElement>((resolve, reject) => {
           const img = new Image(); const timer = setTimeout(() => reject(new Error("image timeout")), 4000);
           img.crossOrigin = "anonymous";

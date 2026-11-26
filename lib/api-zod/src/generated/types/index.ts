@@ -6,12 +6,18 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminAuthStatus';
 export * from './adminDashboard';
 export * from './adminDashboardStagesItem';
+export * from './adminLoginInput';
 export * from './adminOrder';
 export * from './adminOrderItemsItem';
 export * from './adminOrderPaymentMethod';
 export * from './adminOrderRoomDimensions';
+export * from './completeUploadInput';
+export * from './completeUploadInputPurpose';
+export * from './completeUploadResult';
+export * from './completeUploadResultPurpose';
 export * from './healthStatus';
 export * from './listAdminOrdersParams';
 export * from './listProductsParams';

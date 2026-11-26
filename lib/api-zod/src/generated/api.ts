@@ -21,15 +21,13 @@ export const HealthCheckResponse = zod.object({
  * @summary Get safe public storefront configuration
  */
 export const GetPublicConfigResponse = zod.object({
-  "supabaseUrl": zod.string(),
-  "supabaseAnonKey": zod.string(),
   "whatsappPhone": zod.string(),
-  "backendReady": zod.boolean().optional(),
-  "catalogPreview": zod.boolean().optional(),
-  "setupMessage": zod.string().optional(),
-  "cliqAlias": zod.string().optional(),
-  "cliqInstructionsAr": zod.string().optional(),
-  "deliveryLeadTimeAr": zod.string().optional()
+  "backendReady": zod.boolean(),
+  "catalogPreview": zod.boolean(),
+  "setupMessage": zod.string(),
+  "cliqAlias": zod.string(),
+  "cliqInstructionsAr": zod.string(),
+  "deliveryLeadTimeAr": zod.string()
 })
 
 
@@ -348,10 +346,59 @@ export const CreateUploadUrlBody = zod.object({
 
 export const CreateUploadUrlResponse = zod.object({
   "signedUrl": zod.string(),
-  "bucket": zod.string(),
-  "objectPath": zod.string(),
-  "token": zod.string()
+  "objectPath": zod.string()
 })
+
+
+/**
+ * @summary Verify a direct upload and mark it ready for use
+ */
+export const completeUploadBodyObjectPathRegExp = new RegExp('^/objects/uploads/[0-9a-fA-F-]{36}$');
+
+
+export const CompleteUploadBody = zod.object({
+  "purpose": zod.enum(['receipt', 'room-photo', 'product-image']),
+  "objectPath": zod.string().regex(completeUploadBodyObjectPathRegExp)
+})
+
+export const CompleteUploadResponse = zod.object({
+  "purpose": zod.enum(['receipt', 'room-photo', 'product-image']),
+  "objectPath": zod.string()
+})
+
+
+/**
+ * @summary Sign in to the private workshop portal
+ */
+export const loginAdminBodyEmailMax = 254;
+
+export const loginAdminBodyPasswordMin = 14;
+export const loginAdminBodyPasswordMax = 256;
+
+
+
+export const LoginAdminBody = zod.object({
+  "email": zod.email().max(loginAdminBodyEmailMax),
+  "password": zod.string().min(loginAdminBodyPasswordMin).max(loginAdminBodyPasswordMax)
+})
+
+export const LoginAdminResponse = zod.object({
+  "authenticated": zod.boolean()
+})
+
+
+/**
+ * @summary Check whether the current browser has an admin session
+ */
+export const GetAdminSessionResponse = zod.object({
+  "authenticated": zod.boolean()
+})
+
+
+/**
+ * @summary End the current admin session
+ */
+export const LogoutAdminResponse = zod.void()
 
 
 /**

@@ -7,7 +7,8 @@ const DEFAULT_GRACE_DAYS = 30;
 const APPROVED_GRACE_DAYS = 30;
 const DEFAULT_BATCH_LIMIT = 25;
 const MAX_BATCH_LIMIT = 100;
-const OBJECT_PATH = /^(receipt|room-photo)\/[a-f0-9-]{36}\.(jpg|png|webp|pdf|mp4|mov|webm)$/;
+const OBJECT_PATH = /^\/objects\/uploads\/[a-f0-9-]{8}-[a-f0-9-]{4}-[1-8][a-f0-9-]{3}-[89ab][a-f0-9-]{3}-[a-f0-9-]{12}$/i;
+const SIDECAR_ENDPOINT = "http://127.0.0.1:1106";
 
 export function isSafeCleanupObjectPath(path: string): boolean {
   return OBJECT_PATH.test(path);
@@ -68,8 +69,6 @@ export function parseCleanupOptions(args: string[]): CleanupOptions {
   if (execute && approvedGraceDays !== graceDays) {
     throw new Error("Deletion requires --approve-grace-days=N matching the selected grace period.");
   }
-  // This flag is required for every destructive run. The script cannot reliably
-  // infer whether a supplied database URL points to a production project.
   if (execute && !approveProductionDeletion) {
     throw new Error("Deletion is disabled unless --approve-production-deletion is supplied after explicit approval.");
   }
@@ -101,83 +100,53 @@ type CleanupReport = {
   candidates: CleanupCandidate[];
 };
 
-function parseReport(value: unknown): CleanupReport {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Database returned an invalid cleanup report.");
-  const report = value as Record<string, unknown>;
-  if (typeof report.runId !== "string" || !/^[a-f0-9-]{36}$/.test(report.runId)
-      || typeof report.dryRun !== "boolean"
-      || typeof report.graceDays !== "number"
-      || !Number.isFinite(report.graceDays)
-      || typeof report.cutoffAt !== "string"
-      || !Number.isFinite(Date.parse(report.cutoffAt))
-      || typeof report.limit !== "number"
-      || typeof report.eligibleCount !== "number"
-      || !Number.isSafeInteger(report.eligibleCount)
-      || report.eligibleCount < 0
-      || typeof report.candidateCount !== "number"
-      || !Number.isSafeInteger(report.candidateCount)
-      || report.candidateCount < 0
-      || typeof report.truncated !== "boolean"
-      || typeof report.claimedSkippedCount !== "number"
-      || !Number.isSafeInteger(report.claimedSkippedCount)
-      || typeof report.orderReferenceSkippedCount !== "number"
-      || !Number.isSafeInteger(report.orderReferenceSkippedCount)
-      || typeof report.activeReservationSkippedCount !== "number"
-      || !Number.isSafeInteger(report.activeReservationSkippedCount)
-      || !Array.isArray(report.candidates)
-      || report.candidates.length > MAX_BATCH_LIMIT
-      || report.candidateCount !== report.candidates.length) {
-    throw new Error("Database returned an invalid cleanup report.");
-  }
-  const candidates = report.candidates.map((candidate): CleanupCandidate => {
-    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) throw new Error("Database returned an invalid file reference.");
-    const file = candidate as Record<string, unknown>;
-    const purpose = typeof file.objectPath === "string" ? file.objectPath.split("/")[0] : null;
-    if (typeof file.objectPath !== "string" || !isSafeCleanupObjectPath(file.objectPath)
-        || (purpose !== "receipt" && purpose !== "room-photo")
-        || file.purpose !== purpose
-        || typeof file.expiresAt !== "string" || !Number.isFinite(Date.parse(file.expiresAt))
-        || !Number.isInteger(file.sizeBytes) || (file.sizeBytes as number) < 1 || (file.sizeBytes as number) > 10 * 1024 * 1024) {
-      throw new Error("Database returned an invalid file reference.");
-    }
-    return {
-      objectPath: file.objectPath,
-      purpose,
-      expiresAt: file.expiresAt,
-      sizeBytes: file.sizeBytes as number,
-    };
-  });
-  return { ...report, candidates } as CleanupReport;
-}
-
 function requiredEnv(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} must be configured through workspace Secrets.`);
+  if (!value) throw new Error(`${name} must be configured for the Sukna service.`);
   return value;
 }
 
-function getSupabaseUrl(): URL {
-  const url = new URL(requiredEnv("SUPABASE_URL"));
-  if (url.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)) {
-    throw new Error("SUPABASE_URL must be a valid HTTPS Supabase project URL.");
-  }
-  return url;
+function storageObjectPath(objectPath: string): { bucketName: string; objectName: string } {
+  if (!isSafeCleanupObjectPath(objectPath)) throw new Error("Invalid object path.");
+  const privateDir = requiredEnv("PRIVATE_OBJECT_DIR").replace(/\/+$/, "");
+  const id = objectPath.split("/").at(-1);
+  const normalized = privateDir.startsWith("/") ? privateDir : `/${privateDir}`;
+  const [, bucketName, ...prefixParts] = `${normalized}/uploads/${id}`.split("/");
+  const objectName = prefixParts.join("/");
+  if (!bucketName || !objectName) throw new Error("Invalid private storage location.");
+  return { bucketName, objectName };
 }
 
-async function removeStorageObject(baseUrl: URL, serviceKey: string, objectPath: string): Promise<void> {
-  if (!isSafeCleanupObjectPath(objectPath)) throw new Error("Invalid reserved object path.");
-  const response = await fetch(new URL("/storage/v1/object/sukna-private", baseUrl), {
-    method: "DELETE",
-    headers: {
-      apikey: serviceKey,
-      authorization: `Bearer ${serviceKey}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ prefixes: [objectPath] }),
-    signal: AbortSignal.timeout(15000),
+async function signStorageUrl(
+  objectPath: string,
+  method: "DELETE",
+): Promise<string> {
+  const storage = storageObjectPath(objectPath);
+  const response = await fetch(`${SIDECAR_ENDPOINT}/object-storage/signed-object-url`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      bucket_name: storage.bucketName,
+      object_name: storage.objectName,
+      method,
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+    }),
+    signal: AbortSignal.timeout(10_000),
   });
-  // Retrying an interrupted run can encounter an object already removed by the
-  // previous attempt; a missing object is safe to reconcile from metadata.
+  if (!response.ok) throw new Error(`storage_http_${response.status}`);
+  const result = await response.json() as { signed_url?: unknown };
+  if (typeof result.signed_url !== "string") throw new Error("storage_url_invalid");
+  const url = new URL(result.signed_url);
+  if (url.protocol !== "https:" || url.hostname !== "storage.googleapis.com") throw new Error("storage_host_invalid");
+  return url.toString();
+}
+
+async function removeStorageObject(objectPath: string): Promise<void> {
+  const signedUrl = await signStorageUrl(objectPath, "DELETE");
+  const response = await fetch(signedUrl, {
+    method: "DELETE",
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!response.ok && response.status !== 404) throw new Error(`storage_http_${response.status}`);
 }
 
@@ -186,133 +155,323 @@ function safeErrorCode(error: unknown): string {
     ? (error as { code?: unknown }).code : null;
   return typeof candidate === "string" && /^[A-Z0-9_]{1,24}$/.test(candidate)
     ? candidate
-    : error instanceof Error && /^storage_http_\d{3}$/.test(error.message)
+    : error instanceof Error && /^storage_(?:http_\d{3}|url_invalid|host_invalid)$/.test(error.message)
       ? error.message
       : "operation_failed";
 }
 
+async function queryPreview(
+  pool: pg.Pool,
+  graceDays: number,
+  limit: number,
+  runId: string,
+): Promise<CleanupReport> {
+  const cutoff = new Date(Date.now() - graceDays * 24 * 60 * 60 * 1000);
+  const result = await pool.query(
+    `select object_path, purpose, expires_at, size_bytes, claimed_order_id,
+            cleanup_run_id, cleanup_reserved_at
+     from sukna_uploads
+     where purpose in ('receipt', 'room-photo')
+       and expires_at <= now()
+       and created_at <= $1
+     order by created_at asc
+     limit 5001`,
+    [cutoff],
+  );
+  const rows = result.rows as Array<{
+    object_path: string;
+    purpose: "receipt" | "room-photo";
+    expires_at: Date;
+    size_bytes: number;
+    claimed_order_id: string | null;
+    cleanup_run_id: string | null;
+    cleanup_reserved_at: Date | null;
+  }>;
+  const paths = rows.map((row) => row.object_path).filter(isSafeCleanupObjectPath);
+  const referencedPaths = new Set<string>();
+  if (paths.length) {
+    const references = await pool.query(
+      `select receipt_path, room_photo_path from sukna_orders
+       where receipt_path = any($1::text[]) or room_photo_path = any($1::text[])`,
+      [paths],
+    );
+    for (const row of references.rows as Array<{ receipt_path: string | null; room_photo_path: string | null }>) {
+      if (row.receipt_path) referencedPaths.add(row.receipt_path);
+      if (row.room_photo_path) referencedPaths.add(row.room_photo_path);
+    }
+  }
+  const activeReservationCutoff = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  const claimedSkippedCount = rows.filter((row) => Boolean(row.claimed_order_id)).length;
+  const activeReservationSkippedCount = rows.filter((row) =>
+    !row.claimed_order_id && row.cleanup_reserved_at && row.cleanup_reserved_at > activeReservationCutoff,
+  ).length;
+  const orderReferenceSkippedCount = rows.filter((row) =>
+    !row.claimed_order_id
+    && !(row.cleanup_reserved_at && row.cleanup_reserved_at > activeReservationCutoff)
+    && referencedPaths.has(row.object_path),
+  ).length;
+  const eligible = rows.filter((row) =>
+    isSafeCleanupObjectPath(row.object_path)
+    && !row.claimed_order_id
+    && !(row.cleanup_reserved_at && row.cleanup_reserved_at > activeReservationCutoff)
+    && !referencedPaths.has(row.object_path),
+  );
+  const candidates = eligible.slice(0, limit).map((row) => ({
+    objectPath: row.object_path,
+    purpose: row.purpose,
+    expiresAt: new Date(row.expires_at).toISOString(),
+    sizeBytes: Number(row.size_bytes),
+  }));
+  return {
+    runId,
+    dryRun: true,
+    graceDays,
+    cutoffAt: cutoff.toISOString(),
+    limit,
+    eligibleCount: eligible.length,
+    candidateCount: candidates.length,
+    truncated: eligible.length > limit || rows.length > 5000,
+    claimedSkippedCount,
+    orderReferenceSkippedCount,
+    activeReservationSkippedCount,
+    candidates,
+  };
+}
+
+function validateReport(report: CleanupReport): void {
+  if (!Array.isArray(report.candidates) || report.candidates.length > MAX_BATCH_LIMIT) {
+    throw new Error("Cleanup preview returned an invalid batch.");
+  }
+  for (const candidate of report.candidates) {
+    if (!isSafeCleanupObjectPath(candidate.objectPath)
+      || !["receipt", "room-photo"].includes(candidate.purpose)
+      || !Number.isInteger(candidate.sizeBytes)
+      || candidate.sizeBytes < 1
+      || candidate.sizeBytes > 10 * 1024 * 1024) {
+      throw new Error("Cleanup preview returned an unsafe file reference.");
+    }
+  }
+}
+
+async function saveRun(pool: pg.Pool, report: CleanupReport, dryRun: boolean): Promise<void> {
+  await pool.query(
+    `insert into sukna_upload_cleanup_runs
+       (id, dry_run, state, grace_days, "limit", cutoff_at, eligible_count,
+        candidate_count, truncated, claimed_skipped_count,
+        order_reference_skipped_count, active_reservation_skipped_count,
+        candidates, started_at, finished_at)
+     values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, now(), now())`,
+    [
+      report.runId,
+      dryRun,
+      "preview",
+      report.graceDays,
+      report.limit,
+      report.cutoffAt,
+      report.eligibleCount,
+      report.candidateCount,
+      report.truncated,
+      report.claimedSkippedCount,
+      report.orderReferenceSkippedCount,
+      report.activeReservationSkippedCount,
+      JSON.stringify(report.candidates),
+    ],
+  );
+}
+
+async function reserveCandidates(pool: pg.Pool, report: CleanupReport): Promise<CleanupCandidate[]> {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const result = await client.query(
+      `select u.object_path, u.purpose, u.expires_at, u.size_bytes
+       from sukna_uploads u
+       where u.purpose in ('receipt', 'room-photo')
+         and u.expires_at <= now()
+         and u.created_at <= $1
+         and u.claimed_order_id is null
+         and (u.cleanup_run_id is null or u.cleanup_reserved_at < now() - interval '2 hours')
+         and not exists (
+           select 1 from sukna_orders o
+           where o.receipt_path = u.object_path or o.room_photo_path = u.object_path
+         )
+       order by u.created_at asc
+       for update skip locked
+       limit $2`,
+      [report.cutoffAt, report.limit],
+    );
+    const rows = result.rows as Array<{
+      object_path: string;
+      purpose: "receipt" | "room-photo";
+      expires_at: Date;
+      size_bytes: number;
+    }>;
+    const paths = rows.map((row) => row.object_path).filter(isSafeCleanupObjectPath);
+    if (paths.length !== rows.length) throw new Error("Cleanup found an invalid file path.");
+    await client.query(
+      `update sukna_uploads
+       set cleanup_run_id = $1::uuid, cleanup_reserved_at = now()
+       where object_path = any($2::text[]) and claimed_order_id is null`,
+      [report.runId, paths],
+    );
+    await client.query(
+      `insert into sukna_upload_cleanup_runs
+       (id, dry_run, state, grace_days, "limit", cutoff_at, eligible_count,
+        candidate_count, truncated, claimed_skipped_count,
+        order_reference_skipped_count, active_reservation_skipped_count,
+        candidates, started_at)
+       values ($1::uuid, false, 'running', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, now())`,
+      [
+        report.runId,
+        report.graceDays,
+        report.limit,
+        report.cutoffAt,
+        report.eligibleCount,
+        paths.length,
+        report.truncated,
+        report.claimedSkippedCount,
+        report.orderReferenceSkippedCount,
+        report.activeReservationSkippedCount,
+        JSON.stringify(rows),
+      ],
+    );
+    await client.query("commit");
+    return rows.map((row) => ({
+      objectPath: row.object_path,
+      purpose: row.purpose,
+      expiresAt: new Date(row.expires_at).toISOString(),
+      sizeBytes: Number(row.size_bytes),
+    }));
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function finalizeRun(
+  pool: pg.Pool,
+  runId: string,
+  state: "complete" | "partial",
+  deletedPaths: string[],
+  failedPaths: string[],
+  claimedSkippedCount: number,
+  orderReferenceSkippedCount: number,
+): Promise<void> {
+  await pool.query(
+    `update sukna_upload_cleanup_runs
+     set finished_at = now(), state = $2, deleted_count = $3, failed_count = $4,
+         deleted_paths = $5::text[], failed_paths = $6::text[],
+         claimed_skipped_count = claimed_skipped_count + $7,
+         order_reference_skipped_count = order_reference_skipped_count + $8
+     where id = $1::uuid and state = 'running'`,
+    [runId, state, deletedPaths.length, failedPaths.length, deletedPaths, failedPaths, claimedSkippedCount, orderReferenceSkippedCount],
+  );
+}
+
 async function runCleanup(): Promise<void> {
   const options = parseCleanupOptions(process.argv.slice(2));
-  const databaseUrl = requiredEnv("SUPABASE_DATABASE_URL");
-  if (!/^postgres(?:ql)?:\/\//.test(databaseUrl)) throw new Error("SUPABASE_DATABASE_URL must be a PostgreSQL URL.");
-
+  const databaseUrl = requiredEnv("DATABASE_URL");
+  if (!/^postgres(?:ql)?:\/\//.test(databaseUrl)) throw new Error("DATABASE_URL is not a PostgreSQL URL.");
   const pool = new pg.Pool({
     connectionString: databaseUrl,
-    connectionTimeoutMillis: 10000,
-    statement_timeout: 20000,
-    idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 10_000,
+    statement_timeout: 20_000,
+    idleTimeoutMillis: 10_000,
     max: 2,
-    ssl: { rejectUnauthorized: true },
   });
   try {
+    const runId = randomUUID();
+    const report = await queryPreview(pool, options.graceDays, options.limit, runId);
+    validateReport(report);
     if (!options.execute) {
-      const result = await pool.query(
-        "select public.sukna_upload_cleanup_preview($1, $2) as report",
-        [options.graceDays, options.limit],
-      );
-      process.stdout.write(`${JSON.stringify(parseReport(result.rows[0]?.report), null, 2)}\n`);
+      await saveRun(pool, report, true);
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
       return;
     }
 
-    const serviceKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
-    if (serviceKey.length < 30) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured correctly.");
-    const baseUrl = getSupabaseUrl();
-    const runId = randomUUID();
-    const result = await pool.query(
-      "select public.sukna_upload_cleanup_reserve($1::uuid, $2, $3) as report",
-      [runId, options.graceDays, options.limit],
-    );
-    const report = parseReport(result.rows[0]?.report);
-    if (report.candidateCount === 0) {
-      process.stdout.write(`${JSON.stringify({ ...report, state: "complete", deletedCount: 0, failedCount: 0 }, null, 2)}\n`);
-      return;
-    }
+    const candidates = await reserveCandidates(pool, report);
     const deletedPaths: string[] = [];
     const failedPaths: string[] = [];
     let skippedClaimedCount = 0;
     let skippedReferenceCount = 0;
 
-    for (const candidate of report.candidates) {
-      const { objectPath } = candidate;
-      const stillReserved = await pool.query(
-        `select u.object_path
-         from public.sukna_uploads u
-         where u.object_path = $1
-           and u.cleanup_run_id = $2::uuid
-           and u.claimed_order_id is null
-           and not public.sukna_upload_is_order_referenced(u.object_path)`,
-        [objectPath, runId],
-      );
-      if (stillReserved.rowCount !== 1) {
-        const status = await pool.query(
-          `select u.claimed_order_id, public.sukna_upload_is_order_referenced(u.object_path) as referenced
-           from public.sukna_uploads u where u.object_path = $1 and u.cleanup_run_id = $2::uuid`,
-          [objectPath, runId],
+    for (const candidate of candidates) {
+      const client = await pool.connect();
+      let stillReserved = false;
+      try {
+        const check = await client.query(
+          `select u.object_path
+           from sukna_uploads u
+           where u.object_path = $1 and u.cleanup_run_id = $2::uuid
+             and u.claimed_order_id is null
+             and not exists (
+               select 1 from sukna_orders o
+               where o.receipt_path = u.object_path or o.room_photo_path = u.object_path
+             )`,
+          [candidate.objectPath, runId],
         );
-        if (status.rows[0]?.claimed_order_id) skippedClaimedCount++;
-        else if (status.rows[0]?.referenced) skippedReferenceCount++;
-        await pool.query(
-          `update public.sukna_uploads
-           set cleanup_run_id = null, cleanup_reserved_at = null
-           where object_path = $1 and cleanup_run_id = $2::uuid`,
-          [objectPath, runId],
-        );
-        continue;
+        stillReserved = check.rowCount === 1;
+        if (!stillReserved) {
+          const status = await client.query(
+            "select claimed_order_id from sukna_uploads where object_path = $1 and cleanup_run_id = $2::uuid",
+            [candidate.objectPath, runId],
+          );
+          if (status.rows[0]?.claimed_order_id) skippedClaimedCount++;
+          else skippedReferenceCount++;
+          await client.query(
+            "update sukna_uploads set cleanup_run_id = null, cleanup_reserved_at = null where object_path = $1 and cleanup_run_id = $2::uuid",
+            [candidate.objectPath, runId],
+          );
+          continue;
+        }
+      } finally {
+        client.release();
       }
 
       try {
-        await removeStorageObject(baseUrl, serviceKey, objectPath);
+        await removeStorageObject(candidate.objectPath);
         const deleted = await pool.query(
-          `delete from public.sukna_uploads u
-           where u.object_path = $1
-             and u.cleanup_run_id = $2::uuid
+          `delete from sukna_uploads u
+           where u.object_path = $1 and u.cleanup_run_id = $2::uuid
              and u.claimed_order_id is null
-             and not public.sukna_upload_is_order_referenced(u.object_path)
+             and not exists (
+               select 1 from sukna_orders o
+               where o.receipt_path = u.object_path or o.room_photo_path = u.object_path
+             )
            returning u.object_path`,
-          [objectPath, runId],
+          [candidate.objectPath, runId],
         );
-        if (deleted.rowCount === 1) {
-          deletedPaths.push(objectPath);
-        } else {
-          // The object is already gone, but retain any metadata that became
-          // claimed or referenced rather than risking an order attachment.
+        if (deleted.rowCount === 1) deletedPaths.push(candidate.objectPath);
+        else {
           skippedReferenceCount++;
           await pool.query(
-            `update public.sukna_uploads
-             set cleanup_run_id = null, cleanup_reserved_at = null
-             where object_path = $1 and cleanup_run_id = $2::uuid and claimed_order_id is null`,
-            [objectPath, runId],
+            "update sukna_uploads set cleanup_run_id = null, cleanup_reserved_at = null where object_path = $1 and cleanup_run_id = $2::uuid",
+            [candidate.objectPath, runId],
           );
         }
       } catch (error) {
-        failedPaths.push(objectPath);
+        failedPaths.push(candidate.objectPath);
         await pool.query(
-          `update public.sukna_uploads
-           set cleanup_run_id = null, cleanup_reserved_at = null
-           where object_path = $1 and cleanup_run_id = $2::uuid and claimed_order_id is null`,
-          [objectPath, runId],
+          "update sukna_uploads set cleanup_run_id = null, cleanup_reserved_at = null where object_path = $1 and cleanup_run_id = $2::uuid",
+          [candidate.objectPath, runId],
         );
         process.stderr.write(`A reserved file was not removed (${safeErrorCode(error)}).\n`);
       }
     }
 
-    const state = failedPaths.length > 0 || skippedClaimedCount > 0 || skippedReferenceCount > 0 ? "partial" : "complete";
-    const finished = await pool.query(
-      `update public.sukna_upload_cleanup_runs
-       set finished_at = now(), state = $2,
-           deleted_count = $3, failed_count = $4,
-           deleted_paths = $5::text[], failed_paths = $6::text[],
-           claimed_skipped_count = claimed_skipped_count + $7,
-           order_reference_skipped_count = order_reference_skipped_count + $8
-       where id = $1::uuid and state = 'running'
-       returning id`,
-      [runId, state, deletedPaths.length, failedPaths.length, deletedPaths, failedPaths, skippedClaimedCount, skippedReferenceCount],
-    );
-    if (finished.rowCount !== 1) throw new Error("Cleanup audit record could not be finalized.");
+    const state = failedPaths.length || skippedClaimedCount || skippedReferenceCount ? "partial" : "complete";
+    await finalizeRun(pool, runId, state, deletedPaths, failedPaths, skippedClaimedCount, skippedReferenceCount);
     process.stdout.write(`${JSON.stringify({
-      runId, dryRun: false, graceDays: report.graceDays, limit: report.limit,
-      eligibleCount: report.eligibleCount, candidateCount: report.candidateCount,
-      deletedCount: deletedPaths.length, failedCount: failedPaths.length,
+      runId,
+      dryRun: false,
+      graceDays: report.graceDays,
+      limit: report.limit,
+      eligibleCount: report.eligibleCount,
+      candidateCount: candidates.length,
+      deletedCount: deletedPaths.length,
+      failedCount: failedPaths.length,
       claimedSkippedCount: report.claimedSkippedCount + skippedClaimedCount,
       orderReferenceSkippedCount: report.orderReferenceSkippedCount + skippedReferenceCount,
       state,

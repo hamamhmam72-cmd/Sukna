@@ -176,13 +176,87 @@ paths:
           description: Unsupported file or purpose
         "429":
           description: Upload limit reached
+  /uploads/complete:
+    post:
+      operationId: completeUpload
+      tags: [uploads]
+      summary: Verify a direct upload and mark it ready for use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteUploadInput"
+      responses:
+        "200":
+          description: Verified upload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompleteUploadResult"
+        "400":
+          description: Upload metadata or file is invalid
+        "401":
+          description: Admin sign-in required for product images
+  /admin/login:
+    post:
+      operationId: loginAdmin
+      tags: [admin]
+      summary: Sign in to the private workshop portal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginInput"
+      responses:
+        "200":
+          description: Signed in; the server sets an HTTP-only session cookie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAuthStatus"
+        "401":
+          description: Invalid email or password
+        "429":
+          description: Too many login attempts
+        "503":
+          description: Admin credentials are not configured
+  /admin/session:
+    get:
+      operationId: getAdminSession
+      tags: [admin]
+      summary: Check whether the current browser has an admin session
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Admin session is active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAuthStatus"
+        "401":
+          description: Admin sign-in required
+  /admin/logout:
+    post:
+      operationId: logoutAdmin
+      tags: [admin]
+      summary: End the current admin session
+      security:
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Session ended
+        "401":
+          description: Admin sign-in required
   /admin/dashboard:
     get:
       operationId: getAdminDashboard
       tags: [admin]
       summary: Get workshop overview
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       responses:
         "200":
           description: Workshop overview
@@ -198,7 +272,7 @@ paths:
       tags: [admin]
       summary: List orders for workshop staff
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       parameters:
         - name: stage
           in: query
@@ -222,7 +296,7 @@ paths:
       tags: [admin]
       summary: Advance or change an order stage
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       parameters:
         - name: orderId
           in: path
@@ -254,7 +328,7 @@ paths:
       tags: [admin]
       summary: List all products for workshop staff
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       responses:
         "200":
           description: All products
@@ -271,7 +345,7 @@ paths:
       tags: [admin]
       summary: Add a catalog product
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -293,7 +367,7 @@ paths:
       tags: [admin]
       summary: Update a catalog product
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       parameters:
         - name: productId
           in: path
@@ -324,7 +398,7 @@ paths:
       tags: [admin]
       summary: Remove a catalog product
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       parameters:
         - name: productId
           in: path
@@ -346,7 +420,7 @@ paths:
       tags: [admin]
       summary: Read payment and delivery settings
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       responses:
         "200":
           description: Workshop settings
@@ -361,7 +435,7 @@ paths:
       tags: [admin]
       summary: Update payment and delivery settings
       security:
-        - bearerAuth: []
+        - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -379,10 +453,10 @@ paths:
           description: Admin sign-in required
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sukna_admin_session
   schemas:
     HealthStatus:
       type: object
@@ -827,20 +901,31 @@ components:
       properties:
         signedUrl:
           type: string
-        bucket:
-          type: string
         objectPath:
           type: string
-        token:
+      required: [signedUrl, objectPath]
+    CompleteUploadInput:
+      type: object
+      properties:
+        purpose:
           type: string
-      required: [signedUrl, bucket, objectPath, token]
+          enum: [receipt, room-photo, product-image]
+        objectPath:
+          type: string
+          pattern: "^/objects/uploads/[0-9a-fA-F-]{36}$"
+      required: [purpose, objectPath]
+    CompleteUploadResult:
+      type: object
+      properties:
+        purpose:
+          type: string
+          enum: [receipt, room-photo, product-image]
+        objectPath:
+          type: string
+      required: [purpose, objectPath]
     PublicConfig:
       type: object
       properties:
-        supabaseUrl:
-          type: string
-        supabaseAnonKey:
-          type: string
         whatsappPhone:
           type: string
         backendReady:
@@ -855,7 +940,25 @@ components:
           type: string
         deliveryLeadTimeAr:
           type: string
-      required: [supabaseUrl, supabaseAnonKey, whatsappPhone]
+      required: [whatsappPhone, backendReady, catalogPreview, setupMessage, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+    AdminLoginInput:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 14
+          maxLength: 256
+      required: [email, password]
+    AdminAuthStatus:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+      required: [authenticated]
     AdminDashboard:
       type: object
       properties:

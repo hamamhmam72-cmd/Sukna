@@ -1,227 +1,460 @@
-import { Router, type IRouter, type RequestHandler } from "express";
 import {
-  GetPublicConfigResponse, ListProductsQueryParams, ListProductsResponse,
-  GetProductParams, GetProductResponse, GetShowroomSummaryResponse,
-  CreateOrderBody, CreateOrderResponse, GetOrderTrackingBody, GetOrderTrackingResponse,
-  CreateUploadUrlBody, CreateUploadUrlResponse,
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  isNotNull,
+} from "drizzle-orm";
+import { Router, type IRouter, type Request } from "express";
+import {
+  CompleteUploadBody,
+  CompleteUploadResponse,
+  CreateOrderBody,
+  CreateOrderResponse,
+  CreateUploadUrlBody,
+  CreateUploadUrlResponse,
+  GetOrderTrackingBody,
+  GetOrderTrackingResponse,
+  GetProductParams,
+  GetProductResponse,
+  GetPublicConfigResponse,
+  GetShowroomSummaryResponse,
+  ListProductsQueryParams,
+  ListProductsResponse,
 } from "@workspace/api-zod";
+import {
+  db,
+  suknaOrderItems,
+  suknaOrderStageHistory,
+  suknaOrders,
+  suknaProductImages,
+  suknaProducts,
+  suknaProductSwatches,
+  suknaSettings,
+  suknaUploads,
+} from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, initialProducts, priceAfterDiscount } from "../lib/sukna-catalog";
-import { databaseError, normalizePhone, previewUploadCleanup, requireAdmin, requireService, service, ShopError, uploadPath, validSupabaseUrl, verifyUpload } from "../lib/sukna-service";
-import { createOrRecoverOrder } from "../lib/order-idempotency";
+import { categories, defaultSettings, priceAfterDiscount } from "../lib/sukna-catalog";
+import { createUploadTarget, inspectStoredObject } from "../lib/app-storage";
+import { getAdminSession } from "../lib/admin-auth";
+import {
+  databaseError,
+  normalizePhone,
+  previewUploadCleanup,
+  publicImageUrl,
+  requireAdmin,
+  ShopError,
+  validateUploadMetadata,
+  verifyUpload,
+} from "../lib/sukna-service";
 import { rateLimit } from "../middlewares/shop-security";
-const router: IRouter = Router();
-const adminOnly: RequestHandler = (req, res, next) => {
-  void requireAdmin(req, res, next).catch(next);
-};
 
-async function storedOrderConfirmation(client: ReturnType<typeof requireService>, key: string) {
-  const { data, error } = await client.from("sukna_orders").select("id,payload")
-    .eq("checkout_attempt_key", key).maybeSingle();
-  databaseError(error);
-  if (!data) return null;
-  const payload = data.payload as {
-    createdAt?: string;
-    grandTotalJod?: number;
-    items?: Array<{ productNameAr: string; priceJod: number; quantity: number; imageUrl: string | null }>;
+const router: IRouter = Router();
+
+function mapProduct(
+  row: typeof suknaProducts.$inferSelect,
+  swatches: Array<typeof suknaProductSwatches.$inferSelect>,
+  images: Array<typeof suknaProductImages.$inferSelect>,
+) {
+  const imagePaths = [...new Set([
+    ...(row.imageUrl ? [row.imageUrl] : []),
+    ...images.sort((a, b) => a.sortOrder - b.sortOrder).map((image) => image.objectPath),
+  ])];
+  return {
+    id: row.id,
+    slug: row.slug,
+    nameAr: row.nameAr,
+    category: row.category,
+    descriptionAr: row.descriptionAr,
+    imageUrl: publicImageUrl(row.imageUrl),
+    images: imagePaths.map((path) => publicImageUrl(path)).filter((path): path is string => Boolean(path)),
+    basePriceJod: Number(row.basePriceJod),
+    discountPercent: Number(row.discountPercent),
+    standardDimensions: row.standardDimensions,
+    woodTypeAr: row.woodTypeAr,
+    thicknessMm: row.thicknessMm,
+    thicknessOptionsMm: row.thicknessOptionsMm ?? [],
+    available: row.available,
+    visible: row.visible,
+    stockQuantity: row.stockQuantity,
+    featured: row.featured,
+    swatches: swatches.map(({ id, nameAr, hex, finish }) => ({ id, nameAr, hex, finish })),
+    createdAt: row.createdAt.toISOString(),
   };
+}
+
+async function loadProducts(options: { includeHidden?: boolean; category?: string } = {}) {
+  const conditions = [isNull(suknaProducts.deletedAt)];
+  if (!options.includeHidden) conditions.push(eq(suknaProducts.visible, true));
+  if (options.category) conditions.push(eq(suknaProducts.category, options.category as typeof suknaProducts.category.enumValues[number]));
+  const rows = await db
+    .select()
+    .from(suknaProducts)
+    .where(and(...conditions))
+    .orderBy(desc(suknaProducts.featured), desc(suknaProducts.createdAt))
+    .limit(200);
+  if (!rows.length) return [];
+
+  const ids = rows.map((row) => row.id);
+  const [swatches, images] = await Promise.all([
+    db.select().from(suknaProductSwatches).where(inArray(suknaProductSwatches.productId, ids)).orderBy(asc(suknaProductSwatches.createdAt)),
+    db.select().from(suknaProductImages).where(inArray(suknaProductImages.productId, ids)).orderBy(asc(suknaProductImages.sortOrder)),
+  ]);
+  const swatchesByProduct = new Map<string, Array<typeof suknaProductSwatches.$inferSelect>>();
+  const imagesByProduct = new Map<string, Array<typeof suknaProductImages.$inferSelect>>();
+  for (const swatch of swatches) swatchesByProduct.set(swatch.productId, [...(swatchesByProduct.get(swatch.productId) ?? []), swatch]);
+  for (const image of images) imagesByProduct.set(image.productId, [...(imagesByProduct.get(image.productId) ?? []), image]);
+  return rows.map((row) => mapProduct(
+    row,
+    swatchesByProduct.get(row.id) ?? [],
+    imagesByProduct.get(row.id) ?? [],
+  ));
+}
+
+async function orderConfirmation(orderId: string, stage?: string) {
+  const [order] = await db.select().from(suknaOrders).where(eq(suknaOrders.id, orderId)).limit(1);
+  if (!order) return null;
+  const lineItems = await db
+    .select()
+    .from(suknaOrderItems)
+    .where(eq(suknaOrderItems.orderId, order.id))
+    .orderBy(asc(suknaOrderItems.id));
   return CreateOrderResponse.parse({
-    orderId: data.id,
-    status: "received",
-    grandTotalJod: payload.grandTotalJod,
-    createdAt: payload.createdAt,
-    items: payload.items?.map(({ productNameAr, priceJod, quantity, imageUrl }) => ({
-      productNameAr, priceJod, quantity, imageUrl,
+    orderId: order.id,
+    status: stage ?? order.stage,
+    grandTotalJod: Number(order.grandTotalJod),
+    createdAt: order.createdAt.toISOString(),
+    items: lineItems.map((item) => ({
+      productNameAr: item.productNameAr,
+      priceJod: Number(item.priceJod),
+      quantity: item.quantity,
+      imageUrl: publicImageUrl(item.imageUrl),
     })),
   });
 }
 
-async function products() {
-  if (!service) return ListProductsResponse.parse(initialProducts);
-  const { data, error } = await service.from("sukna_products").select("payload,visible").eq("visible", true).limit(200);
-  databaseError(error);
-  return ListProductsResponse.parse((data ?? []).map((row) => ({
-    ...row.payload,
-    visible: row.visible,
-    discountPercent: row.payload.discountPercent ?? 0,
-    stockQuantity: row.payload.stockQuantity ?? null,
-    thicknessOptionsMm: row.payload.thicknessOptionsMm ?? (row.payload.thicknessMm ? [row.payload.thicknessMm] : []),
-  })));
+async function confirmationForAttempt(checkoutAttemptKey: string) {
+  const [order] = await db
+    .select({ id: suknaOrders.id })
+    .from(suknaOrders)
+    .where(eq(suknaOrders.checkoutAttemptKey, checkoutAttemptKey))
+    .limit(1);
+  return order ? orderConfirmation(order.id) : null;
 }
+
 router.get("/public/config", async (_req, res): Promise<void> => {
-  let settings = defaultSettings;
-  let ready = false;
-  if (service) {
-    const { data, error } = await service.from("sukna_settings").select("payload").eq("id", "shop").maybeSingle();
-    if (!error && data) { settings = { ...defaultSettings, ...data.payload }; ready = true; }
-  }
+  const [row] = await db.select().from(suknaSettings).where(eq(suknaSettings.id, "shop")).limit(1);
+  const settings = row
+    ? {
+      cliqAlias: row.cliqAlias,
+      cliqInstructionsAr: row.cliqInstructionsAr,
+      deliveryLeadTimeAr: row.deliveryLeadTimeAr,
+    }
+    : defaultSettings;
   res.set("Cache-Control", "no-store").json(GetPublicConfigResponse.parse({
-    supabaseUrl: validSupabaseUrl ? process.env.SUPABASE_URL : "",
-    supabaseAnonKey: validSupabaseUrl ? process.env.SUPABASE_ANON_KEY ?? "" : "",
     whatsappPhone: "962798857367",
-    backendReady: ready, catalogPreview: !service,
-    setupMessage: ready ? "" : "المتجر قيد الإعداد. الطلب الإلكتروني غير متاح بعد. التصاميم والأسعار المعروضة استرشادية، ويمكن التواصل مع الورشة عبر واتساب.",
+    backendReady: true,
+    catalogPreview: false,
+    setupMessage: "",
     ...settings,
   }));
 });
+
 router.get("/products", rateLimit("catalog", 120), async (req, res): Promise<void> => {
   const parsed = ListProductsQueryParams.safeParse(req.query);
   if (!parsed.success) throw new ShopError(400, "خيارات البحث غير صحيحة.");
-  let list = await products();
-  if (parsed.data.category) list = list.filter((p) => p.category === parsed.data.category);
-  if (parsed.data.q) list = list.filter((p) => `${p.nameAr} ${p.descriptionAr}`.includes(parsed.data.q!));
+  let list = await loadProducts({ category: parsed.data.category });
+  if (parsed.data.q) {
+    const query = parsed.data.q.toLocaleLowerCase();
+    list = list.filter((product) => `${product.nameAr} ${product.descriptionAr}`.toLocaleLowerCase().includes(query));
+  }
   res.json(ListProductsResponse.parse(list));
 });
+
 router.get("/products/:productId", async (req, res): Promise<void> => {
   const parsed = GetProductParams.safeParse(req.params);
   if (!parsed.success) throw new ShopError(400, "مرجع القطعة غير صحيح.");
-  const product = (await products()).find((p) => p.id === parsed.data.productId);
+  const product = (await loadProducts()).find((entry) => entry.id === parsed.data.productId);
   if (!product) throw new ShopError(404, "القطعة غير موجودة.");
   res.json(GetProductResponse.parse(product));
 });
+
 router.get("/showroom/summary", async (_req, res): Promise<void> => {
-  const list = await products();
+  const list = await loadProducts();
   res.json(GetShowroomSummaryResponse.parse({
-    productCount: list.length, categoryCounts: categories.map((category) => ({ category, count: list.filter((p) => p.category === category).length })),
-    featuredProducts: list.filter((p) => p.featured).slice(0, 6),
+    productCount: list.length,
+    categoryCounts: categories.map((category) => ({
+      category,
+      count: list.filter((product) => product.category === category).length,
+    })),
+    featuredProducts: list.filter((product) => product.featured).slice(0, 6),
   }));
 });
-router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promise<void> => {
+
+router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res): Promise<void> => {
   const parsed = CreateOrderBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "يرجى مراجعة بيانات الطلب والقياسات.");
-  const client = requireService();
   const input = parsed.data;
-  const findExisting = () => storedOrderConfirmation(client, input.checkoutAttemptKey);
-  const existing = await findExisting();
+  const existing = await confirmationForAttempt(input.checkoutAttemptKey);
   if (existing) {
     res.status(200).json(existing);
     return;
   }
-  if (input.fullName.trim().split(/\s+/).length < 3) throw new ShopError(400, "يرجى إدخال الاسم الثلاثي.");
-  if (input.paymentMethod === "cliq" && !input.cliqReference?.trim() && !input.receiptPath) throw new ShopError(400, "أرفق إيصال كليك أو رقم مرجع التحويل.");
+
+  const fullName = input.fullName.trim().replace(/\s+/g, " ");
+  if (fullName.split(" ").length < 3) throw new ShopError(400, "يرجى إدخال الاسم الثلاثي.");
+  if (input.paymentMethod === "cliq" && !input.cliqReference?.trim() && !input.receiptPath) {
+    throw new ShopError(400, "أرفق إيصال كليك أو رقم مرجع التحويل.");
+  }
   if (input.paymentMethod === "cliq") {
-    const { data, error } = await client.from("sukna_settings").select("payload").eq("id", "shop").single();
-    databaseError(error);
-    if (!data?.payload?.cliqAlias) throw new ShopError(400, "الدفع بكليك غير متاح حتى تضبط الورشة بيانات التحويل.");
+    const [settings] = await db.select({ cliqAlias: suknaSettings.cliqAlias }).from(suknaSettings)
+      .where(eq(suknaSettings.id, "shop")).limit(1);
+    if (!settings?.cliqAlias.trim()) {
+      throw new ShopError(400, "الدفع بكليك غير متاح حتى تضبط الورشة بيانات التحويل.");
+    }
   }
   await verifyUpload(input.receiptPath, "receipt");
   await verifyUpload(input.roomPhotoPath, "room-photo");
   const phone = normalizePhone(input.phone);
-  const catalog = await products();
   const productQuantities = new Map<string, number>();
   for (const item of input.items) {
     productQuantities.set(item.productId, (productQuantities.get(item.productId) ?? 0) + item.quantity);
   }
-  const items = input.items.map((item) => {
-    const product = catalog.find((p) => p.id === item.productId && p.available);
-    if (!product || (product.stockQuantity !== null && product.stockQuantity < (productQuantities.get(item.productId) ?? item.quantity))) {
-      throw new ShopError(409, "إحدى القطع غير متاحة بالكمية المطلوبة. حدّث السلة أو تواصل مع الورشة.");
-    }
-    const swatch = product.swatches.find((s) => s.hex.toLowerCase() === item.colorHex.toLowerCase() && s.nameAr === item.colorNameAr);
-    if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
-    const thicknessOptions = product.thicknessOptionsMm.length
-      ? product.thicknessOptionsMm
-      : product.thicknessMm ? [product.thicknessMm] : [];
-    const thicknessMm = item.thicknessMm ?? product.thicknessMm;
-    if (thicknessMm !== null && !thicknessOptions.includes(thicknessMm)) {
-      throw new ShopError(400, "سماكة الخشب المختارة غير متاحة لهذه القطعة.");
-    }
-    return {
-      productId: product.id, productNameAr: product.nameAr, colorNameAr: swatch.nameAr, colorHex: swatch.hex,
-      dimensionsText: `${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
-      dimensions: item.dimensions, notes: item.notes ?? "", quantity: item.quantity,
-      priceJod: priceAfterDiscount(product.basePriceJod, product.discountPercent), imageUrl: product.imageUrl,
-      woodTypeAr: product.woodTypeAr, thicknessMm,
-    };
-  });
+
   const orderId = `SK-${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
-  const now = new Date().toISOString();
-  const grandTotalJod = Math.round(items.reduce((total, item) => total + item.priceJod * item.quantity, 0) * 100) / 100;
-  const payload = {
-    orderId, fullName: input.fullName.trim(), phone, paymentMethod: input.paymentMethod, cliqReference: input.cliqReference ?? null,
-    receiptPath: input.receiptPath ?? null, roomPhotoPath: input.roomPhotoPath ?? null, roomDimensions: input.roomDimensions ?? null,
-    notes: input.notes ?? "", items, grandTotalJod, stage: "received", createdAt: now,
-  };
-  const confirmation = CreateOrderResponse.parse({ orderId, status: "received", grandTotalJod, createdAt: now, items });
-  const outcome = await createOrRecoverOrder(findExisting, async () => {
-    const { error } = await client.from("sukna_orders").insert({
-      id: orderId, checkout_attempt_key: input.checkoutAttemptKey, phone, stage: "received", payload, updated_at: now,
+  const now = new Date();
+  try {
+    const confirmation = await db.transaction(async (tx) => {
+      const productIds = [...productQuantities.keys()];
+      const productRows = await tx
+        .select()
+        .from(suknaProducts)
+        .where(and(inArray(suknaProducts.id, productIds), isNull(suknaProducts.deletedAt)))
+        .for("update");
+      const productById = new Map(productRows.map((product) => [product.id, product]));
+      const swatches = await tx
+        .select()
+        .from(suknaProductSwatches)
+        .where(inArray(suknaProductSwatches.productId, productIds));
+      const swatchesByProduct = new Map<string, Array<typeof suknaProductSwatches.$inferSelect>>();
+      for (const swatch of swatches) {
+        swatchesByProduct.set(swatch.productId, [...(swatchesByProduct.get(swatch.productId) ?? []), swatch]);
+      }
+      const items = input.items.map((item) => {
+        const product = productById.get(item.productId);
+        const requestedQuantity = productQuantities.get(item.productId) ?? item.quantity;
+        if (
+          !product
+          || !product.visible
+          || !product.available
+          || (product.stockQuantity !== null && product.stockQuantity < requestedQuantity)
+        ) {
+          throw new ShopError(409, "إحدى القطع غير متاحة بالكمية المطلوبة. حدّث السلة أو تواصل مع الورشة.");
+        }
+        const swatch = (swatchesByProduct.get(product.id) ?? []).find((entry) =>
+          entry.hex.toLowerCase() === item.colorHex.toLowerCase() && entry.nameAr === item.colorNameAr,
+        );
+        if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
+        const thicknessOptions = product.thicknessOptionsMm.length
+          ? product.thicknessOptionsMm
+          : product.thicknessMm ? [product.thicknessMm] : [];
+        const thicknessMm = item.thicknessMm ?? product.thicknessMm;
+        if (thicknessMm !== null && !thicknessOptions.includes(thicknessMm)) {
+          throw new ShopError(400, "سماكة الخشب المختارة غير متاحة لهذه القطعة.");
+        }
+        return {
+          productId: product.id,
+          productNameAr: product.nameAr,
+          colorNameAr: swatch.nameAr,
+          colorHex: swatch.hex,
+          dimensionsText: `${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
+          dimensions: item.dimensions,
+          notes: item.notes ?? "",
+          quantity: item.quantity,
+          priceJod: priceAfterDiscount(Number(product.basePriceJod), Number(product.discountPercent)),
+          imageUrl: product.imageUrl,
+          woodTypeAr: product.woodTypeAr,
+          thicknessMm,
+        };
+      });
+      const total = Math.round(items.reduce((sum, item) => sum + item.priceJod * item.quantity, 0) * 100) / 100;
+      await tx.insert(suknaOrders).values({
+        id: orderId,
+        checkoutAttemptKey: input.checkoutAttemptKey,
+        fullName,
+        phone,
+        paymentMethod: input.paymentMethod,
+        cliqReference: input.cliqReference?.trim() || null,
+        receiptPath: input.receiptPath ?? null,
+        roomPhotoPath: input.roomPhotoPath ?? null,
+        roomDimensions: input.roomDimensions ?? null,
+        notes: input.notes?.trim() || null,
+        grandTotalJod: total.toFixed(2),
+        stage: "received",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const uploadPaths = [...new Set([input.receiptPath, input.roomPhotoPath].filter((path): path is string => Boolean(path)))];
+      if (uploadPaths.length) {
+        const claimed = await tx.update(suknaUploads)
+          .set({ claimedOrderId: orderId })
+          .where(and(
+            inArray(suknaUploads.objectPath, uploadPaths),
+            gt(suknaUploads.expiresAt, now),
+            isNotNull(suknaUploads.uploadedAt),
+            isNull(suknaUploads.claimedOrderId),
+            isNull(suknaUploads.cleanupRunId),
+          ))
+          .returning({ objectPath: suknaUploads.objectPath });
+        if (claimed.length !== uploadPaths.length) {
+          throw new ShopError(400, "انتهت صلاحية أحد المرفقات أو جرى استخدامه في طلب آخر. يرجى رفعه مجدداً.");
+        }
+      }
+      await tx.insert(suknaOrderItems).values(items.map((item) => ({
+        ...item,
+        orderId,
+        priceJod: item.priceJod.toFixed(2),
+      })));
+      await tx.insert(suknaOrderStageHistory).values({ orderId, stage: "received", changedBy: "customer", changedAt: now });
+      for (const [productId, quantity] of productQuantities) {
+        const product = productById.get(productId);
+        if (product?.stockQuantity !== null && product?.stockQuantity !== undefined) {
+          await tx.update(suknaProducts)
+            .set({ stockQuantity: Math.max(0, product.stockQuantity - quantity), updatedAt: now })
+            .where(eq(suknaProducts.id, productId));
+        }
+      }
+      return CreateOrderResponse.parse({
+        orderId,
+        status: "received",
+        grandTotalJod: total,
+        createdAt: now.toISOString(),
+        items: items.map((item) => ({
+          productNameAr: item.productNameAr,
+          priceJod: item.priceJod,
+          quantity: item.quantity,
+          imageUrl: publicImageUrl(item.imageUrl),
+        })),
+      });
     });
-    return { value: confirmation, error };
-  });
-  if ("error" in outcome) {
-    if (outcome.error.code === "P0001" && outcome.error.message === "SUKNA_UPLOAD_UNAVAILABLE") {
-      throw new ShopError(400, "انتهت صلاحية أحد المرفقات أو يجري تنظيفه. يرجى رفعه مجدداً.");
+    req.log.info({ orderId }, "Furniture order persisted");
+    res.status(201).json(confirmation);
+  } catch (error) {
+    const replay = await confirmationForAttempt(input.checkoutAttemptKey);
+    if (replay) {
+      res.status(200).json(replay);
+      return;
     }
-    if (outcome.error.code === "P0001" && outcome.error.message === "SUKNA_STOCK_UNAVAILABLE") {
-      throw new ShopError(409, "نفدت كمية إحدى القطع أثناء إتمام الطلب. حدّث السلة وحاول مجدداً.");
-    }
-    databaseError(outcome.error);
-    return;
+    if (error instanceof ShopError) throw error;
+    databaseError(error);
   }
-  if (!outcome.replayed) {
-    // Keep pre-migration installs functional. Once schema.sql is applied, the
-    // database trigger has already made this claim atomically with the order.
-    const uploadPaths = [input.receiptPath, input.roomPhotoPath].filter((path): path is string => Boolean(path));
-    if (uploadPaths.length) {
-      const { error: claimError } = await client.from("sukna_uploads").update({ claimed_order_id: orderId })
-        .in("object_path", uploadPaths).is("claimed_order_id", null);
-      if (claimError) req.log.warn({ orderId }, "Order was saved but upload claim marker needs review");
-    }
-  }
-  req.log.info({ orderId, replayed: outcome.replayed }, "Furniture order persisted");
-  res.status(outcome.replayed ? 200 : 201).json(outcome.value);
-});
-router.post("/orders/tracking", rateLimit("tracking", 30, 600000), async (req, res): Promise<void> => {
-  const parsed = GetOrderTrackingBody.safeParse(req.body);
-  if (!parsed.success) throw new ShopError(400, "أدخل رقم الطلب ورقم الهاتف الصحيحين.");
-  const { data, error } = await requireService().from("sukna_orders").select("id,stage,updated_at")
-    .eq("id", parsed.data.orderId.toUpperCase()).eq("phone", normalizePhone(parsed.data.phone)).maybeSingle();
-  databaseError(error);
-  if (!data) throw new ShopError(404, "لم نعثر على طلب مطابق.");
-  res.set("Cache-Control", "no-store").json(GetOrderTrackingResponse.parse({ orderId: data.id, currentStage: data.stage, updatedAt: data.updated_at }));
-});
-router.post("/uploads/presign", rateLimit("uploads", 10, 3600000), async (req, res, next): Promise<void> => {
-  const parsed = CreateUploadUrlBody.safeParse(req.body);
-  if (!parsed.success) throw new ShopError(400, "نوع الملف أو حجمه غير صالح. الحد الأقصى 10 ميغابايت.");
-  if (parsed.data.purpose === "product-image") {
-    await new Promise<void>((resolve, reject) => {
-      void requireAdmin(req, res, (error) => { if (error) reject(error); else resolve(); }).catch(reject);
-    });
-  }
-  const client = requireService();
-  const { purpose, contentType, sizeBytes } = parsed.data;
-  const path = uploadPath(purpose, contentType);
-  const bucket = purpose === "product-image" ? "sukna-products" : "sukna-private";
-  const { data, error } = await client.storage.from(bucket).createSignedUploadUrl(path, { upsert: false });
-  if (error || !data) { next(new ShopError(503, "تعذر تجهيز رفع الملف. يرجى المحاولة لاحقاً.")); return; }
-  const { error: recordError } = await client.from("sukna_uploads").insert({
-    object_path: path, bucket, content_type: contentType, size_bytes: sizeBytes,
-    expires_at: new Date(Date.now() + 2 * 3600000).toISOString(),
-  });
-  databaseError(recordError);
-  res.status(201).json(CreateUploadUrlResponse.parse({ signedUrl: data.signedUrl, bucket, objectPath: path, token: data.token }));
 });
 
-router.post("/admin/uploads/cleanup-preview", rateLimit("upload-cleanup-preview", 5, 3600000), adminOnly, async (req, res): Promise<void> => {
-  const body = req.body as { graceDays?: unknown; limit?: unknown } | null;
-  const graceDays = body?.graceDays ?? 30;
-  const limit = body?.limit ?? 25;
-  if (!Number.isInteger(graceDays) || (graceDays as number) < 1 || (graceDays as number) > 365
-      || !Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 100) {
-    throw new ShopError(400, "مدة الاحتفاظ يجب أن تكون بين يوم و365 يوماً، والدفعة بين ملف و100 ملف.");
-  }
-  const report = await previewUploadCleanup(graceDays as number, limit as number);
-  req.log.info({
-    runId: report.runId,
-    graceDays: report.graceDays,
-    eligibleCount: report.eligibleCount,
-    candidateCount: report.candidateCount,
-    claimedSkippedCount: report.claimedSkippedCount,
-    orderReferenceSkippedCount: report.orderReferenceSkippedCount,
-    activeReservationSkippedCount: report.activeReservationSkippedCount,
-  }, "Sukna upload cleanup dry run recorded");
-  res.set("Cache-Control", "no-store").json(report);
+router.post("/orders/tracking", rateLimit("tracking", 30, 10 * 60 * 1000), async (req, res): Promise<void> => {
+  const parsed = GetOrderTrackingBody.safeParse(req.body);
+  if (!parsed.success) throw new ShopError(400, "أدخل رقم الطلب ورقم الهاتف الصحيحين.");
+  const [order] = await db
+    .select({ id: suknaOrders.id, stage: suknaOrders.stage, updatedAt: suknaOrders.updatedAt })
+    .from(suknaOrders)
+    .where(and(
+      eq(suknaOrders.id, parsed.data.orderId.toUpperCase()),
+      eq(suknaOrders.phone, normalizePhone(parsed.data.phone)),
+    ))
+    .limit(1);
+  if (!order) throw new ShopError(404, "لم نعثر على طلب مطابق.");
+  res.set("Cache-Control", "no-store").json(GetOrderTrackingResponse.parse({
+    orderId: order.id,
+    currentStage: order.stage,
+    updatedAt: order.updatedAt.toISOString(),
+  }));
 });
+
+router.post("/uploads/presign", rateLimit("uploads", 10, 60 * 60 * 1000), async (req, res): Promise<void> => {
+  const parsed = CreateUploadUrlBody.safeParse(req.body);
+  if (!parsed.success) throw new ShopError(400, "نوع الملف أو حجمه غير صالح. الحد الأقصى 10 ميغابايت.");
+  const { purpose, contentType, sizeBytes } = parsed.data;
+  validateUploadMetadata(purpose, contentType, sizeBytes);
+  if (purpose === "product-image") await getAdminSession(req);
+
+  const target = await createUploadTarget();
+  const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+  await db.insert(suknaUploads).values({
+    objectPath: target.objectPath,
+    purpose,
+    contentType: contentType.toLowerCase(),
+    sizeBytes,
+    expiresAt,
+  });
+  res.status(201).json(CreateUploadUrlResponse.parse(target));
+});
+
+router.post("/uploads/complete", rateLimit("upload-complete", 20, 60 * 60 * 1000), async (req, res): Promise<void> => {
+  const parsed = CompleteUploadBody.safeParse(req.body);
+  if (!parsed.success) throw new ShopError(400, "مرجع الملف أو نوعه غير صالح.");
+  const { purpose, objectPath } = parsed.data;
+  if (purpose === "product-image") await getAdminSession(req);
+  const now = new Date();
+  const [upload] = await db
+    .select()
+    .from(suknaUploads)
+    .where(and(
+      eq(suknaUploads.objectPath, objectPath),
+      eq(suknaUploads.purpose, purpose),
+      gt(suknaUploads.expiresAt, now),
+      isNull(suknaUploads.uploadedAt),
+      isNull(suknaUploads.claimedOrderId),
+    ))
+    .limit(1);
+  if (!upload) throw new ShopError(400, "انتهت صلاحية رابط الرفع. ابدأ رفع الملف من جديد.");
+  const metadata = await inspectStoredObject(objectPath);
+  if (
+    !metadata
+    || metadata.sizeBytes !== upload.sizeBytes
+    || metadata.contentType !== upload.contentType
+  ) {
+    throw new ShopError(400, "لم يكتمل رفع الملف أو أن نوعه وحجمه لا يطابقان الطلب.");
+  }
+  const [updated] = await db.update(suknaUploads)
+    .set({ uploadedAt: now })
+    .where(and(
+      eq(suknaUploads.objectPath, objectPath),
+      isNull(suknaUploads.uploadedAt),
+      isNull(suknaUploads.claimedOrderId),
+    ))
+    .returning({ objectPath: suknaUploads.objectPath });
+  if (!updated) throw new ShopError(409, "اكتمل هذا الرفع مسبقاً.");
+  res.json(CompleteUploadResponse.parse({ purpose, objectPath }));
+});
+
+router.post(
+  "/admin/uploads/cleanup-preview",
+  rateLimit("upload-cleanup-preview", 5, 60 * 60 * 1000),
+  requireAdmin,
+  async (req: Request, res): Promise<void> => {
+    const body = req.body as { graceDays?: unknown; limit?: unknown } | null;
+    const graceDays = body?.graceDays ?? 30;
+    const limit = body?.limit ?? 25;
+    if (
+      !Number.isInteger(graceDays) || (graceDays as number) < 1 || (graceDays as number) > 365
+      || !Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 100
+    ) {
+      throw new ShopError(400, "مدة الاحتفاظ يجب أن تكون بين يوم و365 يوماً، والدفعة بين ملف و100 ملف.");
+    }
+    const report = await previewUploadCleanup(graceDays as number, limit as number);
+    req.log.info({
+      runId: report.runId,
+      graceDays: report.graceDays,
+      eligibleCount: report.eligibleCount,
+      candidateCount: report.candidateCount,
+      claimedSkippedCount: report.claimedSkippedCount,
+      orderReferenceSkippedCount: report.orderReferenceSkippedCount,
+      activeReservationSkippedCount: report.activeReservationSkippedCount,
+    }, "Sukna upload cleanup dry run recorded");
+    res.set("Cache-Control", "no-store").json(report);
+  },
+);
 
 export default router;

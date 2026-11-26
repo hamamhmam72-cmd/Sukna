@@ -8,7 +8,5 @@
 
 export interface UploadUrl {
   signedUrl: string;
-  bucket: string;
   objectPath: string;
-  token: string;
 }

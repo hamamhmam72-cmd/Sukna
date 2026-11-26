@@ -8,7 +8,6 @@ import { ClearanceCheck } from '@/components/clearance-check';
 import { downloadOrderPdf } from '@/lib/order-pdf';
 import { ShowroomGuard } from '@/components/showroom/ShowroomGuard';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   ArrowLeft, Armchair, Check, FileDown, ImagePlus, LoaderCircle, LockKeyhole, Menu,
   Minus, Plus, Ruler, Search, ShoppingBag, Sparkles, Trash2, Upload, X,
@@ -295,11 +294,17 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
 async function uploadFile(file: File, purpose: UploadInput['purpose'], create: ReturnType<typeof useCreateUploadUrl>['mutateAsync']): Promise<string> {
   if (!safeFile(file,purpose)) throw new Error(purpose==='receipt'?'أرفق صورة أو PDF بحجم لا يتجاوز 10 ميغابايت.':'أرفق صورة JPG أو PNG أو WebP بحجم لا يتجاوز 10 ميغابايت.');
   const target = await create({ data: { purpose, fileName: file.name.slice(0,160), contentType: file.type, sizeBytes: file.size } });
-  const response = await fetch(target.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type, ...(target.token ? { 'x-upsert': 'false' } : {}) }, body: file });
+  const response = await fetch(target.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
   if (!response.ok) throw new Error('لم نتمكن من رفع الملف. حاول مرة أخرى.');
+  const completed = await fetch('/api/uploads/complete', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ purpose, objectPath: target.objectPath }),
+  });
+  if (!completed.ok) throw new Error('تعذر التحقق من الملف المرفوع. ارفع الملف مجدداً.');
   if (purpose === 'product-image') {
-    const url = new URL(target.signedUrl);
-    return `${url.origin}/storage/v1/object/public/${target.bucket}/${target.objectPath}`;
+    return `/api/storage/products/${target.objectPath.replace(/^\/objects\//, '')}`;
   }
   return target.objectPath;
 }
@@ -473,46 +478,59 @@ function TrackingPage() {
 }
 
 function AdminPortal() {
-  const {data:config,isLoading:configLoading} = useGetPublicConfig({query:{queryKey:getGetPublicConfigQueryKey(),refetchInterval:30000,refetchOnWindowFocus:true}});
-  const [supabase,setSupabase] = useState<SupabaseClient | null>(null); const [sessionToken,setSessionToken] = useState('');
+  const [authenticated,setAuthenticated] = useState(false); const [authLoading,setAuthLoading] = useState(true);
   const [email,setEmail] = useState(''); const [password,setPassword] = useState(''); const [authError,setAuthError] = useState('');
+  const [authSubmitting,setAuthSubmitting] = useState(false);
   const [tab,setTab] = useState<'orders'|'products'|'settings'>('orders');
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (!config?.supabaseUrl || !config.supabaseAnonKey) return;
-    const client = createClient(config.supabaseUrl,config.supabaseAnonKey,{auth:{persistSession:false,autoRefreshToken:true}});
-    setSupabase(client);
-    client.auth.getSession().then(({data})=>setSessionToken(data.session?.access_token || ''));
-    const {data:{subscription}} = client.auth.onAuthStateChange((_event,session)=>setSessionToken(session?.access_token || ''));
-    return () => subscription.unsubscribe();
-  },[config?.supabaseUrl,config?.supabaseAnonKey]);
-  const request = useMemo(() => sessionToken ? {headers:{Authorization:`Bearer ${sessionToken}`}} : undefined,[sessionToken]);
-  const signIn = async (e: FormEvent) => { e.preventDefault(); setAuthError(''); if(!supabase) return; const {error} = await supabase.auth.signInWithPassword({email:email.trim(),password}); if(error) setAuthError('تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.'); };
-  const signOut = async () => { await supabase?.auth.signOut(); queryClient.clear(); };
+    let active = true;
+    void fetch('/api/admin/session',{credentials:'same-origin',cache:'no-store'})
+      .then(response=>{if(active)setAuthenticated(response.ok);})
+      .catch(()=>{if(active)setAuthenticated(false);})
+      .finally(()=>{if(active)setAuthLoading(false);});
+    return () => { active = false; };
+  },[]);
+  const signIn = async (e: FormEvent) => {
+    e.preventDefault(); setAuthError(''); setAuthSubmitting(true);
+    try {
+      const response = await fetch('/api/admin/login',{
+        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({email:email.trim(),password}),
+      });
+      if (!response.ok) throw new Error(response.status===503?'إعدادات دخول الإدارة غير مكتملة حالياً.':'تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.');
+      setPassword(''); setAuthenticated(true);
+    } catch(err) {
+      setAuthError(err instanceof Error?err.message:'تعذر تسجيل الدخول. حاول مجدداً.');
+    } finally { setAuthSubmitting(false); }
+  };
+  const signOut = async () => {
+    try { await fetch('/api/admin/logout',{method:'POST',credentials:'same-origin'}); }
+    finally { setAuthenticated(false); setPassword(''); queryClient.clear(); }
+  };
   return <div dir="rtl" className="min-h-[100dvh] bg-[#f1ede5]">
-    <header className="flex items-center justify-between border-b border-[#d8d0c2] bg-[#203b5e] px-5 py-4 text-white md:px-8"><Link href="/" className="flex items-center gap-3"><img src={`${ASSET}sukna-logo.webp`} alt="" className="h-10 w-10 rounded-full" /><span className="arabic"><b className="block">بوابة الورشة</b><small className="text-[#d6c7ac]">Sukna workshop portal</small></span></Link>{sessionToken&&<button onClick={signOut} className="arabic rounded-full border border-white/30 px-4 py-2 text-sm hover:bg-white/10">تسجيل الخروج</button>}</header>
-    {!sessionToken ? <main className="arabic mx-auto flex min-h-[75vh] max-w-lg items-center px-5 py-12"><form onSubmit={signIn} className="w-full rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-7 shadow-sm md:p-10"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e8ddcb] text-[#203b5e]"><LockKeyhole /></div><h1 className="mt-6 text-3xl font-semibold text-[#203b5e]">مساحة فريق سكنى</h1><p className="mt-2 text-sm leading-7 text-[#766b5c]">سجّل الدخول لمتابعة الطلبات وإدارة المعرض وإعدادات الورشة.</p>
-      {configLoading && <div className="mt-5 h-12 animate-pulse rounded-xl bg-[#e8ddcb]" />}
-      {!configLoading && !supabase && <p role="alert" className="mt-5 rounded-xl bg-[#f5e4df] p-3 text-sm">إعدادات تسجيل الدخول غير متاحة حالياً.</p>}
+    <header className="flex items-center justify-between border-b border-[#d8d0c2] bg-[#203b5e] px-5 py-4 text-white md:px-8"><Link href="/" className="flex items-center gap-3"><img src={`${ASSET}sukna-logo.webp`} alt="" className="h-10 w-10 rounded-full" /><span className="arabic"><b className="block">بوابة الورشة</b><small className="text-[#d6c7ac]">Sukna workshop portal</small></span></Link>{authenticated&&<button onClick={()=>void signOut()} className="arabic rounded-full border border-white/30 px-4 py-2 text-sm hover:bg-white/10">تسجيل الخروج</button>}</header>
+    {authenticated ? <AdminDashboardPage authenticated={authenticated} tab={tab} setTab={setTab} /> : <main className="arabic mx-auto flex min-h-[75vh] max-w-lg items-center px-5 py-12"><form onSubmit={signIn} className="w-full rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-7 shadow-sm md:p-10"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e8ddcb] text-[#203b5e]"><LockKeyhole /></div><h1 className="mt-6 text-3xl font-semibold text-[#203b5e]">مساحة فريق سكنى</h1><p className="mt-2 text-sm leading-7 text-[#766b5c]">سجّل الدخول لمتابعة الطلبات وإدارة المعرض وإعدادات الورشة.</p>
+      {authLoading && <div className="mt-5 h-12 animate-pulse rounded-xl bg-[#e8ddcb]" />}
       <label className="mt-6 block text-sm">البريد الإلكتروني<input required type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
       <label className="mt-4 block text-sm">كلمة المرور<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
       {authError&&<p role="alert" className="mt-3 text-sm text-[#a53932]">{authError}</p>}
-      <button disabled={!supabase} className="mt-6 w-full rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white disabled:opacity-50">دخول آمن</button>
-    </form></main> : <AdminDashboardPage token={sessionToken} request={request} tab={tab} setTab={setTab} />}
+      <button disabled={authLoading||authSubmitting} className="mt-6 w-full rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white disabled:opacity-50">{authSubmitting?'جارٍ التحقق…':'دخول آمن'}</button>
+    </form></main>}
     <div className="border-t border-[#d8d0c2] py-4 text-center text-xs text-[#71695e]">Developer: Hammam Alhawamdeh | 0781764789 | جميع الحقوق محفوظة © 2026</div>
   </div>;
 }
 
-function AdminDashboardPage({token,request,tab,setTab}: {token:string;request?:{headers:{Authorization:string}};tab:'orders'|'products'|'settings';setTab:(tab:'orders'|'products'|'settings')=>void}) {
+function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;tab:'orders'|'products'|'settings';setTab:(tab:'orders'|'products'|'settings')=>void}) {
   const qc = useQueryClient();
   const health = useHealthCheck({query:{queryKey:getHealthCheckQueryKey(),refetchInterval:60000}});
-  const dashboard = useGetAdminDashboard({request,query:{enabled:!!token,queryKey:getGetAdminDashboardQueryKey(),refetchInterval:30000}});
-  const orders = useListAdminOrders(undefined,{request,query:{enabled:!!token,queryKey:getListAdminOrdersQueryKey(),refetchInterval:20000}});
-  const products = useListAdminProducts({request,query:{enabled:!!token,queryKey:getListAdminProductsQueryKey(),refetchInterval:20000}});
-  const settings = useGetAdminSettings({request,query:{enabled:!!token,queryKey:getGetAdminSettingsQueryKey(),refetchInterval:30000}});
-  const updateStage = useUpdateOrderStage({request});
-  const createProduct = useCreateProduct({request}); const updateProduct = useUpdateProduct({request}); const deleteProduct = useDeleteProduct({request});
-  const updateSettings = useUpdateAdminSettings({request});
+  const dashboard = useGetAdminDashboard({query:{enabled:authenticated,queryKey:getGetAdminDashboardQueryKey(),refetchInterval:30000}});
+  const orders = useListAdminOrders(undefined,{query:{enabled:authenticated,queryKey:getListAdminOrdersQueryKey(),refetchInterval:20000}});
+  const products = useListAdminProducts({query:{enabled:authenticated,queryKey:getListAdminProductsQueryKey(),refetchInterval:20000}});
+  const settings = useGetAdminSettings({query:{enabled:authenticated,queryKey:getGetAdminSettingsQueryKey(),refetchInterval:30000}});
+  const updateStage = useUpdateOrderStage();
+  const createProduct = useCreateProduct(); const updateProduct = useUpdateProduct(); const deleteProduct = useDeleteProduct();
+  const updateSettings = useUpdateAdminSettings();
   const [editing,setEditing] = useState<Product | null>(null); const [showForm,setShowForm] = useState(false);
   const [notice,setNotice] = useState(''); const [stageFilter,setStageFilter] = useState('');
   const [form,setForm] = useState<ProductInput>({
@@ -521,7 +539,7 @@ function AdminDashboardPage({token,request,tab,setTab}: {token:string;request?:{
   const [shopForm,setShopForm] = useState<ShopSettingsInput>({cliqAlias:'',cliqInstructionsAr:'',deliveryLeadTimeAr:''});
   useEffect(()=>{if(settings.data) setShopForm(settings.data);},[settings.data]);
   const orderParams = useMemo(()=>stageFilter?{stage:stageFilter as OrderStage}:undefined,[stageFilter]);
-  const filteredOrders = useListAdminOrders(orderParams,{request,query:{enabled:!!token,queryKey:getListAdminOrdersQueryKey(orderParams),refetchInterval:20000}});
+   const filteredOrders = useListAdminOrders(orderParams,{query:{enabled:authenticated,queryKey:getListAdminOrdersQueryKey(orderParams),refetchInterval:20000}});
   const invalidateProducts = () => { void qc.invalidateQueries({queryKey:getListAdminProductsQueryKey()}); void qc.invalidateQueries({queryKey:getListProductsQueryKey()}); void qc.invalidateQueries({queryKey:getGetShowroomSummaryQueryKey()}); };
   const editProduct = (p: Product) => { setEditing(p); setForm({...p,images:p.images,swatches:p.swatches}); setShowForm(true); };
   const saveProduct = async (e: FormEvent, swatches: ProductInput['swatches'], thicknessOptionsMm: number[]) => {
@@ -551,7 +569,7 @@ function AdminDashboardPage({token,request,tab,setTab}: {token:string;request?:{
        </>}
     </section>}
     {tab==='settings'&&<form onSubmit={saveSettings} className="arabic mt-6 max-w-3xl rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-6"><h2 className="text-xl font-semibold">إعدادات المتجر</h2><label className="mt-5 block text-sm">اسم كليك المستعار<input maxLength={100} required value={shopForm.cliqAlias} onChange={e=>setShopForm({...shopForm,cliqAlias:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><label className="mt-4 block text-sm">تعليمات الدفع<textarea maxLength={1000} required value={shopForm.cliqInstructionsAr} onChange={e=>setShopForm({...shopForm,cliqInstructionsAr:e.target.value})} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" /></label><label className="mt-4 block text-sm">مدة التجهيز المتوقعة<input maxLength={300} required value={shopForm.deliveryLeadTimeAr} onChange={e=>setShopForm({...shopForm,deliveryLeadTimeAr:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><button disabled={updateSettings.isPending} className="mt-5 rounded-full bg-[#203b5e] px-6 py-3 text-white">حفظ الإعدادات</button></form>}
-    {showForm&&<ProductFormModal form={form} setForm={setForm} editing={!!editing} onClose={()=>setShowForm(false)} onSubmit={saveProduct} busy={pending} request={request}/>}
+     {showForm&&<ProductFormModal form={form} setForm={setForm} editing={!!editing} onClose={()=>setShowForm(false)} onSubmit={saveProduct} busy={pending}/>}
   </main>;
 }
 
@@ -566,8 +584,8 @@ function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,sta
   </article>;
 }
 
-function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy,request}:{form:ProductInput;setForm:(form:ProductInput)=>void;editing:boolean;onClose:()=>void;onSubmit:(e:FormEvent,swatches:ProductInput['swatches'],thicknessOptionsMm:number[])=>void;busy:boolean;request?:{headers:{Authorization:string}}}) {
-  const upload = useCreateUploadUrl({request});
+function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:ProductInput;setForm:(form:ProductInput)=>void;editing:boolean;onClose:()=>void;onSubmit:(e:FormEvent,swatches:ProductInput['swatches'],thicknessOptionsMm:number[])=>void;busy:boolean}) {
+  const upload = useCreateUploadUrl();
   const [uploadError,setUploadError] = useState('');
   const addImages = async (files: FileList | null) => {
     if (!files) return;

@@ -406,21 +406,60 @@ export interface UploadInput {
 
 export interface UploadUrl {
   signedUrl: string;
-  bucket: string;
   objectPath: string;
-  token: string;
+}
+
+export type CompleteUploadInputPurpose = typeof CompleteUploadInputPurpose[keyof typeof CompleteUploadInputPurpose];
+
+
+export const CompleteUploadInputPurpose = {
+  receipt: 'receipt',
+  'room-photo': 'room-photo',
+  'product-image': 'product-image',
+} as const;
+
+export interface CompleteUploadInput {
+  purpose: CompleteUploadInputPurpose;
+  /** @pattern ^/objects/uploads/[0-9a-fA-F-]{36}$ */
+  objectPath: string;
+}
+
+export type CompleteUploadResultPurpose = typeof CompleteUploadResultPurpose[keyof typeof CompleteUploadResultPurpose];
+
+
+export const CompleteUploadResultPurpose = {
+  receipt: 'receipt',
+  'room-photo': 'room-photo',
+  'product-image': 'product-image',
+} as const;
+
+export interface CompleteUploadResult {
+  purpose: CompleteUploadResultPurpose;
+  objectPath: string;
 }
 
 export interface PublicConfig {
-  supabaseUrl: string;
-  supabaseAnonKey: string;
   whatsappPhone: string;
-  backendReady?: boolean;
-  catalogPreview?: boolean;
-  setupMessage?: string;
-  cliqAlias?: string;
-  cliqInstructionsAr?: string;
-  deliveryLeadTimeAr?: string;
+  backendReady: boolean;
+  catalogPreview: boolean;
+  setupMessage: string;
+  cliqAlias: string;
+  cliqInstructionsAr: string;
+  deliveryLeadTimeAr: string;
+}
+
+export interface AdminLoginInput {
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 14
+     * @maxLength 256
+     */
+  password: string;
+}
+
+export interface AdminAuthStatus {
+  authenticated: boolean;
 }
 
 export type AdminDashboardStagesItem = {

@@ -66,7 +66,7 @@ export default defineConfig({
     include: [
       'react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime',
       '@react-three/fiber', '@react-three/drei', 'three', 'jspdf',
-      '@supabase/supabase-js', '@tanstack/react-query', 'wouter', 'lucide-react',
+      '@tanstack/react-query', 'wouter', 'lucide-react',
     ],
   },
   root: path.resolve(import.meta.dirname),

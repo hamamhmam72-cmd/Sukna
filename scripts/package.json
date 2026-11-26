@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "hello": "tsx ./src/hello.ts",
-    "sukna:setup": "tsx ./src/sukna-setup.ts",
+    "sukna:setup": "pnpm --filter @workspace/db run push && pnpm --filter @workspace/scripts run sukna:seed",
+    "sukna:seed": "tsx ./src/sukna-seed.ts",
     "sukna:cleanup-uploads": "tsx ./src/sukna-upload-cleanup.ts",
     "test": "node --experimental-strip-types --test src/sukna-upload-cleanup.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
     "pg": "8.23.1",
+    "@workspace/db": "workspace:*",
     "@types/pg": "8.23.1",
     "@types/node": "catalog:",
     "tsx": "catalog:"
