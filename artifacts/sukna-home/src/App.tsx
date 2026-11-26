@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { ClearanceCheck } from '@/components/clearance-check';
 import { downloadOrderPdf } from '@/lib/order-pdf';
+import { ShowroomGuard } from '@/components/showroom/ShowroomGuard';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -170,7 +171,7 @@ function Home() {
     </section>
     <section id="room-3d" className="mx-auto max-w-[1440px] px-5 pt-14 md:px-10" aria-label="معرض سكنى ثلاثي الأبعاد">
       <div className="arabic mb-6"><p className="text-sm text-[#a87943]">داخل بيت سكنى</p><h2 className="mt-2 text-3xl font-semibold">جرّب الخشب في مساحته.</h2><p className="mt-3 text-sm leading-7 text-[#766b5c]">تنقّل بين زوايا البيت، غيّر لون الخشب وعاين الإضاءة النهارية والمسائية. المعاينة تمثيلية وليست مخطط تصنيع نهائياً.</p></div>
-      <Suspense fallback={<div role="status" className="flex h-[520px] items-center justify-center rounded-3xl bg-[#e8ddcb]">جارٍ تجهيز البيت ثلاثي الأبعاد…</div>}><Showroom3D className="h-[600px] md:h-[700px]" /></Suspense>
+      <ShowroomGuard><Suspense fallback={<div role="status" className="flex h-[520px] items-center justify-center rounded-3xl bg-[#e8ddcb]">جارٍ تجهيز البيت ثلاثي الأبعاد…</div>}><Showroom3D className="h-[600px] md:h-[700px]" /></Suspense></ShowroomGuard>
     </section>
     <section className="mx-auto max-w-[1440px] px-5 py-16 md:px-10 md:py-24" id="showroom">
       <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
@@ -229,7 +230,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
       <div className="flex items-center justify-between border-b border-[#e1d7c7] p-5"><h2 id="customize-title" className="arabic text-xl font-semibold">خصّص قطعتك</h2><button onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb]"><X /></button></div>
       <div className="grid md:grid-cols-[.9fr_1.1fr]">
         <div className="min-h-64 bg-[#e9e2d6]">
-          <Suspense fallback={<p className="p-6">جارٍ تحميل المعاينة…</p>}><Showroom3D category={currentProduct.category} color={swatch?.hex} dimensions={{ lengthCm:length,widthCm:width,heightCm:height }} className="h-[500px]" onColorChange={({hex}) => { const match = currentProduct.swatches.find((s) => s.hex.toLowerCase() === hex.toLowerCase()); if (match) setSwatch(match); }} /></Suspense>
+          <ShowroomGuard><Suspense fallback={<p role="status" className="p-6">جارٍ تحميل المعاينة…</p>}><Showroom3D category={currentProduct.category} color={swatch?.hex} dimensions={{ lengthCm:length,widthCm:width,heightCm:height }} className="h-[500px]" onColorChange={({hex}) => { const match = currentProduct.swatches.find((s) => s.hex.toLowerCase() === hex.toLowerCase()); if (match) setSwatch(match); }} /></Suspense></ShowroomGuard>
           <div className="flex flex-wrap gap-2 p-3">{(currentProduct.images ?? []).map((image) => <a key={image} href={image} target="_blank" rel="noreferrer"><img src={image} alt={`صورة ${currentProduct.nameAr}`} className="h-20 w-24 rounded-lg object-cover" /></a>)}</div>
         </div>
         <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr}{currentProduct.thicknessMm ? ` · سماكة ${currentProduct.thicknessMm} ملم` : ''}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>

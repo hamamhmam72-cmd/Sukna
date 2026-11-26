@@ -20,26 +20,39 @@ export type Showroom3DProps = {
 };
 
 function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [reduced, setReduced] = useState(() => {
+    try { return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true; }
+    catch { return false; }
+  });
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const on = () => setReduced(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', on);
+      return () => mq.removeEventListener('change', on);
+    }
+    mq.addListener?.(on);
+    return () => mq.removeListener?.(on);
   }, []);
   return reduced;
 }
 
 function webglAvailable() {
-  try {
-    const c = document.createElement('canvas');
-    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
-  } catch { return false; }
+  // Avoid acquiring an unreleased probe context. Repeatedly opening the
+  // customizer can otherwise exhaust the browser's WebGL-context limit.
+  return typeof window !== 'undefined' &&
+    (typeof window.WebGLRenderingContext !== 'undefined' ||
+      typeof window.WebGL2RenderingContext !== 'undefined');
 }
 
-class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onError?: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) {
+    console.error('3D showroom scene failed; keeping the rest of the page available.', error);
+    this.props.onError?.();
+  }
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
@@ -56,7 +69,7 @@ function CameraRig({ zone, reduced }: { zone: Zone; reduced: boolean }) {
   useEffect(() => { moving.current = true; }, [goal]);
   useFrame((_, dt) => {
     const c = controls.current;
-    if (!c) return;
+    if (!c?.target || !camera?.position) return;
     if (moving.current) {
       if (reduced) { camera.position.copy(camGoal); c.target.copy(tgtGoal); moving.current = false; }
       else {
@@ -118,8 +131,16 @@ function Scene({ zone, finish, night, guides, open, reduced, dims }: { zone: Zon
 
 function Fallback({ message }: { message: string }) {
   return <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#eee6d8] p-6 text-center" dir="rtl">
-    <img src={`${import.meta.env.BASE_URL}assets/bed-white.webp`} alt="معاينة سرير بتخزين مدمج" className="max-h-[60%] rounded-xl object-contain" />
+    <img src={`${import.meta.env.BASE_URL}assets/bed-white.webp`} alt="معاينة سرير بتخزين مدمج" onError={(event) => { event.currentTarget.hidden = true; }} className="max-h-[60%] rounded-xl object-contain" />
     <p className="text-sm text-[#5e594f]">{message}</p>
+  </div>;
+}
+
+function SceneFallback({ onRetry }: { onRetry: () => void }) {
+  return <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#eee6d8] p-6 text-center" dir="rtl" role="alert">
+    <img src={`${import.meta.env.BASE_URL}assets/bed-white.webp`} alt="مرجع سرير أبيض بتخزين مدمج" onError={(event) => { event.currentTarget.hidden = true; }} className="max-h-[60%] rounded-xl object-contain" />
+    <p className="text-sm text-[#5e594f]">تعذر تشغيل معاينة الغرفة ثلاثية الأبعاد. يمكنك متابعة استخدام المتجر أو المحاولة مجدداً.</p>
+    <button type="button" onClick={onRetry} className="rounded-full bg-[#203b5e] px-5 py-2.5 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b7864a]">إعادة تحميل المعاينة</button>
   </div>;
 }
 
@@ -137,11 +158,24 @@ export default function Showroom3D({ category, color, dimensions, className = ''
   const [guides, setGuides] = useState(false);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
+  const [sceneFailed, setSceneFailed] = useState(false);
+  const [sceneAttempt, setSceneAttempt] = useState(0);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const [dpr, setDpr] = useState<[number, number]>([1, 1.6]);
   const [gl] = useState(() => (typeof window === 'undefined' ? false : webglAvailable()));
 
   useEffect(() => { if (category) setZone(category); }, [category]);
   useEffect(() => { if (color) setFinish(findFinish(color)); }, [color]);
+  useEffect(() => {
+    const canvas = rendererRef.current?.domElement;
+    if (!canvas) return;
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      setSceneFailed(true);
+    };
+    canvas.addEventListener('webglcontextlost', handleContextLost);
+    return () => canvas.removeEventListener('webglcontextlost', handleContextLost);
+  }, [ready, sceneAttempt]);
 
   const dims = useMemo(() => {
     const clamp = (v: number | undefined, d: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, (v ?? d) / 100));
@@ -149,15 +183,22 @@ export default function Showroom3D({ category, color, dimensions, className = ''
   }, [dimensions?.lengthCm, dimensions?.widthCm, dimensions?.heightCm]);
 
   const pick = (f: Finish) => { setFinish(f); onColorChange?.({ nameAr: f.nameAr, hex: f.hex }); };
+  const retryScene = () => {
+    rendererRef.current = null;
+    setSceneFailed(false);
+    setReady(false);
+    setSceneAttempt((attempt) => attempt + 1);
+  };
   const btn = (active: boolean) => `inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6aa6c] ${active ? 'bg-[#203b5e] text-[#f8f4eb]' : 'bg-[#f8f4eb]/90 text-[#203b5e] hover:bg-white'}`;
 
   return <section dir="rtl" aria-label="معرض ثلاثي الأبعاد لغرفة سكنى" className={`relative isolate overflow-hidden rounded-[1.6rem] border border-[#ded4c3] bg-[#efe7da] ${className}`} style={{ minHeight: 420 }}>
     <div className="absolute inset-0">
-      {!gl ? <Fallback message="متصفحك لا يدعم العرض ثلاثي الأبعاد. هذه صورة مرجعية للقطعة." /> :
-        <SceneBoundary fallback={<Fallback message="تعذر تشغيل العرض ثلاثي الأبعاد على هذا الجهاز." />}>
-          <Canvas shadows dpr={dpr} camera={{ position: [2.6, 1.65, 3.3], fov: 52, near: 0.05, far: 30 }}
+       {!gl ? <Fallback message="متصفحك لا يدعم العرض ثلاثي الأبعاد. هذه صورة مرجعية للقطعة." /> :
+        sceneFailed ? <SceneFallback onRetry={retryScene} /> :
+        <SceneBoundary key={sceneAttempt} onError={() => setSceneFailed(true)} fallback={null}>
+          <Canvas fallback={<span>معاينة سرير سكنى</span>} shadows dpr={dpr} camera={{ position: [2.6, 1.65, 3.3], fov: 52, near: 0.05, far: 30 }}
             gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: night ? 0.85 : 1.05, outputColorSpace: THREE.SRGBColorSpace, powerPreference: 'high-performance' }}
-            onCreated={({ gl: r }) => { r.shadowMap.type = THREE.PCFShadowMap; setReady(true); }}
+            onCreated={({ gl: r }) => { rendererRef.current = r; r.shadowMap.type = THREE.PCFShadowMap; setReady(true); }}
             frameloop={reduced ? 'demand' : 'always'}>
             <color attach="background" args={[night ? '#1d2230' : '#efe7da']} />
             <PerformanceMonitor onDecline={() => setDpr([0.75, 1])} onIncline={() => setDpr([1, 1.6])} />
@@ -167,7 +208,7 @@ export default function Showroom3D({ category, color, dimensions, className = ''
             </Suspense>
           </Canvas>
         </SceneBoundary>}
-      {gl && !ready && <LoadingVeil />}
+      {gl && !ready && !sceneFailed && <LoadingVeil />}
     </div>
 
     {/* Zones */}

@@ -1,9 +1,23 @@
 import * as THREE from 'three';
 
-function canvas(size: number) {
+function canvas(size: number): [HTMLCanvasElement | null, CanvasRenderingContext2D | null] {
+  if (typeof document === 'undefined') return [null, null];
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  return [c, c.getContext('2d')!] as const;
+  return [c, c.getContext('2d')] as const;
+}
+
+/** A neutral 1×1 texture keeps the room renderable when 2D canvas is unavailable. */
+function fallbackTexture(): THREE.DataTexture {
+  const texture = new THREE.DataTexture(
+    new Uint8Array([238, 230, 216, 255]),
+    1,
+    1,
+    THREE.RGBAFormat,
+  );
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 function seeded(seed: number) {
@@ -23,6 +37,7 @@ function toTex(c: HTMLCanvasElement, repeat = 1, srgb = true) {
 /** Greyscale grain map multiplied with material color -> keeps live swatch tint. */
 export function grainTexture(kind: 'wood' | 'flat' | 'stripe', size = 512) {
   const [c, g] = canvas(size);
+  if (!c || !g) return fallbackTexture();
   const r = seeded(kind === 'wood' ? 7 : kind === 'stripe' ? 13 : 3);
   g.fillStyle = '#f2f2f2';
   g.fillRect(0, 0, size, size);
@@ -54,6 +69,7 @@ export function grainTexture(kind: 'wood' | 'flat' | 'stripe', size = 512) {
 
 export function parquetTexture(size = 1024) {
   const [c, g] = canvas(size);
+  if (!c || !g) return fallbackTexture();
   const r = seeded(21);
   const plankW = size / 8, plankL = size / 2;
   for (let col = 0; col < 8; col++) {
@@ -78,6 +94,7 @@ export function parquetTexture(size = 1024) {
 
 export function linenTexture(base = '#efe8dc', size = 256) {
   const [c, g] = canvas(size);
+  if (!c || !g) return fallbackTexture();
   g.fillStyle = base; g.fillRect(0, 0, size, size);
   const r = seeded(5);
   for (let i = 0; i < size; i += 2) {
@@ -89,6 +106,7 @@ export function linenTexture(base = '#efe8dc', size = 256) {
 
 export function plasterTexture(base = '#efe6d8', size = 512) {
   const [c, g] = canvas(size);
+  if (!c || !g) return fallbackTexture();
   g.fillStyle = base; g.fillRect(0, 0, size, size);
   const r = seeded(9);
   for (let i = 0; i < 2500; i++) {
@@ -100,6 +118,7 @@ export function plasterTexture(base = '#efe6d8', size = 512) {
 
 export function rugTexture(size = 512) {
   const [c, g] = canvas(size);
+  if (!c || !g) return fallbackTexture();
   g.fillStyle = '#d9c9ae'; g.fillRect(0, 0, size, size);
   g.strokeStyle = '#203b5e'; g.lineWidth = 10; g.strokeRect(24, 24, size - 48, size - 48);
   g.strokeStyle = '#b5824a'; g.lineWidth = 4; g.strokeRect(48, 48, size - 96, size - 96);
@@ -112,6 +131,7 @@ export function rugTexture(size = 512) {
 
 export function artTexture(size = 512) {
   const [c, g] = canvas(size);
+  if (!c || !g) return fallbackTexture();
   g.fillStyle = '#efe4d0'; g.fillRect(0, 0, size, size);
   g.fillStyle = '#d6aa6c'; g.beginPath(); g.arc(size * 0.62, size * 0.36, size * 0.16, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#203b5e'; g.beginPath(); g.moveTo(0, size * 0.78); g.quadraticCurveTo(size * 0.4, size * 0.45, size, size * 0.7); g.lineTo(size, size); g.lineTo(0, size); g.fill();
@@ -121,6 +141,7 @@ export function artTexture(size = 512) {
 
 export function skyTexture(night: boolean, size = 256) {
   const [c, g] = canvas(size);
+  if (!c || !g) return fallbackTexture();
   const grad = g.createLinearGradient(0, 0, 0, size);
   if (night) { grad.addColorStop(0, '#0f1a2e'); grad.addColorStop(1, '#3b3550'); }
   else { grad.addColorStop(0, '#bcd6ea'); grad.addColorStop(0.7, '#f4e6cc'); grad.addColorStop(1, '#e3cfa8'); }
