@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Sukna Home"
+description = "An Arabic RTL 3D furniture showroom and custom carpentry ordering app for Sukna Home, with room planning, product customization, checkout, order tracking, and a protected workshop admin."
+version = "1.0.0"
+id = "artifacts/sukna-home"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23244
+
+[services.development]
+run = "pnpm --filter @workspace/sukna-home run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/sukna-home", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/sukna-home/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23244"
+BASE_PATH = "/"
