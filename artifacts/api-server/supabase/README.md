@@ -20,6 +20,13 @@ is connected. These are illustrative designs and prices, not real stock or order
 5. Sign in at `/admin-portal`, review the sample products/prices, and configure the
    real CliQ alias and delivery notice. An empty CliQ alias disables CliQ checkout.
 
+Product prices are fixed per piece. An optional discount percentage is applied by
+the server when an order is accepted. Leave stock quantity blank for made-to-order
+items; a tracked quantity is checked and decremented atomically with each accepted
+order. Visibility in the public catalog is separate from order availability.
+Workshop staff can define up to ten wood-thickness options per product; the chosen
+thickness is validated and saved with the order for the printable workshop sheet.
+
 ## Security boundaries
 
 - Service role and database credentials are server-only.

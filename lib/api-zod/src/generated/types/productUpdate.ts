@@ -35,6 +35,11 @@ export interface ProductUpdate {
      * @maximum 100000
      */
   basePriceJod?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  discountPercent?: number;
   /** @maxLength 120 */
   standardDimensions?: string;
   /** @maxLength 80 */
@@ -45,7 +50,20 @@ export interface ProductUpdate {
      * @nullable
      */
   thicknessMm?: number | null;
+  /**
+     * @maxItems 10
+     * @items.minimum 1
+     * @items.maximum 100
+     */
+  thicknessOptionsMm?: number[];
   available?: boolean;
+  visible?: boolean;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     * @nullable
+     */
+  stockQuantity?: number | null;
   featured?: boolean;
   /** @maxItems 20 */
   swatches?: ProductSwatch[];

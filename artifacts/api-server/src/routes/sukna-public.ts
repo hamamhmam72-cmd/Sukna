@@ -6,7 +6,7 @@ import {
   CreateUploadUrlBody, CreateUploadUrlResponse,
 } from "@workspace/api-zod";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, initialProducts } from "../lib/sukna-catalog";
+import { categories, defaultSettings, initialProducts, priceAfterDiscount } from "../lib/sukna-catalog";
 import { databaseError, normalizePhone, previewUploadCleanup, requireAdmin, requireService, service, ShopError, uploadPath, validSupabaseUrl, verifyUpload } from "../lib/sukna-service";
 import { createOrRecoverOrder } from "../lib/order-idempotency";
 import { rateLimit } from "../middlewares/shop-security";
@@ -38,9 +38,15 @@ async function storedOrderConfirmation(client: ReturnType<typeof requireService>
 
 async function products() {
   if (!service) return ListProductsResponse.parse(initialProducts);
-  const { data, error } = await service.from("sukna_products").select("payload").eq("visible", true).limit(200);
+  const { data, error } = await service.from("sukna_products").select("payload,visible").eq("visible", true).limit(200);
   databaseError(error);
-  return ListProductsResponse.parse((data ?? []).map((row) => row.payload));
+  return ListProductsResponse.parse((data ?? []).map((row) => ({
+    ...row.payload,
+    visible: row.visible,
+    discountPercent: row.payload.discountPercent ?? 0,
+    stockQuantity: row.payload.stockQuantity ?? null,
+    thicknessOptionsMm: row.payload.thicknessOptionsMm ?? (row.payload.thicknessMm ? [row.payload.thicknessMm] : []),
+  })));
 }
 router.get("/public/config", async (_req, res): Promise<void> => {
   let settings = defaultSettings;
@@ -102,16 +108,30 @@ router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promis
   await verifyUpload(input.roomPhotoPath, "room-photo");
   const phone = normalizePhone(input.phone);
   const catalog = await products();
+  const productQuantities = new Map<string, number>();
+  for (const item of input.items) {
+    productQuantities.set(item.productId, (productQuantities.get(item.productId) ?? 0) + item.quantity);
+  }
   const items = input.items.map((item) => {
     const product = catalog.find((p) => p.id === item.productId && p.available);
-    if (!product) throw new ShopError(400, "إحدى القطع لم تعد متاحة. يرجى تحديث السلة.");
+    if (!product || (product.stockQuantity !== null && product.stockQuantity < (productQuantities.get(item.productId) ?? item.quantity))) {
+      throw new ShopError(409, "إحدى القطع غير متاحة بالكمية المطلوبة. حدّث السلة أو تواصل مع الورشة.");
+    }
     const swatch = product.swatches.find((s) => s.hex.toLowerCase() === item.colorHex.toLowerCase() && s.nameAr === item.colorNameAr);
     if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
+    const thicknessOptions = product.thicknessOptionsMm.length
+      ? product.thicknessOptionsMm
+      : product.thicknessMm ? [product.thicknessMm] : [];
+    const thicknessMm = item.thicknessMm ?? product.thicknessMm;
+    if (thicknessMm !== null && !thicknessOptions.includes(thicknessMm)) {
+      throw new ShopError(400, "سماكة الخشب المختارة غير متاحة لهذه القطعة.");
+    }
     return {
       productId: product.id, productNameAr: product.nameAr, colorNameAr: swatch.nameAr, colorHex: swatch.hex,
       dimensionsText: `${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
       dimensions: item.dimensions, notes: item.notes ?? "", quantity: item.quantity,
-      priceJod: product.basePriceJod, imageUrl: product.imageUrl, woodTypeAr: product.woodTypeAr, thicknessMm: product.thicknessMm,
+      priceJod: priceAfterDiscount(product.basePriceJod, product.discountPercent), imageUrl: product.imageUrl,
+      woodTypeAr: product.woodTypeAr, thicknessMm,
     };
   });
   const orderId = `SK-${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
@@ -133,6 +153,9 @@ router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promis
     if (outcome.error.code === "P0001" && outcome.error.message === "SUKNA_UPLOAD_UNAVAILABLE") {
       throw new ShopError(400, "انتهت صلاحية أحد المرفقات أو يجري تنظيفه. يرجى رفعه مجدداً.");
     }
+    if (outcome.error.code === "P0001" && outcome.error.message === "SUKNA_STOCK_UNAVAILABLE") {
+      throw new ShopError(409, "نفدت كمية إحدى القطع أثناء إتمام الطلب. حدّث السلة وحاول مجدداً.");
+    }
     databaseError(outcome.error);
     return;
   }
@@ -149,7 +172,7 @@ router.post("/orders", rateLimit("orders", 5, 3600000), async (req, res): Promis
   req.log.info({ orderId, replayed: outcome.replayed }, "Furniture order persisted");
   res.status(outcome.replayed ? 200 : 201).json(outcome.value);
 });
-router.post("/orders/tracking", rateLimit("tracking", 15, 600000), async (req, res): Promise<void> => {
+router.post("/orders/tracking", rateLimit("tracking", 30, 600000), async (req, res): Promise<void> => {
   const parsed = GetOrderTrackingBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "أدخل رقم الطلب ورقم الهاتف الصحيحين.");
   const { data, error } = await requireService().from("sukna_orders").select("id,stage,updated_at")

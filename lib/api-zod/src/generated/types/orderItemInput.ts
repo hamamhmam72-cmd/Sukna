@@ -17,6 +17,12 @@ export interface OrderItemInput {
   colorNameAr: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   colorHex: string;
+  /**
+     * @minimum 1
+     * @maximum 100
+     * @nullable
+     */
+  thicknessMm?: number | null;
   dimensions: OrderItemInputDimensions;
   /** @maxLength 1000 */
   notes?: string;

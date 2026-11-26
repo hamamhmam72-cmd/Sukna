@@ -44,6 +44,8 @@ const stages: { id: OrderStage; label: string }[] = [
 type CartItem = OrderItemInput & { key: string; nameAr: string; price: number; image: string | null; woodTypeAr: string };
 type RoomData = { lengthCm: number; widthCm: number; heightCm: number; photoPath?: string };
 const money = (amount: number) => `${amount.toFixed(2)} د.أ`;
+const discountedPrice = (product: Pick<Product, 'basePriceJod' | 'discountPercent'>) =>
+  Math.round(product.basePriceJod * (1 - (product.discountPercent ?? 0) / 100) * 100) / 100;
 const CHECKOUT_ATTEMPT_STORAGE_KEY = 'sukna-checkout-attempt';
 type CheckoutAttempt = { key: string; fingerprint: string };
 async function getCheckoutAttemptKey(
@@ -86,7 +88,7 @@ const safeFile = (file: File, purpose: UploadInput['purpose']) =>
      : purpose === 'room-photo' ? /^(image\/(jpeg|png|webp)|video\/(mp4|quicktime|webm))$/.test(file.type) : /^image\/(jpeg|png|webp)$/.test(file.type));
 
 function AppShell({ children }: { children: ReactNode }) {
-  const { data: config } = useGetPublicConfig();
+  const { data: config } = useGetPublicConfig({ query: { refetchInterval: 30000, refetchOnWindowFocus: true } });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   useEffect(() => {
@@ -149,13 +151,15 @@ function WhatsApp() {
 
 function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Product) => void }) {
   const image = product.imageUrl || product.images?.[0];
+  const price = discountedPrice(product);
+  const soldOut = !product.available || product.stockQuantity === 0;
   return <article className="group overflow-hidden rounded-[1.4rem] border border-[#e1d7c7] bg-[#fbf8f1] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_16px_40px_rgba(43,51,62,.10)]" data-testid={`card-product-${product.id}`}>
     <button onClick={() => onSelect(product)} className="relative block aspect-[1.16] w-full overflow-hidden bg-[#eee9df] text-right" aria-label={`خصص ${product.nameAr}`}>
       {image ? <img src={image} alt={product.nameAr} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" /> : <div className="flex h-full min-h-56 flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#e8ddcb] to-[#d1ba97] p-8 text-[#203b5e]"><Armchair size={64} strokeWidth={1}/><span className="text-lg">{product.nameAr}</span><span className="text-xs">افتح المعاينة ثلاثية الأبعاد</span></div>}
-      <span className="absolute right-4 top-4 rounded-full bg-[#f8f4eb]/90 px-3 py-1 text-xs text-[#203b5e]">{product.featured ? 'اختيار الورشة' : 'تفصيل حسب الطلب'}</span>
+       <span className="absolute right-4 top-4 rounded-full bg-[#f8f4eb]/90 px-3 py-1 text-xs text-[#203b5e]">{soldOut ? 'غير متاح حالياً' : product.featured ? 'اختيار الورشة' : 'تفصيل حسب الطلب'}</span>
     </button>
     <div className="p-5">
-      <div className="flex items-start justify-between gap-4"><div><p className="arabic text-lg font-semibold">{product.nameAr}</p><p className="arabic mt-1 text-xs text-[#756b5e]">{product.standardDimensions} · {product.woodTypeAr}</p></div><p className="shrink-0 pt-1 text-sm font-semibold text-[#203b5e]">{money(product.basePriceJod)}</p></div>
+       <div className="flex items-start justify-between gap-4"><div><p className="arabic text-lg font-semibold">{product.nameAr}</p><p className="arabic mt-1 text-xs text-[#756b5e]">{product.standardDimensions} · {product.woodTypeAr}</p></div><div className="shrink-0 text-left">{(product.discountPercent ?? 0) > 0 && <p className="text-[11px] text-[#8c7761] line-through">{money(product.basePriceJod)}</p>}<p className="text-sm font-semibold text-[#203b5e]">{money(price)}</p>{(product.discountPercent ?? 0) > 0 && <p className="text-[10px] text-[#9a463b]">خصم {product.discountPercent}%</p>}</div></div>
       <p className="arabic mt-3 line-clamp-2 min-h-12 text-sm leading-6 text-[#6c665e]">{product.descriptionAr}</p>
       <div className="mt-4 flex items-center justify-between border-t border-[#e8dfd2] pt-4">
         <div className="flex -space-x-2 space-x-reverse" aria-label="خيارات الألوان">{product.swatches.slice(0, 4).map(s => <span key={s.id} title={`${s.nameAr} — ${s.finish}`} className="h-5 w-5 rounded-full border-2 border-[#fbf8f1]" style={{ background: s.hex }} />)}</div>
@@ -170,11 +174,11 @@ function LoadingCards() {
 }
 
 function Home() {
-  const { data: summary } = useGetShowroomSummary();
+  const { data: summary } = useGetShowroomSummary({query:{refetchInterval:30000,refetchOnWindowFocus:true}});
   const [category, setCategory] = useState<ProductCategory | 'all'>('all');
   const [search, setSearch] = useState('');
   const params = useMemo(() => ({ ...(category !== 'all' ? { category } : {}), ...(search.trim() ? { q: search.trim().slice(0, 80) } : {}) }), [category, search]);
-  const productsQuery = useListProducts(params);
+  const productsQuery = useListProducts(params, { query: { refetchInterval: 30000, refetchOnWindowFocus: true } });
   const products = productsQuery.data || [];
   const [selected, setSelected] = useState<Product | null>(null);
   return <AppShell><main>
@@ -226,9 +230,13 @@ function Home() {
 }
 
 function CustomizeDialog({ product, onClose }: { product: Product; onClose: () => void }) {
-  const productQuery = useGetProduct(product.id, { query: { queryKey: getGetProductQueryKey(product.id) } });
+  const productQuery = useGetProduct(product.id, { query: { queryKey: getGetProductQueryKey(product.id), refetchInterval: 30000 } });
   const currentProduct = productQuery.data || product;
+  const soldOut = productQuery.isError || !currentProduct.available || currentProduct.stockQuantity === 0;
+  const quantityLimit = currentProduct.stockQuantity ?? 10;
   const [swatch, setSwatch] = useState(product.swatches[0]);
+  const thicknessOptions = currentProduct.thicknessOptionsMm.length ? currentProduct.thicknessOptionsMm : currentProduct.thicknessMm ? [currentProduct.thicknessMm] : [];
+  const [selectedThickness,setSelectedThickness] = useState<number|null>(product.thicknessOptionsMm[0] ?? product.thicknessMm);
   const dims = currentProduct.standardDimensions.match(/\d+/g)?.slice(0, 3).map(Number) || [200, 160, 45];
   const [length, setLength] = useState(dims[0] || 200);
   const [width, setWidth] = useState(dims[1] || 160);
@@ -253,7 +261,8 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
   }, [onClose]);
   const add = () => {
     if (!swatch || [length,width,height].some((n) => !Number.isFinite(n) || n < 1 || n > 2000)) return;
-    const item: CartItem = { key: `${currentProduct.id}-${Date.now()}`, productId: currentProduct.id, nameAr: currentProduct.nameAr, price: currentProduct.basePriceJod, image: currentProduct.imageUrl || currentProduct.images?.[0] || null, woodTypeAr: currentProduct.woodTypeAr, colorNameAr: swatch.nameAr, colorHex: swatch.hex, dimensions: { lengthCm: Number(length), widthCm: Number(width), heightCm: Number(height) }, notes: notes.trim().slice(0,1000), quantity };
+    if (soldOut || quantity > quantityLimit) return;
+    const item: CartItem = { key: `${currentProduct.id}-${Date.now()}`, productId: currentProduct.id, nameAr: currentProduct.nameAr, price: discountedPrice(currentProduct), image: currentProduct.imageUrl || currentProduct.images?.[0] || null, woodTypeAr: currentProduct.woodTypeAr, colorNameAr: swatch.nameAr, colorHex: swatch.hex, thicknessMm:selectedThickness, dimensions: { lengthCm: Number(length), widthCm: Number(width), heightCm: Number(height) }, notes: notes.trim().slice(0,1000), quantity };
     let cart: CartItem[] = [];
     try { cart = JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]; } catch { cart = []; }
     localStorage.setItem('sukna-cart', JSON.stringify([...cart, item]));
@@ -268,12 +277,13 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
           <ShowroomGuard><Suspense fallback={<p role="status" className="p-6">جارٍ تحميل المعاينة…</p>}><Showroom3D category={currentProduct.category} color={swatch?.hex} dimensions={{ lengthCm:length,widthCm:width,heightCm:height }} className="h-[500px]" onColorChange={({hex}) => { const match = currentProduct.swatches.find((s) => s.hex.toLowerCase() === hex.toLowerCase()); if (match) setSwatch(match); }} /></Suspense></ShowroomGuard>
           <div className="flex flex-wrap gap-2 p-3">{(currentProduct.images ?? []).map((image) => <a key={image} href={image} target="_blank" rel="noreferrer"><img src={image} alt={`صورة ${currentProduct.nameAr}`} className="h-20 w-24 rounded-lg object-cover" /></a>)}</div>
         </div>
-        <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr}{currentProduct.thicknessMm ? ` · سماكة ${currentProduct.thicknessMm} ملم` : ''}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>
+        <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr}{currentProduct.thicknessMm ? ` · سماكة ${currentProduct.thicknessMm} ملم` : ''}{currentProduct.stockQuantity !== null && currentProduct.stockQuantity !== undefined ? ` · المتاح ${currentProduct.stockQuantity} قطعة` : ' · تفصيل حسب الطلب'}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>
           <fieldset className="mt-6"><legend className="mb-3 text-sm font-semibold">اللون والتشطيب</legend><div className="flex flex-wrap gap-3">{currentProduct.swatches.map(s => <button key={s.id} type="button" onClick={() => setSwatch(s)} aria-pressed={swatch?.id === s.id} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs ${swatch?.id === s.id ? 'border-[#203b5e] bg-[#e8ddcb]' : 'border-[#d8cdbb]'}`}><span className="h-5 w-5 rounded-full border border-black/10" style={{ background: s.hex }} />{s.nameAr}</button>)}</div></fieldset>
+          {thicknessOptions.length>0&&<label className="mt-5 block text-sm font-semibold">سماكة الخشب<select value={selectedThickness??thicknessOptions[0]} onChange={e=>setSelectedThickness(Number(e.target.value))} className="mt-2 h-11 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 font-normal">{thicknessOptions.map(mm=><option key={mm} value={mm}>{mm} ملم</option>)}</select></label>}
           <div className="mt-6"><p className="mb-3 text-sm font-semibold">القياسات بالسنتيمتر</p><div className="grid grid-cols-3 gap-3">{([['الطول',length,setLength],['العرض',width,setWidth],['الارتفاع',height,setHeight]] as const).map(([label,val,set]) => <label key={label} className="text-xs text-[#74695a]">{label}<input type="number" min="1" max="2000" value={val} onChange={e => set(Number(e.target.value))} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-base text-[#203b5e]" /></label>)}</div><p className="mt-2 text-xs text-[#766b5c]">المعاينة تمثيلية وقد لا تعكس جميع الأبعاد؛ هذه القياسات هي المرجع المرسل للورشة.</p></div>
           <label className="mt-5 block text-xs text-[#74695a]">ملاحظات للورشة<textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="مثلاً: درج إضافي من الجهة اليمنى" className="mt-1 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3 text-sm" /></label>
-          <div className="mt-5 flex items-center justify-between"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-2"><button onClick={() => setQuantity(Math.max(1,quantity-1))} aria-label="تقليل الكمية"><Minus size={16} /></button><span>{quantity}</span><button onClick={() => setQuantity(Math.min(10,quantity+1))} aria-label="زيادة الكمية"><Plus size={16} /></button></div><b className="text-lg">{money(currentProduct.basePriceJod * quantity)}</b></div>
-          <button onClick={add} disabled={!swatch || !length || !width || !height || !currentProduct.available} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{currentProduct.available?'أضف إلى السلة':'غير متاح حالياً'} <ShoppingBag size={17} /></button>
+          <div className="mt-5 flex items-center justify-between"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-2"><button onClick={() => setQuantity(Math.max(1,quantity-1))} aria-label="تقليل الكمية"><Minus size={16} /></button><span>{quantity}</span><button onClick={() => setQuantity(Math.min(quantityLimit,quantity+1))} aria-label="زيادة الكمية" disabled={quantity >= quantityLimit}><Plus size={16} /></button></div><div className="text-left">{(currentProduct.discountPercent ?? 0) > 0 && <p className="text-xs text-[#8c7761] line-through">{money(currentProduct.basePriceJod * quantity)}</p>}<b className="text-lg">{money(discountedPrice(currentProduct) * quantity)}</b></div></div>
+          <button onClick={add} disabled={!swatch || !length || !width || !height || soldOut || quantity > quantityLimit} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{soldOut?'غير متاح حالياً':'أضف إلى السلة'} <ShoppingBag size={17} /></button>
         </div>
       </div>
     </section>
@@ -347,8 +357,18 @@ function CartPage() {
   const [roomDimensions,setRoomDimensions] = useState<RoomData | null>(null); const [notes,setNotes] = useState('');
   const [confirmation,setConfirmation] = useState<OrderConfirmation | null>(null); const [receiptHtml,setReceiptHtml] = useState(''); const [error,setError] = useState('');
   const createOrder = useCreateOrder(); const upload = useCreateUploadUrl();
-  const {data:config} = useGetPublicConfig({query:{queryKey:getGetPublicConfigQueryKey()}});
-  const total = cart.reduce((sum,item) => sum + item.price * item.quantity,0);
+  const {data:config} = useGetPublicConfig({query:{queryKey:getGetPublicConfigQueryKey(),refetchInterval:30000,refetchOnWindowFocus:true}});
+  const cartProducts = useListProducts(undefined,{query:{refetchInterval:30000,refetchOnWindowFocus:true}});
+  const liveCart = useMemo(() => cart.map((item) => {
+    const product = cartProducts.data?.find((candidate) => candidate.id === item.productId);
+    return product ? {...item,price:discountedPrice(product),nameAr:product.nameAr,image:product.imageUrl||product.images[0]||null,woodTypeAr:product.woodTypeAr} : item;
+  }),[cart,cartProducts.data]);
+  const stockProblems = Boolean(cartProducts.data) && cart.some((item) => {
+    const product = cartProducts.data?.find((candidate) => candidate.id === item.productId);
+    const totalQuantity = cart.filter((candidate) => candidate.productId === item.productId).reduce((sum,candidate) => sum+candidate.quantity,0);
+    return !product || !product.available || product.stockQuantity === 0 || (product.stockQuantity !== null && product.stockQuantity < totalQuantity);
+  });
+  const total = liveCart.reduce((sum,item) => sum + item.price * item.quantity,0);
   useEffect(() => {
     try { setCart(JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]); setRoomDimensions(JSON.parse(localStorage.getItem('sukna-room') || 'null') as RoomData | null); } catch { setCart([]); }
   }, []);
@@ -365,7 +385,7 @@ function CartPage() {
     try {
       let path = '';
       if (receipt) path = await uploadFile(receipt,'receipt',upload.mutateAsync);
-      const payload: Omit<OrderInput, 'checkoutAttemptKey'> = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,dimensions,notes,quantity})) };
+      const payload: Omit<OrderInput, 'checkoutAttemptKey'> = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity})) };
       const result = await createOrder.mutateAsync({data:{...payload, checkoutAttemptKey:await getCheckoutAttemptKey(payload,receipt,checkoutAttempt)}});
       clearCheckoutAttemptKey(checkoutAttempt);
       const confirmedCart = cart.map((item,index) => ({
@@ -375,9 +395,9 @@ function CartPage() {
       }));
       setCart(confirmedCart);
       setConfirmation(result); localStorage.removeItem('sukna-cart'); window.dispatchEvent(new Event('sukna-cart-change'));
-      const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;justify-content:space-between}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش'}</p>${cart.map(item=>`<div class="line"><span>${escapeHtml(item.nameAr)}<br><small>${escapeHtml(item.colorNameAr)} · ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}</small></span><b>${money(item.price*item.quantity)}</b></div>`).join('')}<h2>المجموع: ${money(result.grandTotalJod)}</h2><p>${escapeHtml(notes)}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
+       const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;justify-content:space-between}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش'}</p>${confirmedCart.map(item=>`<div class="line"><span>${escapeHtml(item.nameAr)}<br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm?`${item.thicknessMm} ملم`:'حسب تحديد الورشة'} · ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}</small></span><b>${money(item.price*item.quantity)}</b></div>`).join('')}<h2>المجموع: ${money(result.grandTotalJod)}</h2><p>${escapeHtml(notes)}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
       setReceiptHtml(receiptHtml);
-      const message = `طلب سكنى هوم ${result.orderId}\nالاسم: ${fullName}\nالهاتف: ${phone}\nالدفع: ${payment === 'cliq' ? 'كليك' : 'كاش'}\n${cart.map((item) => `${item.nameAr} | ${item.colorNameAr} | ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم | العدد ${item.quantity} | ${(item.price*item.quantity).toFixed(2)} د.أ`).join('\n')}\nالإجمالي: ${money(result.grandTotalJod)}\nملاحظات: ${notes}\nسأرفق ملف PDF الذي تم تنزيله.`;
+       const message = `طلب سكنى هوم ${result.orderId}\nالاسم: ${fullName}\nالهاتف: ${phone}\nالدفع: ${payment === 'cliq' ? 'كليك' : 'كاش'}\n${confirmedCart.map((item) => `${item.nameAr} | ${item.colorNameAr} | ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم | العدد ${item.quantity} | ${(item.price*item.quantity).toFixed(2)} د.أ`).join('\n')}\nالإجمالي: ${money(result.grandTotalJod)}\nملاحظات: ${notes}\nسأرفق ملف PDF الذي تم تنزيله.`;
       if (dispatchWindow) dispatchWindow.location.replace(`https://wa.me/962781764789?text=${encodeURIComponent(message)}`);
       try { await downloadOrderPdf(result, payload, confirmedCart); }
       catch { setError('تم حفظ الطلب، لكن تعذر تنزيل PDF تلقائياً. استخدم زر تنزيل الملخص أدناه.'); }
@@ -397,8 +417,8 @@ function CartPage() {
     <div className="arabic mb-8"><p className="text-xs font-semibold tracking-widest text-[#a87943]">الخطوة الأخيرة</p><h1 className="mt-2 text-4xl font-semibold text-[#203b5e]">من السلة إلى الورشة.</h1></div>
     <div className="grid items-start gap-8 lg:grid-cols-[1.1fr_.9fr]">
       <section className="arabic rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7"><h2 className="text-xl font-semibold">قطعك المختارة <span className="text-sm font-normal text-[#766b5c]">({cart.length})</span></h2>
-        {cart.length === 0 ? <div className="py-14 text-center"><ShoppingBag className="mx-auto text-[#b7864a]" size={32} /><p className="mt-4">سلتك فارغة حالياً.</p><Link href="/#showroom" className="mt-5 inline-block rounded-full bg-[#203b5e] px-5 py-3 text-white">اكتشف المعرض</Link></div> : <div className="mt-5 divide-y divide-[#e6ddcf]">{cart.map(item => <article key={item.key} className="flex gap-4 py-5">
-          <img src={item.image || `${ASSET}bed-white.webp`} alt={item.nameAr} className="h-24 w-24 rounded-xl bg-[#e9e2d6] object-cover" /><div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}</p></div><button onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
+        {cart.length === 0 ? <div className="py-14 text-center"><ShoppingBag className="mx-auto text-[#b7864a]" size={32} /><p className="mt-4">سلتك فارغة حالياً.</p><Link href="/#showroom" className="mt-5 inline-block rounded-full bg-[#203b5e] px-5 py-3 text-white">اكتشف المعرض</Link></div> : <div className="mt-5 divide-y divide-[#e6ddcf]">{liveCart.map(item => <article key={item.key} className="flex gap-4 py-5">
+           <img src={item.image || `${ASSET}bed-white.webp`} alt={item.nameAr} className="h-24 w-24 rounded-xl bg-[#e9e2d6] object-cover" /><div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · ${item.thicknessMm} ملم`:''}</p></div><button onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
           <p className="mt-2 text-xs text-[#766b5c]">{item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p><div className="mt-3 flex items-center justify-between"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-1.5"><button onClick={() => updateQuantity(item.key,Math.max(1,item.quantity-1))} aria-label="تقليل الكمية"><Minus size={14} /></button><span>{item.quantity}</span><button onClick={() => updateQuantity(item.key,Math.min(10,item.quantity+1))} aria-label="زيادة الكمية"><Plus size={14} /></button></div><b>{money(item.price*item.quantity)}</b></div></div>
         </article>)}</div>}
       </section>
@@ -411,9 +431,10 @@ function CartPage() {
         {roomDimensions && <div className="mt-4 rounded-xl border border-[#d8cdbb] p-3 text-sm">قياسات الغرفة المرفقة: {roomDimensions.lengthCm} × {roomDimensions.widthCm} × {roomDimensions.heightCm} سم</div>}
         <label className="mt-4 block text-sm">ملاحظات للورشة<textarea maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" placeholder="أي تفاصيل إضافية تساعدنا في تنفيذ طلبك" /></label>
         <div className="mt-6 border-t border-[#e3d9ca] pt-5"><div className="flex justify-between text-sm"><span>المجموع التقديري</span><b className="text-lg">{money(total)}</b></div><p className="mt-2 text-xs leading-5 text-[#766b5c]">السعر النهائي يؤكد بعد مراجعة قياسات وتفاصيل القطعة من الورشة.</p></div>
+        {stockProblems&&<p role="alert" className="mt-4 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]">تغيّر توفر قطعة في السلة أو نفدت كميتها. أزل القطعة أو عدّل الكمية قبل إرسال الطلب.</p>}
         {error && <p role="alert" className="mt-4 text-sm text-[#a53932]">{error}</p>}
         <p className="mt-4 text-xs leading-6 text-[#766b5c]">عند التأكيد تُحفظ بياناتك لمعالجة الطلب، ويُفتح واتساب بملخصه لتختار إرساله. أرفق PDF يدوياً؛ لا يمكن للموقع إرساله تلقائياً من حسابك.</p>
-        <button disabled={createOrder.isPending || upload.isPending || !cart.length || !config?.backendReady || (payment === 'cliq' && !config?.cliqAlias)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} {config?.backendReady ? 'أرسل الطلب إلى الورشة' : 'الطلب الإلكتروني قيد الإعداد'}</button>
+        <button disabled={createOrder.isPending || upload.isPending || !cart.length || stockProblems || !config?.backendReady || (payment === 'cliq' && !config?.cliqAlias)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} {config?.backendReady ? 'أرسل الطلب إلى الورشة' : 'الطلب الإلكتروني قيد الإعداد'}</button>
       </form>
     </div>
   </main></AppShell>;
@@ -429,12 +450,12 @@ function TrackingPage() {
   const {mutate:refreshTracking} = mutation;
   useEffect(() => {
     if (!submitted) return;
-    const timer = window.setInterval(() => { if (!document.hidden) refreshTracking({data:submitted}); }, 60000);
+    const timer = window.setInterval(() => { if (!document.hidden) refreshTracking({data:submitted}); }, 30000);
     return () => window.clearInterval(timer);
   }, [submitted,refreshTracking]);
   const active = mutation.data ? stages.findIndex(s=>s.id===mutation.data.currentStage) : -1;
   return <AppShell><main className="arabic mx-auto min-h-[65vh] max-w-4xl px-5 py-14 md:px-10 md:py-20">
-    <p className="text-xs font-semibold tracking-widest text-[#a87943]">رحلة قطعتك</p><h1 className="mt-3 text-4xl font-semibold text-[#203b5e]">من الورشة إلى بابك.</h1><p className="mt-3 leading-8 text-[#72695e]">أدخل رقم الطلب ورقم الهاتف المستخدم عند الشراء لمتابعة آخر تحديث.</p>
+    <p className="text-xs font-semibold tracking-widest text-[#a87943]">رحلة قطعتك</p><h1 className="mt-3 text-4xl font-semibold text-[#203b5e]">من الورشة إلى بابك.</h1><p className="mt-3 leading-8 text-[#72695e]">أدخل رقم الطلب ورقم الهاتف المستخدم عند الشراء لمتابعة آخر تحديث. يتجدد التتبع تلقائياً كل 30 ثانية.</p>
     <form onSubmit={lookup} className="mt-8 grid gap-4 rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-6 md:grid-cols-[1fr_1fr_auto] md:items-end md:p-8">
       <label className="text-sm">رقم الطلب<input required minLength={8} maxLength={48} value={orderId} onChange={e=>setOrderId(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
       <label className="text-sm">رقم الهاتف<input required type="tel" dir="ltr" minLength={8} maxLength={20} value={phone} onChange={e=>setPhone(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /></label>
@@ -450,7 +471,7 @@ function TrackingPage() {
 }
 
 function AdminPortal() {
-  const {data:config,isLoading:configLoading} = useGetPublicConfig({query:{queryKey:getGetPublicConfigQueryKey()}});
+  const {data:config,isLoading:configLoading} = useGetPublicConfig({query:{queryKey:getGetPublicConfigQueryKey(),refetchInterval:30000,refetchOnWindowFocus:true}});
   const [supabase,setSupabase] = useState<SupabaseClient | null>(null); const [sessionToken,setSessionToken] = useState('');
   const [email,setEmail] = useState(''); const [password,setPassword] = useState(''); const [authError,setAuthError] = useState('');
   const [tab,setTab] = useState<'orders'|'products'|'settings'>('orders');
@@ -483,36 +504,37 @@ function AdminPortal() {
 function AdminDashboardPage({token,request,tab,setTab}: {token:string;request?:{headers:{Authorization:string}};tab:'orders'|'products'|'settings';setTab:(tab:'orders'|'products'|'settings')=>void}) {
   const qc = useQueryClient();
   const health = useHealthCheck({query:{queryKey:getHealthCheckQueryKey(),refetchInterval:60000}});
-  const dashboard = useGetAdminDashboard({request,query:{enabled:!!token,queryKey:getGetAdminDashboardQueryKey()}});
-  const orders = useListAdminOrders(undefined,{request,query:{enabled:!!token,queryKey:getListAdminOrdersQueryKey()}});
-  const products = useListAdminProducts({request,query:{enabled:!!token,queryKey:getListAdminProductsQueryKey()}});
-  const settings = useGetAdminSettings({request,query:{enabled:!!token,queryKey:getGetAdminSettingsQueryKey()}});
+  const dashboard = useGetAdminDashboard({request,query:{enabled:!!token,queryKey:getGetAdminDashboardQueryKey(),refetchInterval:30000}});
+  const orders = useListAdminOrders(undefined,{request,query:{enabled:!!token,queryKey:getListAdminOrdersQueryKey(),refetchInterval:20000}});
+  const products = useListAdminProducts({request,query:{enabled:!!token,queryKey:getListAdminProductsQueryKey(),refetchInterval:20000}});
+  const settings = useGetAdminSettings({request,query:{enabled:!!token,queryKey:getGetAdminSettingsQueryKey(),refetchInterval:30000}});
   const updateStage = useUpdateOrderStage({request});
   const createProduct = useCreateProduct({request}); const updateProduct = useUpdateProduct({request}); const deleteProduct = useDeleteProduct({request});
   const updateSettings = useUpdateAdminSettings({request});
   const [editing,setEditing] = useState<Product | null>(null); const [showForm,setShowForm] = useState(false);
   const [notice,setNotice] = useState(''); const [stageFilter,setStageFilter] = useState('');
   const [form,setForm] = useState<ProductInput>({
-    slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,available:true,featured:false,swatches:[],
+    slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18],available:true,visible:true,featured:false,swatches:[],
   });
   const [shopForm,setShopForm] = useState<ShopSettingsInput>({cliqAlias:'',cliqInstructionsAr:'',deliveryLeadTimeAr:''});
   useEffect(()=>{if(settings.data) setShopForm(settings.data);},[settings.data]);
   const orderParams = useMemo(()=>stageFilter?{stage:stageFilter as OrderStage}:undefined,[stageFilter]);
-  const filteredOrders = useListAdminOrders(orderParams,{request,query:{enabled:!!token,queryKey:getListAdminOrdersQueryKey(orderParams)}});
+  const filteredOrders = useListAdminOrders(orderParams,{request,query:{enabled:!!token,queryKey:getListAdminOrdersQueryKey(orderParams),refetchInterval:20000}});
   const invalidateProducts = () => { void qc.invalidateQueries({queryKey:getListAdminProductsQueryKey()}); void qc.invalidateQueries({queryKey:getListProductsQueryKey()}); void qc.invalidateQueries({queryKey:getGetShowroomSummaryQueryKey()}); };
   const editProduct = (p: Product) => { setEditing(p); setForm({...p,images:p.images,swatches:p.swatches}); setShowForm(true); };
-  const saveProduct = async (e: FormEvent, swatches: ProductInput['swatches']) => {
+  const saveProduct = async (e: FormEvent, swatches: ProductInput['swatches'], thicknessOptionsMm: number[]) => {
     e.preventDefault(); setNotice('');
-    const payload: ProductInput = {...form,swatches,slug:form.slug.trim().toLowerCase().replace(/[^a-z0-9-]/g,'-').replace(/-+/g,'-'),nameAr:form.nameAr.trim(),basePriceJod:Number(form.basePriceJod),thicknessMm:form.thicknessMm?Number(form.thicknessMm):null};
+    const payload: ProductInput = {...form,swatches,thicknessOptionsMm,thicknessMm:thicknessOptionsMm[0]??null,slug:form.slug.trim().toLowerCase().replace(/[^a-z0-9-]/g,'-').replace(/-+/g,'-'),nameAr:form.nameAr.trim(),basePriceJod:Number(form.basePriceJod),discountPercent:Number(form.discountPercent||0),stockQuantity:form.stockQuantity===null||form.stockQuantity===undefined?null:Number(form.stockQuantity)};
     try { if(editing) await updateProduct.mutateAsync({productId:editing.id,data:payload}); else await createProduct.mutateAsync({data:payload}); invalidateProducts(); setShowForm(false); setEditing(null); setNotice('تم حفظ بيانات القطعة.'); }
     catch { setNotice('تعذر الحفظ. تحقق من البيانات والصلاحيات.'); }
   };
   const removeProduct = async (p:Product) => { if(!window.confirm(`حذف ${p.nameAr} من المعرض؟`)) return; try { await deleteProduct.mutateAsync({productId:p.id}); invalidateProducts(); setNotice('تم حذف القطعة.'); } catch { setNotice('تعذر حذف القطعة.'); } };
+  const toggleVisibility = async (p:Product) => { try { await updateProduct.mutateAsync({productId:p.id,data:{visible:!p.visible}}); invalidateProducts(); setNotice(p.visible?'تم إخفاء القطعة من المعرض.':'تم إظهار القطعة في المعرض.'); } catch { setNotice('تعذر تحديث ظهور القطعة.'); } };
   const setStage = async(orderId:string,stage:OrderStage) => { try { await updateStage.mutateAsync({orderId,data:{stage}}); void qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}); void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}); setNotice('تم تحديث مرحلة الطلب.'); } catch { setNotice('تعذر تحديث المرحلة.'); } };
   const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:shopForm});void qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()});setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
   const pending = createProduct.isPending||updateProduct.isPending||deleteProduct.isPending||updateSettings.isPending||updateStage.isPending;
   return <main className="mx-auto max-w-[1480px] px-4 py-7 md:px-8 md:py-10">
-    <div className="arabic flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-semibold tracking-widest text-[#a87943]">إدارة العمليات</p><h1 className="mt-2 text-3xl font-semibold text-[#203b5e] md:text-4xl">صباح الخير، أهل الورشة.</h1><p className="mt-2 text-xs text-[#766b5c]">حالة الاتصال: {health.isLoading?'جارٍ الفحص':health.isError?'غير متصل':'متصل'}</p></div><button onClick={()=>{setEditing(null);setForm({slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,available:true,featured:false,swatches:[]});setShowForm(true);}} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-sm text-white"><Plus size={17}/> قطعة جديدة</button></div>
+    <div className="arabic flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-semibold tracking-widest text-[#a87943]">إدارة العمليات</p><h1 className="mt-2 text-3xl font-semibold text-[#203b5e] md:text-4xl">صباح الخير، أهل الورشة.</h1><p className="mt-2 text-xs text-[#766b5c]">حالة الاتصال: {health.isLoading?'جارٍ الفحص':health.isError?'غير متصل':'متصل'} · تحديث تلقائي كل 20 ثانية</p></div><button onClick={()=>{setEditing(null);setForm({slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18],available:true,visible:true,featured:false,swatches:[]});setShowForm(true);}} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-sm text-white"><Plus size={17}/> قطعة جديدة</button></div>
     {notice&&<p role="status" className="arabic mt-5 rounded-xl bg-[#e2eadf] p-3 text-sm text-[#416247]">{notice}</p>}
     <div className="mt-7 grid gap-3 sm:grid-cols-3">{[['إجمالي الطلبات',dashboard.data?.totalOrders],['بانتظار الإجراء',dashboard.data?.pendingOrders],['قطع المعرض',dashboard.data?.totalProducts]].map(([label,value])=><div key={label} className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5"><p className="text-sm text-[#766b5c]">{label}</p><p className="mt-2 text-3xl font-semibold text-[#203b5e]">{dashboard.isLoading?'—':value ?? '—'}</p></div>)}</div>
     <nav className="arabic mt-7 flex gap-2 overflow-x-auto border-b border-[#d8d0c2]" aria-label="أقسام الورشة">{[['orders','الطلبات'],['products','المنتجات'],['settings','إعدادات الورشة']].map(([id,label])=><button key={id} onClick={()=>setTab(id as typeof tab)} aria-pressed={tab===id} className={`shrink-0 border-b-2 px-5 py-3 text-sm ${tab===id?'border-[#203b5e] font-semibold text-[#203b5e]':'border-transparent text-[#766b5c]'}`}>{label}</button>)}</nav>
@@ -521,7 +543,10 @@ function AdminDashboardPage({token,request,tab,setTab}: {token:string;request?:{
       {(orders.isLoading||filteredOrders.isLoading)?<AdminSkeleton/>:filteredOrders.isError?<Retry onRetry={()=>void filteredOrders.refetch()}/>:!filteredOrders.data?.length?<div className="arabic rounded-2xl border border-dashed border-[#c9baa4] p-10 text-center text-[#766b5c]">لا توجد طلبات في هذه المرحلة.</div>:<div className="grid gap-4">{filteredOrders.data.map(order=><AdminOrderCard key={order.orderId} order={order} onStage={setStage}/>)}</div>}
     </section>}
     {tab==='products'&&<section className="mt-6"><div className="arabic mb-4 flex items-center justify-between"><h2 className="text-xl font-semibold">كتالوج المنتجات</h2><span className="text-sm text-[#766b5c]">{products.data?.length||0} قطعة</span></div>
-      {products.isLoading?<AdminSkeleton/>:products.isError?<Retry onRetry={()=>void products.refetch()}/>:<div className="overflow-x-auto rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1]"><table className="arabic w-full min-w-[740px] text-right text-sm"><thead className="bg-[#e8ddcb]"><tr>{['القطعة','الفئة','السعر','التوفر','إجراءات'].map(x=><th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{products.data?.map(p=><tr key={p.id} className="border-t border-[#e5dccf]"><td className="p-4 font-semibold">{p.nameAr}<small className="mt-1 block font-normal text-[#766b5c]">{p.slug}</small></td><td className="p-4">{categories.find(c=>c.id===p.category)?.label}</td><td className="p-4">{money(p.basePriceJod)}</td><td className="p-4">{p.available?'متاح':'غير متاح'}</td><td className="p-4"><div className="flex gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></td></tr>)}</tbody></table></div>}
+       {products.isLoading?<AdminSkeleton/>:products.isError?<Retry onRetry={()=>void products.refetch()}/>:<>
+         <div className="arabic grid gap-3 md:hidden">{products.data?.map(p=><article key={p.id} className="rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{p.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{categories.find(c=>c.id===p.category)?.label}</p></div><span className={`rounded-full px-3 py-1 text-xs ${p.visible?'bg-[#e2eadf] text-[#416247]':'bg-[#eee8dd] text-[#766b5c]'}`}>{p.visible?'ظاهر':'مخفي'}</span></div><div className="mt-3 flex flex-wrap items-baseline gap-2"><b>{money(discountedPrice(p))}</b>{(p.discountPercent??0)>0&&<><del className="text-xs text-[#766b5c]">{money(p.basePriceJod)}</del><span className="text-xs text-[#9a463b]">خصم {p.discountPercent}%</span></>}</div><p className="mt-2 text-xs text-[#766b5c]">{p.available?'متاح للطلب':'موقوف'} · {p.stockQuantity===null?'حسب الطلب':`المخزون ${p.stockQuantity}`}</p><div className="mt-4 flex flex-wrap gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void toggleVisibility(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2" aria-pressed={p.visible}>{p.visible?'إخفاء':'إظهار'}</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></article>)}</div>
+         <div className="hidden overflow-x-auto rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] md:block"><table className="arabic w-full min-w-[850px] text-right text-sm"><thead className="bg-[#e8ddcb]"><tr>{['القطعة','الفئة','السعر','التوفر والمخزون','الظهور','إجراءات'].map(x=><th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{products.data?.map(p=><tr key={p.id} className="border-t border-[#e5dccf]"><td className="p-4 font-semibold">{p.nameAr}<small className="mt-1 block font-normal text-[#766b5c]">{p.slug}</small></td><td className="p-4">{categories.find(c=>c.id===p.category)?.label}</td><td className="p-4"><b>{money(discountedPrice(p))}</b>{(p.discountPercent??0)>0&&<small className="mt-1 block text-[#9a463b]">خصم {p.discountPercent}% · قبل الخصم {money(p.basePriceJod)}</small>}</td><td className="p-4">{p.available?'متاح للطلب':'موقوف'}<small className="mt-1 block text-[#766b5c]">{p.stockQuantity===null?'حسب الطلب':`المخزون ${p.stockQuantity}`}</small></td><td className="p-4">{p.visible?'ظاهر':'مخفي'}</td><td className="p-4"><div className="flex flex-wrap gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void toggleVisibility(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2" aria-pressed={p.visible}>{p.visible?'إخفاء':'إظهار'}</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></td></tr>)}</tbody></table></div>
+       </>}
     </section>}
     {tab==='settings'&&<form onSubmit={saveSettings} className="arabic mt-6 max-w-3xl rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-6"><h2 className="text-xl font-semibold">إعدادات المتجر</h2><label className="mt-5 block text-sm">اسم كليك المستعار<input maxLength={100} required value={shopForm.cliqAlias} onChange={e=>setShopForm({...shopForm,cliqAlias:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><label className="mt-4 block text-sm">تعليمات الدفع<textarea maxLength={1000} required value={shopForm.cliqInstructionsAr} onChange={e=>setShopForm({...shopForm,cliqInstructionsAr:e.target.value})} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" /></label><label className="mt-4 block text-sm">مدة التجهيز المتوقعة<input maxLength={300} required value={shopForm.deliveryLeadTimeAr} onChange={e=>setShopForm({...shopForm,deliveryLeadTimeAr:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><button disabled={updateSettings.isPending} className="mt-5 rounded-full bg-[#203b5e] px-6 py-3 text-white">حفظ الإعدادات</button></form>}
     {showForm&&<ProductFormModal form={form} setForm={setForm} editing={!!editing} onClose={()=>setShowForm(false)} onSubmit={saveProduct} busy={pending} request={request}/>}
@@ -532,14 +557,14 @@ function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,sta
   const stage=order.stage;
   const printSpec = () => { const w=window.open('','_blank'); if(!w)return; w.document.write(`<html dir="rtl"><meta charset="utf-8"><title>مواصفات طلب ${escapeHtml(order.orderId)}</title><style>body{font:16px Arial;padding:36px;color:#203b5e}h1{border-bottom:2px solid #c99a61;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{border:1px solid #bbb;padding:12px;text-align:right}small{color:#666}</style><h1>مواصفات الورشة · سكنى هوم</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>العميل: ${escapeHtml(order.fullName)} · ${escapeHtml(order.phone)}</p><table><tr><th>القطعة</th><th>المقاس</th><th>اللون</th><th>الخشب</th><th>عدد</th></tr>${order.items.map(i=>`<tr><td>${escapeHtml(i.productNameAr)}</td><td>${escapeHtml(i.dimensionsText)}</td><td>${escapeHtml(i.colorNameAr)}</td><td>${escapeHtml(i.woodTypeAr)} ${i.thicknessMm||''} ملم</td><td>${i.quantity}</td></tr>`).join('')}</table><p>ملاحظات: ${escapeHtml(order.notes||'—')}</p><p>قياس الغرفة: ${order.roomDimensions?`${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`:'غير مرفق'}</p><script>window.print()</script></html>`); w.document.close(); };
   return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> مواصفات الورشة</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
-    <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><img src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg object-cover"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · {item.colorNameAr} · {item.woodTypeAr}</p></div></div>)}</div>
+     <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><img src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg object-cover"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · {item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.orderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
     {(order.roomDimensions || order.roomPhotoPath) && <div className="mt-3 rounded-lg border p-3 text-sm">{order.roomDimensions && <p>قياس الغرفة: {order.roomDimensions.lengthCm} × {order.roomDimensions.widthCm} × {order.roomDimensions.heightCm} سم</p>}{order.roomPhotoPath && <a className="mt-2 inline-block underline" href={order.roomPhotoPath} target="_blank" rel="noreferrer">فتح صورة / فيديو المساحة</a>}</div>}
     {order.notes&&<p className="mt-3 rounded-lg bg-[#eee8dd] p-3 text-sm"><b>ملاحظات:</b> {order.notes}</p>}
   </article>;
 }
 
-function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy,request}:{form:ProductInput;setForm:(form:ProductInput)=>void;editing:boolean;onClose:()=>void;onSubmit:(e:FormEvent,swatches:ProductInput['swatches'])=>void;busy:boolean;request?:{headers:{Authorization:string}}}) {
+function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy,request}:{form:ProductInput;setForm:(form:ProductInput)=>void;editing:boolean;onClose:()=>void;onSubmit:(e:FormEvent,swatches:ProductInput['swatches'],thicknessOptionsMm:number[])=>void;busy:boolean;request?:{headers:{Authorization:string}}}) {
   const upload = useCreateUploadUrl({request});
   const [uploadError,setUploadError] = useState('');
   const addImages = async (files: FileList | null) => {
@@ -554,6 +579,8 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy,request}:{
   };
   const [swatchLines,setSwatchLines] = useState(form.swatches.map(s=>`${s.nameAr} | ${s.hex} | ${s.finish}`).join('\n'));
   const [swatchError,setSwatchError] = useState('');
+  const [thicknessOptionsText,setThicknessOptionsText] = useState((form.thicknessOptionsMm??[]).join(', '));
+  const [thicknessError,setThicknessError] = useState('');
   const [imageList,setImageList] = useState((form.images||[]).join(', '));
   const submit = (e:FormEvent) => {
     const lines = swatchLines.split('\n').map(line=>line.trim()).filter(Boolean);
@@ -564,8 +591,14 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy,request}:{
     if(!swatches.length || swatches.some(s=>!s.nameAr||!/^#[0-9A-Fa-f]{6}$/.test(s.hex)||!s.finish)) {
       e.preventDefault(); setSwatchError('أضف تشطيباً واحداً على الأقل بهذا التنسيق: الاسم | #لون | نوع التشطيب'); return;
     }
+    const thicknessTokens = thicknessOptionsText.split(/[,،]/).map(value=>value.trim()).filter(Boolean);
+    const thicknessOptions = thicknessTokens.map(Number);
+    if(thicknessOptions.length>10 || thicknessOptions.some(value=>!Number.isInteger(value)||value<1||value>100) || new Set(thicknessOptions).size!==thicknessOptions.length) {
+      e.preventDefault(); setThicknessError('أدخل حتى 10 سماكات صحيحة وفريدة بين 1 و100 ملم، مفصولة بفواصل.'); return;
+    }
     setSwatchError('');
-    onSubmit(e,swatches);
+    setThicknessError('');
+    onSubmit(e,swatches,thicknessOptions);
   };
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#182b40]/65 p-0 sm:items-center sm:p-5"><form onSubmit={submit} className="arabic max-h-[94dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-[#f8f4eb] p-6 shadow-xl sm:rounded-3xl md:p-8">
     <div className="flex items-center justify-between"><h2 className="text-2xl font-semibold">{editing?'تعديل قطعة':'إضافة قطعة جديدة'}</h2><button type="button" onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb]"><X/></button></div>
@@ -577,16 +610,19 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy,request}:{
       <label className="text-sm">معرّف الرابط<input required pattern="[a-z0-9-]+" minLength={2} maxLength={80} dir="ltr" value={form.slug} onChange={e=>setForm({...form,slug:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/></label>
       <label className="text-sm">القسم<select value={form.category} onChange={e=>setForm({...form,category:e.target.value as ProductCategory})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3">{categories.filter(c=>c.id!=='all').map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
       <label className="text-sm">السعر بالدينار<input required type="number" min="0" max="100000" step=".01" value={form.basePriceJod} onChange={e=>setForm({...form,basePriceJod:Number(e.target.value)})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
+       <label className="text-sm">الخصم %<input type="number" min="0" max="100" step="1" value={form.discountPercent??0} onChange={e=>setForm({...form,discountPercent:Number(e.target.value)})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
+       <label className="text-sm">المخزون (فارغ = حسب الطلب)<input type="number" min="0" max="100000" step="1" value={form.stockQuantity??''} onChange={e=>setForm({...form,stockQuantity:e.target.value===''?null:Number(e.target.value)})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
       <label className="text-sm">الأبعاد القياسية<input maxLength={120} value={form.standardDimensions} onChange={e=>setForm({...form,standardDimensions:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
       <label className="text-sm">نوع الخشب<input maxLength={80} value={form.woodTypeAr} onChange={e=>setForm({...form,woodTypeAr:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
-      <label className="text-sm">السماكة بالملم<input type="number" min="1" max="100" value={form.thicknessMm||''} onChange={e=>setForm({...form,thicknessMm:e.target.value?Number(e.target.value):null})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
+       <label className="text-sm">خيارات السماكة بالملم<input maxLength={40} value={thicknessOptionsText} onChange={e=>setThicknessOptionsText(e.target.value)} placeholder="18, 25" dir="ltr" className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/><span className="mt-1 block text-xs text-[#766b5c]">حتى 10 خيارات، مثل 18, 25</span></label>
       <label className="text-sm">رابط الصورة الرئيسية<input dir="ltr" value={form.imageUrl||''} onChange={e=>setForm({...form,imageUrl:e.target.value||null})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/></label>
       <label className="text-sm sm:col-span-2">روابط صور إضافية <span className="text-xs text-[#766b5c]">افصل بينها بفاصلة</span><input dir="ltr" value={imageList} onChange={e=>{setImageList(e.target.value);setForm({...form,images:e.target.value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,12)});}} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/></label>
     </div>
     <label className="mt-4 block text-sm">الوصف<textarea maxLength={2000} value={form.descriptionAr} onChange={e=>setForm({...form,descriptionAr:e.target.value})} rows={3} className="mt-1 w-full rounded-lg border border-[#d8cdbb] bg-white/60 p-3"/></label>
     <label className="mt-4 block text-sm">خيارات الخشب والتشطيب <span className="font-normal text-[#766b5c]">سطر لكل لون</span><textarea required value={swatchLines} onChange={e=>setSwatchLines(e.target.value)} rows={3} placeholder={'بلوط فاتح | #D8B983 | مطفي\nأزرق سكنى | #203B5E | ساتان'} className="mt-1 w-full rounded-lg border border-[#d8cdbb] bg-white/60 p-3 text-left" dir="ltr"/></label>
     {swatchError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{swatchError}</p>}
-    <div className="mt-4 flex gap-5 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.available} onChange={e=>setForm({...form,available:e.target.checked})}/>متاح للطلب</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={e=>setForm({...form,featured:e.target.checked})}/>اختيار الورشة</label></div>
+     {thicknessError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{thicknessError}</p>}
+    <div className="mt-4 flex flex-wrap gap-5 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.available} onChange={e=>setForm({...form,available:e.target.checked})}/>متاح للطلب</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.visible} onChange={e=>setForm({...form,visible:e.target.checked})}/>ظاهر في المعرض</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={e=>setForm({...form,featured:e.target.checked})}/>اختيار الورشة</label></div>
     <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-full border border-[#cfc2af] px-5 py-3">إلغاء</button><button disabled={busy} className="rounded-full bg-[#203b5e] px-6 py-3 text-white disabled:opacity-50">{busy?'جارٍ الحفظ…':'حفظ القطعة'}</button></div>
   </form></div>;
 }

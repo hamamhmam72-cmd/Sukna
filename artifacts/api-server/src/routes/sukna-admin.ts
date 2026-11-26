@@ -64,18 +64,26 @@ router.patch("/admin/orders/:orderId/stage", async (req, res): Promise<void> => 
   res.json(UpdateOrderStageResponse.parse({ ...existing.payload, stage: body.data.stage }));
 });
 router.get("/admin/products", async (_req, res): Promise<void> => {
-  const { data, error } = await requireService().from("sukna_products").select("payload").order("created_at", { ascending: false }).limit(200);
+  const { data, error } = await requireService().from("sukna_products").select("payload,visible").order("created_at", { ascending: false }).limit(200);
   databaseError(error);
-  res.json(ListAdminProductsResponse.parse((data ?? []).map((row) => row.payload)));
+  res.json(ListAdminProductsResponse.parse((data ?? []).map((row) => ({
+    ...row.payload,
+    visible: row.visible,
+    discountPercent: row.payload.discountPercent ?? 0,
+    stockQuantity: row.payload.stockQuantity ?? null,
+    thicknessOptionsMm: row.payload.thicknessOptionsMm ?? (row.payload.thicknessMm ? [row.payload.thicknessMm] : []),
+  }))));
 });
 router.post("/admin/products", async (req, res): Promise<void> => {
   const parsed = CreateProductBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "راجع اسم القطعة وسعرها ومواصفاتها.");
   const product = {
     ...parsed.data, id: randomUUID(), createdAt: new Date().toISOString(), thicknessMm: parsed.data.thicknessMm ?? null,
+    discountPercent: parsed.data.discountPercent, stockQuantity: parsed.data.stockQuantity, visible: parsed.data.visible,
+    thicknessOptionsMm: parsed.data.thicknessOptionsMm,
     imageUrl: safeImagePath(parsed.data.imageUrl), images: (parsed.data.images ?? []).map((p) => safeImagePath(p)!),
   };
-  const { error } = await requireService().from("sukna_products").insert({ id: product.id, slug: product.slug, visible: product.available, payload: product });
+  const { error } = await requireService().from("sukna_products").insert({ id: product.id, slug: product.slug, visible: product.visible, payload: product });
   databaseError(error);
   res.status(201).json(CreateProductResponse.parse(product));
 });
@@ -84,14 +92,21 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
   const body = UpdateProductBody.safeParse(req.body);
   if (!params.success || !body.success) throw new ShopError(400, "بيانات القطعة غير صالحة.");
   const client = requireService();
-  const { data, error: readError } = await client.from("sukna_products").select("payload").eq("id", params.data.productId).maybeSingle();
+  const { data, error: readError } = await client.from("sukna_products").select("payload,visible").eq("id", params.data.productId).maybeSingle();
   databaseError(readError);
   if (!data) throw new ShopError(404, "القطعة غير موجودة.");
   const update = body.data;
   if (update.imageUrl !== undefined) update.imageUrl = safeImagePath(update.imageUrl);
   if (update.images) update.images = update.images.map((p) => safeImagePath(p)!);
-  const product = UpdateProductResponse.parse({ ...data.payload, ...update });
-  const { error } = await client.from("sukna_products").update({ slug: product.slug, payload: product, visible: product.available }).eq("id", params.data.productId);
+  const product = UpdateProductResponse.parse({
+    ...data.payload,
+    ...update,
+    visible: update.visible ?? data.visible,
+    discountPercent: update.discountPercent ?? data.payload.discountPercent ?? 0,
+    stockQuantity: update.stockQuantity !== undefined ? update.stockQuantity : (data.payload.stockQuantity ?? null),
+    thicknessOptionsMm: update.thicknessOptionsMm ?? data.payload.thicknessOptionsMm ?? (data.payload.thicknessMm ? [data.payload.thicknessMm] : []),
+  });
+  const { error } = await client.from("sukna_products").update({ slug: product.slug, payload: product, visible: product.visible }).eq("id", params.data.productId);
   databaseError(error);
   res.json(product);
 });

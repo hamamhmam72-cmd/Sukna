@@ -25,10 +25,14 @@ export const initialProducts = [
   { id: "wardrobe", slug: "wardrobe", nameAr: "خزانة ملابس حسب مساحتك", category: "wardrobes", basePriceJod: 390, standardDimensions: "180 × 60 × 220", imageUrl: null, images: [], descriptionAr: "تصميم مرجعي لخزانة قابلة لتخصيص الرفوف والتعليق والأدراج. السعر استرشادي." },
   { id: "shoe-cabinet", slug: "shoe-cabinet", nameAr: "خزانة مدخل وأحذية", category: "shoe-cabinets", basePriceJod: 130, standardDimensions: "90 × 35 × 100", imageUrl: null, images: [], descriptionAr: "تصميم مرجعي لخزانة أحذية بواجهة هادئة تناسب المدخل. السعر استرشادي." },
 ].map((product) => ({
-  ...product, woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ", thicknessMm: 18,
-  available: true, featured: product.category === "beds" || product.category === "wardrobes",
+  ...product, woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ", thicknessMm: 18, thicknessOptionsMm: [18],
+  available: true, visible: true, discountPercent: 0, stockQuantity: null,
+  featured: product.category === "beds" || product.category === "wardrobes",
   swatches, createdAt: "2026-11-26T00:00:00.000Z",
 }));
+export function priceAfterDiscount(basePriceJod: number, discountPercent = 0): number {
+  return Math.round(basePriceJod * (1 - discountPercent / 100) * 100) / 100;
+}
 export const defaultSettings = {
   cliqAlias: "",
   cliqInstructionsAr: "لم تضبط الورشة اسم كليك بعد. لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.",

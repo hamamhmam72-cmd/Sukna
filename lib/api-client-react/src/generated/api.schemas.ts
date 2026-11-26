@@ -57,11 +57,29 @@ export interface Product {
   images: string[];
   /** @minimum 0 */
   basePriceJod: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  discountPercent: number;
   standardDimensions: string;
   woodTypeAr: string;
   /** @nullable */
   thicknessMm: number | null;
+  /**
+     * @maxItems 10
+     * @items.minimum 1
+     * @items.maximum 100
+     */
+  thicknessOptionsMm: number[];
   available: boolean;
+  visible: boolean;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     * @nullable
+     */
+  stockQuantity: number | null;
   featured: boolean;
   swatches: ProductSwatch[];
   createdAt: string;
@@ -94,6 +112,11 @@ export interface ProductInput {
      * @maximum 100000
      */
   basePriceJod: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  discountPercent: number;
   /** @maxLength 120 */
   standardDimensions: string;
   /** @maxLength 80 */
@@ -104,7 +127,20 @@ export interface ProductInput {
      * @nullable
      */
   thicknessMm?: number | null;
+  /**
+     * @maxItems 10
+     * @items.minimum 1
+     * @items.maximum 100
+     */
+  thicknessOptionsMm: number[];
   available: boolean;
+  visible: boolean;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     * @nullable
+     */
+  stockQuantity: number | null;
   featured: boolean;
   /** @maxItems 20 */
   swatches: ProductSwatch[];
@@ -137,6 +173,11 @@ export interface ProductUpdate {
      * @maximum 100000
      */
   basePriceJod?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  discountPercent?: number;
   /** @maxLength 120 */
   standardDimensions?: string;
   /** @maxLength 80 */
@@ -147,7 +188,20 @@ export interface ProductUpdate {
      * @nullable
      */
   thicknessMm?: number | null;
+  /**
+     * @maxItems 10
+     * @items.minimum 1
+     * @items.maximum 100
+     */
+  thicknessOptionsMm?: number[];
   available?: boolean;
+  visible?: boolean;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     * @nullable
+     */
+  stockQuantity?: number | null;
   featured?: boolean;
   /** @maxItems 20 */
   swatches?: ProductSwatch[];
@@ -192,6 +246,12 @@ export interface OrderItemInput {
   colorNameAr: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   colorHex: string;
+  /**
+     * @minimum 1
+     * @maximum 100
+     * @nullable
+     */
+  thicknessMm?: number | null;
   dimensions: OrderItemInputDimensions;
   /** @maxLength 1000 */
   notes?: string;

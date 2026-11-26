@@ -49,6 +49,16 @@ export const listProductsResponseImagesItemMax = 300;
 
 export const listProductsResponseBasePriceJodMin = 0;
 
+export const listProductsResponseDiscountPercentMin = 0;
+export const listProductsResponseDiscountPercentMax = 100;
+
+export const listProductsResponseThicknessOptionsMmItemMax = 100;
+
+export const listProductsResponseThicknessOptionsMmMax = 10;
+
+export const listProductsResponseStockQuantityMin = 0;
+export const listProductsResponseStockQuantityMax = 100000;
+
 export const listProductsResponseSwatchesItemNameArMax = 40;
 
 export const listProductsResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
@@ -65,10 +75,14 @@ export const ListProductsResponseItem = zod.object({
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(listProductsResponseImagesItemMax)),
   "basePriceJod": zod.number().min(listProductsResponseBasePriceJodMin),
+  "discountPercent": zod.number().min(listProductsResponseDiscountPercentMin).max(listProductsResponseDiscountPercentMax),
   "standardDimensions": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.number().nullable(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(listProductsResponseThicknessOptionsMmItemMax)).max(listProductsResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
+  "visible": zod.boolean(),
+  "stockQuantity": zod.int().min(listProductsResponseStockQuantityMin).max(listProductsResponseStockQuantityMax).nullable(),
   "featured": zod.boolean(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),
@@ -96,6 +110,16 @@ export const getProductResponseImagesItemMax = 300;
 
 export const getProductResponseBasePriceJodMin = 0;
 
+export const getProductResponseDiscountPercentMin = 0;
+export const getProductResponseDiscountPercentMax = 100;
+
+export const getProductResponseThicknessOptionsMmItemMax = 100;
+
+export const getProductResponseThicknessOptionsMmMax = 10;
+
+export const getProductResponseStockQuantityMin = 0;
+export const getProductResponseStockQuantityMax = 100000;
+
 export const getProductResponseSwatchesItemNameArMax = 40;
 
 export const getProductResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
@@ -112,10 +136,14 @@ export const GetProductResponse = zod.object({
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(getProductResponseImagesItemMax)),
   "basePriceJod": zod.number().min(getProductResponseBasePriceJodMin),
+  "discountPercent": zod.number().min(getProductResponseDiscountPercentMin).max(getProductResponseDiscountPercentMax),
   "standardDimensions": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.number().nullable(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(getProductResponseThicknessOptionsMmItemMax)).max(getProductResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
+  "visible": zod.boolean(),
+  "stockQuantity": zod.int().min(getProductResponseStockQuantityMin).max(getProductResponseStockQuantityMax).nullable(),
   "featured": zod.boolean(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),
@@ -133,6 +161,16 @@ export const GetProductResponse = zod.object({
 export const getShowroomSummaryResponseFeaturedProductsItemImagesItemMax = 300;
 
 export const getShowroomSummaryResponseFeaturedProductsItemBasePriceJodMin = 0;
+
+export const getShowroomSummaryResponseFeaturedProductsItemDiscountPercentMin = 0;
+export const getShowroomSummaryResponseFeaturedProductsItemDiscountPercentMax = 100;
+
+export const getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmItemMax = 100;
+
+export const getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmMax = 10;
+
+export const getShowroomSummaryResponseFeaturedProductsItemStockQuantityMin = 0;
+export const getShowroomSummaryResponseFeaturedProductsItemStockQuantityMax = 100000;
 
 export const getShowroomSummaryResponseFeaturedProductsItemSwatchesItemNameArMax = 40;
 
@@ -156,10 +194,14 @@ export const GetShowroomSummaryResponse = zod.object({
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(getShowroomSummaryResponseFeaturedProductsItemImagesItemMax)),
   "basePriceJod": zod.number().min(getShowroomSummaryResponseFeaturedProductsItemBasePriceJodMin),
+  "discountPercent": zod.number().min(getShowroomSummaryResponseFeaturedProductsItemDiscountPercentMin).max(getShowroomSummaryResponseFeaturedProductsItemDiscountPercentMax),
   "standardDimensions": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.number().nullable(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmItemMax)).max(getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmMax),
   "available": zod.boolean(),
+  "visible": zod.boolean(),
+  "stockQuantity": zod.int().min(getShowroomSummaryResponseFeaturedProductsItemStockQuantityMin).max(getShowroomSummaryResponseFeaturedProductsItemStockQuantityMax).nullable(),
   "featured": zod.boolean(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),
@@ -202,6 +244,8 @@ export const createOrderBodyItemsItemProductIdMax = 80;
 export const createOrderBodyItemsItemColorNameArMax = 40;
 
 export const createOrderBodyItemsItemColorHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const createOrderBodyItemsItemThicknessMmMax = 100;
+
 export const createOrderBodyItemsItemDimensionsLengthCmMax = 2000;
 
 export const createOrderBodyItemsItemDimensionsWidthCmMax = 2000;
@@ -234,6 +278,7 @@ export const CreateOrderBody = zod.object({
   "productId": zod.string().min(1).max(createOrderBodyItemsItemProductIdMax),
   "colorNameAr": zod.string().max(createOrderBodyItemsItemColorNameArMax),
   "colorHex": zod.string().regex(createOrderBodyItemsItemColorHexRegExp),
+  "thicknessMm": zod.int().min(1).max(createOrderBodyItemsItemThicknessMmMax).nullish(),
   "dimensions": zod.object({
   "lengthCm": zod.number().min(1).max(createOrderBodyItemsItemDimensionsLengthCmMax),
   "widthCm": zod.number().min(1).max(createOrderBodyItemsItemDimensionsWidthCmMax),
@@ -445,6 +490,16 @@ export const listAdminProductsResponseImagesItemMax = 300;
 
 export const listAdminProductsResponseBasePriceJodMin = 0;
 
+export const listAdminProductsResponseDiscountPercentMin = 0;
+export const listAdminProductsResponseDiscountPercentMax = 100;
+
+export const listAdminProductsResponseThicknessOptionsMmItemMax = 100;
+
+export const listAdminProductsResponseThicknessOptionsMmMax = 10;
+
+export const listAdminProductsResponseStockQuantityMin = 0;
+export const listAdminProductsResponseStockQuantityMax = 100000;
+
 export const listAdminProductsResponseSwatchesItemNameArMax = 40;
 
 export const listAdminProductsResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
@@ -461,10 +516,14 @@ export const ListAdminProductsResponseItem = zod.object({
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(listAdminProductsResponseImagesItemMax)),
   "basePriceJod": zod.number().min(listAdminProductsResponseBasePriceJodMin),
+  "discountPercent": zod.number().min(listAdminProductsResponseDiscountPercentMin).max(listAdminProductsResponseDiscountPercentMax),
   "standardDimensions": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.number().nullable(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(listAdminProductsResponseThicknessOptionsMmItemMax)).max(listAdminProductsResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
+  "visible": zod.boolean(),
+  "stockQuantity": zod.int().min(listAdminProductsResponseStockQuantityMin).max(listAdminProductsResponseStockQuantityMax).nullable(),
   "featured": zod.boolean(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),
@@ -497,11 +556,21 @@ export const createProductBodyImagesMax = 12;
 export const createProductBodyBasePriceJodMin = 0;
 export const createProductBodyBasePriceJodMax = 100000;
 
+export const createProductBodyDiscountPercentMin = 0;
+export const createProductBodyDiscountPercentMax = 100;
+
 export const createProductBodyStandardDimensionsMax = 120;
 
 export const createProductBodyWoodTypeArMax = 80;
 
 export const createProductBodyThicknessMmMax = 100;
+
+export const createProductBodyThicknessOptionsMmItemMax = 100;
+
+export const createProductBodyThicknessOptionsMmMax = 10;
+
+export const createProductBodyStockQuantityMin = 0;
+export const createProductBodyStockQuantityMax = 100000;
 
 export const createProductBodySwatchesItemNameArMax = 40;
 
@@ -520,10 +589,14 @@ export const CreateProductBody = zod.object({
   "imageUrl": zod.string().nullish(),
   "images": zod.array(zod.string().max(createProductBodyImagesItemMax)).max(createProductBodyImagesMax).optional(),
   "basePriceJod": zod.number().min(createProductBodyBasePriceJodMin).max(createProductBodyBasePriceJodMax),
+  "discountPercent": zod.number().min(createProductBodyDiscountPercentMin).max(createProductBodyDiscountPercentMax),
   "standardDimensions": zod.string().max(createProductBodyStandardDimensionsMax),
   "woodTypeAr": zod.string().max(createProductBodyWoodTypeArMax),
   "thicknessMm": zod.number().min(1).max(createProductBodyThicknessMmMax).nullish(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(createProductBodyThicknessOptionsMmItemMax)).max(createProductBodyThicknessOptionsMmMax),
   "available": zod.boolean(),
+  "visible": zod.boolean(),
+  "stockQuantity": zod.int().min(createProductBodyStockQuantityMin).max(createProductBodyStockQuantityMax).nullable(),
   "featured": zod.boolean(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),
@@ -536,6 +609,16 @@ export const CreateProductBody = zod.object({
 export const createProductResponseImagesItemMax = 300;
 
 export const createProductResponseBasePriceJodMin = 0;
+
+export const createProductResponseDiscountPercentMin = 0;
+export const createProductResponseDiscountPercentMax = 100;
+
+export const createProductResponseThicknessOptionsMmItemMax = 100;
+
+export const createProductResponseThicknessOptionsMmMax = 10;
+
+export const createProductResponseStockQuantityMin = 0;
+export const createProductResponseStockQuantityMax = 100000;
 
 export const createProductResponseSwatchesItemNameArMax = 40;
 
@@ -553,10 +636,14 @@ export const CreateProductResponse = zod.object({
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(createProductResponseImagesItemMax)),
   "basePriceJod": zod.number().min(createProductResponseBasePriceJodMin),
+  "discountPercent": zod.number().min(createProductResponseDiscountPercentMin).max(createProductResponseDiscountPercentMax),
   "standardDimensions": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.number().nullable(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(createProductResponseThicknessOptionsMmItemMax)).max(createProductResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
+  "visible": zod.boolean(),
+  "stockQuantity": zod.int().min(createProductResponseStockQuantityMin).max(createProductResponseStockQuantityMax).nullable(),
   "featured": zod.boolean(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),
@@ -596,11 +683,21 @@ export const updateProductBodyImagesMax = 12;
 export const updateProductBodyBasePriceJodMin = 0;
 export const updateProductBodyBasePriceJodMax = 100000;
 
+export const updateProductBodyDiscountPercentMin = 0;
+export const updateProductBodyDiscountPercentMax = 100;
+
 export const updateProductBodyStandardDimensionsMax = 120;
 
 export const updateProductBodyWoodTypeArMax = 80;
 
 export const updateProductBodyThicknessMmMax = 100;
+
+export const updateProductBodyThicknessOptionsMmItemMax = 100;
+
+export const updateProductBodyThicknessOptionsMmMax = 10;
+
+export const updateProductBodyStockQuantityMin = 0;
+export const updateProductBodyStockQuantityMax = 100000;
 
 export const updateProductBodySwatchesItemNameArMax = 40;
 
@@ -619,10 +716,14 @@ export const UpdateProductBody = zod.object({
   "imageUrl": zod.string().nullish(),
   "images": zod.array(zod.string().max(updateProductBodyImagesItemMax)).max(updateProductBodyImagesMax).optional(),
   "basePriceJod": zod.number().min(updateProductBodyBasePriceJodMin).max(updateProductBodyBasePriceJodMax).optional(),
+  "discountPercent": zod.number().min(updateProductBodyDiscountPercentMin).max(updateProductBodyDiscountPercentMax).optional(),
   "standardDimensions": zod.string().max(updateProductBodyStandardDimensionsMax).optional(),
   "woodTypeAr": zod.string().max(updateProductBodyWoodTypeArMax).optional(),
   "thicknessMm": zod.number().min(1).max(updateProductBodyThicknessMmMax).nullish(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(updateProductBodyThicknessOptionsMmItemMax)).max(updateProductBodyThicknessOptionsMmMax).optional(),
   "available": zod.boolean().optional(),
+  "visible": zod.boolean().optional(),
+  "stockQuantity": zod.int().min(updateProductBodyStockQuantityMin).max(updateProductBodyStockQuantityMax).nullish(),
   "featured": zod.boolean().optional(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),
@@ -635,6 +736,16 @@ export const UpdateProductBody = zod.object({
 export const updateProductResponseImagesItemMax = 300;
 
 export const updateProductResponseBasePriceJodMin = 0;
+
+export const updateProductResponseDiscountPercentMin = 0;
+export const updateProductResponseDiscountPercentMax = 100;
+
+export const updateProductResponseThicknessOptionsMmItemMax = 100;
+
+export const updateProductResponseThicknessOptionsMmMax = 10;
+
+export const updateProductResponseStockQuantityMin = 0;
+export const updateProductResponseStockQuantityMax = 100000;
 
 export const updateProductResponseSwatchesItemNameArMax = 40;
 
@@ -652,10 +763,14 @@ export const UpdateProductResponse = zod.object({
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(updateProductResponseImagesItemMax)),
   "basePriceJod": zod.number().min(updateProductResponseBasePriceJodMin),
+  "discountPercent": zod.number().min(updateProductResponseDiscountPercentMin).max(updateProductResponseDiscountPercentMax),
   "standardDimensions": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.number().nullable(),
+  "thicknessOptionsMm": zod.array(zod.int().min(1).max(updateProductResponseThicknessOptionsMmItemMax)).max(updateProductResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
+  "visible": zod.boolean(),
+  "stockQuantity": zod.int().min(updateProductResponseStockQuantityMin).max(updateProductResponseStockQuantityMax).nullable(),
   "featured": zod.boolean(),
   "swatches": zod.array(zod.object({
   "id": zod.string(),

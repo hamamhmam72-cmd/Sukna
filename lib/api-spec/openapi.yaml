@@ -436,14 +436,31 @@ components:
         basePriceJod:
           type: number
           minimum: 0
+        discountPercent:
+          type: number
+          minimum: 0
+          maximum: 100
         standardDimensions:
           type: string
         woodTypeAr:
           type: string
         thicknessMm:
           type: ["number", "null"]
+        thicknessOptionsMm:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            minimum: 1
+            maximum: 100
         available:
           type: boolean
+        visible:
+          type: boolean
+        stockQuantity:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 100000
         featured:
           type: boolean
         swatches:
@@ -462,10 +479,14 @@ components:
         - imageUrl
         - images
         - basePriceJod
+        - discountPercent
         - standardDimensions
         - woodTypeAr
         - thicknessMm
+        - thicknessOptionsMm
         - available
+        - visible
+        - stockQuantity
         - featured
         - swatches
         - createdAt
@@ -498,6 +519,10 @@ components:
           type: number
           minimum: 0
           maximum: 100000
+        discountPercent:
+          type: number
+          minimum: 0
+          maximum: 100
         standardDimensions:
           type: string
           maxLength: 120
@@ -508,8 +533,21 @@ components:
           type: ["number", "null"]
           minimum: 1
           maximum: 100
+        thicknessOptionsMm:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            minimum: 1
+            maximum: 100
         available:
           type: boolean
+        visible:
+          type: boolean
+        stockQuantity:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 100000
         featured:
           type: boolean
         swatches:
@@ -526,8 +564,12 @@ components:
         - standardDimensions
         - woodTypeAr
         - available
+        - visible
+        - discountPercent
+        - stockQuantity
         - featured
         - swatches
+        - thicknessOptionsMm
     ProductUpdate:
       type: object
       properties:
@@ -557,6 +599,10 @@ components:
           type: number
           minimum: 0
           maximum: 100000
+        discountPercent:
+          type: number
+          minimum: 0
+          maximum: 100
         standardDimensions:
           type: string
           maxLength: 120
@@ -567,8 +613,21 @@ components:
           type: ["number", "null"]
           minimum: 1
           maximum: 100
+        thicknessOptionsMm:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            minimum: 1
+            maximum: 100
         available:
           type: boolean
+        visible:
+          type: boolean
+        stockQuantity:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 100000
         featured:
           type: boolean
         swatches:
@@ -609,6 +668,10 @@ components:
         colorHex:
           type: string
           pattern: "^#[0-9A-Fa-f]{6}$"
+        thicknessMm:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 100
         dimensions:
           type: object
           properties:

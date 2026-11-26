@@ -186,6 +186,59 @@ create trigger sukna_claim_order_uploads_payload_update
 after update of payload on public.sukna_orders
 for each row execute function public.sukna_claim_order_uploads();
 
+-- Tracked inventory is decremented atomically with order creation. Products
+-- without a stockQuantity value remain made-to-order and are not decremented.
+create or replace function public.sukna_reserve_order_inventory()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+declare
+  v_item record;
+  v_product public.sukna_products%rowtype;
+  v_stock integer;
+begin
+  if jsonb_typeof(new.payload->'items') <> 'array' then
+    raise exception 'SUKNA_STOCK_UNAVAILABLE' using errcode = 'P0001';
+  end if;
+
+  for v_item in
+    select item.value->>'productId' as product_id,
+           sum((item.value->>'quantity')::integer)::integer as quantity
+      from jsonb_array_elements(new.payload->'items') as item(value)
+     group by item.value->>'productId'
+     order by item.value->>'productId'
+  loop
+    select * into v_product
+      from public.sukna_products
+     where id = v_item.product_id
+     for update;
+
+    if not found
+       or v_product.visible is not true
+       or v_product.payload->>'available' is distinct from 'true' then
+      raise exception 'SUKNA_STOCK_UNAVAILABLE' using errcode = 'P0001';
+    end if;
+
+    v_stock := nullif(v_product.payload->>'stockQuantity', '')::integer;
+    if v_stock is not null then
+      if v_stock < v_item.quantity then
+        raise exception 'SUKNA_STOCK_UNAVAILABLE' using errcode = 'P0001';
+      end if;
+      update public.sukna_products
+         set payload = jsonb_set(payload, '{stockQuantity}', to_jsonb(v_stock - v_item.quantity), true)
+       where id = v_item.product_id;
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+
+drop trigger if exists sukna_reserve_order_inventory_insert on public.sukna_orders;
+create trigger sukna_reserve_order_inventory_insert
+after insert on public.sukna_orders
+for each row execute function public.sukna_reserve_order_inventory();
+
 create or replace function public.sukna_upload_cleanup_preview(p_grace_days integer default 30, p_limit integer default 25)
 returns jsonb
 language plpgsql
@@ -420,6 +473,7 @@ revoke all on public.sukna_products, public.sukna_settings from anon, authentica
 grant select on public.sukna_products, public.sukna_settings to anon, authenticated;
 grant all on public.sukna_products, public.sukna_orders, public.sukna_admins, public.sukna_settings, public.sukna_uploads, public.sukna_upload_cleanup_runs, public.sukna_order_upload_refs to service_role;
 revoke all on function public.sukna_upload_is_order_referenced(text) from public, anon, authenticated;
+revoke all on function public.sukna_reserve_order_inventory() from public, anon, authenticated;
 revoke all on function public.sukna_jsonb_string_values(jsonb) from public, anon, authenticated;
 revoke all on function public.sukna_upload_cleanup_preview(integer, integer) from public, anon, authenticated;
 revoke all on function public.sukna_upload_cleanup_reserve(uuid, integer, integer) from public, anon, authenticated;
@@ -453,7 +507,9 @@ select id,id,true,jsonb_build_object(
   'id',id,'slug',id,'nameAr',name,'category',category,'basePriceJod',price,
   'standardDimensions',dimensions,'imageUrl',image,'images',case when image is null then '[]'::jsonb else jsonb_build_array(image) end,
   'descriptionAr','تصميم مرجعي وسعر استرشادي — يؤكد السعر والمواصفات بعد مراجعة الورشة.',
-  'woodTypeAr','MDF مغلف','thicknessMm',18,'available',true,'featured',category in ('beds','wardrobes'),
+   'woodTypeAr','MDF مغلف','thicknessMm',18,'thicknessOptionsMm','[18]'::jsonb,
+   'available',true,'visible',true,
+   'discountPercent',0,'stockQuantity',null,'featured',category in ('beds','wardrobes'),
   'createdAt',now(),
   'swatches','[{"id":"white","nameAr":"الأبيض","hex":"#F4F2EC","finish":"lacquer"},{"id":"oak","nameAr":"الخشابي","hex":"#BB9364","finish":"oak"},{"id":"walnut","nameAr":"العسلي الجوزي","hex":"#784420","finish":"walnut"},{"id":"smoked","nameAr":"البني المحروق","hex":"#3B281C","finish":"smoked"},{"id":"black","nameAr":"الأسود","hex":"#191919","finish":"wood"},{"id":"grey","nameAr":"السكني","hex":"#999183","finish":"ash"},{"id":"beige","nameAr":"البيج","hex":"#CBC0AC","finish":"matte"},{"id":"cream","nameAr":"أوف وايت كريمي","hex":"#E8DFCE","finish":"matte"},{"id":"greige","nameAr":"بيج رمادي دافئ","hex":"#AA9B84","finish":"matte"},{"id":"medium-grey","nameAr":"رمادي متوسط","hex":"#777771","finish":"matte"},{"id":"taupe","nameAr":"رمادي بني غامق","hex":"#62594F","finish":"matte"},{"id":"striped","nameAr":"المخطط الرمادي","hex":"#73736C","finish":"ash"},{"id":"deep-black","nameAr":"أسود غامق","hex":"#101112","finish":"matte"},{"id":"rustic","nameAr":"العنفي","hex":"#8B633B","finish":"rustic"}]'::jsonb
 )

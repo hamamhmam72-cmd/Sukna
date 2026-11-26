@@ -1,6 +1,6 @@
 import type { OrderConfirmation, OrderInput } from "@workspace/api-client-react";
 
-type ReceiptItem = { nameAr: string; colorNameAr: string; image: string | null; price: number; quantity: number; dimensions: { lengthCm: number; widthCm: number; heightCm: number }; notes?: string };
+type ReceiptItem = { nameAr: string; colorNameAr: string; image: string | null; price: number; quantity: number; dimensions: { lengthCm: number; widthCm: number; heightCm: number }; thicknessMm?: number | null; notes?: string };
 export async function downloadOrderPdf(confirmation: OrderConfirmation, order: Pick<OrderInput, "fullName" | "phone" | "paymentMethod" | "notes">, items: ReceiptItem[]): Promise<void> {
   const { jsPDF } = await import("jspdf");
   await document.fonts.ready;
@@ -50,7 +50,7 @@ export async function downloadOrderPdf(confirmation: OrderConfirmation, order: P
     y += 18;
     if (y > 1200) { savePage(); newPage(); }
     line(`${item.nameAr} — ${item.quantity} قطعة`, true);
-    line(`اللون: ${item.colorNameAr} | القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`);
+    line(`اللون: ${item.colorNameAr} | السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "حسب تحديد الورشة"} | القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`);
     line(`سعر القطعة: ${item.price.toFixed(2)} د.أ | المجموع: ${(item.price * item.quantity).toFixed(2)} د.أ`);
     if (item.notes) line(`ملاحظات القطعة: ${item.notes}`);
     if (item.image) {

@@ -20,11 +20,29 @@ export interface Product {
   images: string[];
   /** @minimum 0 */
   basePriceJod: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  discountPercent: number;
   standardDimensions: string;
   woodTypeAr: string;
   /** @nullable */
   thicknessMm: number | null;
+  /**
+     * @maxItems 10
+     * @items.minimum 1
+     * @items.maximum 100
+     */
+  thicknessOptionsMm: number[];
   available: boolean;
+  visible: boolean;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     * @nullable
+     */
+  stockQuantity: number | null;
   featured: boolean;
   swatches: ProductSwatch[];
   createdAt: Date;
