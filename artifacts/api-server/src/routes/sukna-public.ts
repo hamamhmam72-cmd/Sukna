@@ -40,6 +40,7 @@ import { randomUUID } from "node:crypto";
 import { categories, defaultSettings, normalizeWhatsappPhone, priceAfterDiscount } from "../lib/sukna-catalog";
 import { createUploadTarget, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
+import { mapOrderConfirmation } from "../lib/order-confirmation";
 import {
   databaseError,
   normalizePhone,
@@ -122,30 +123,7 @@ async function orderConfirmation(orderId: string) {
     .from(suknaOrderItems)
     .where(eq(suknaOrderItems.orderId, order.id))
     .orderBy(asc(suknaOrderItems.id));
-  return CreateOrderResponse.parse({
-    orderId: order.id,
-    status: order.stage,
-    fullName: order.fullName,
-    phone: order.phone,
-    paymentMethod: order.paymentMethod,
-    cliqReference: order.cliqReference,
-    roomDimensions: order.roomDimensions,
-    notes: order.notes,
-    grandTotalJod: Number(order.grandTotalJod),
-    createdAt: order.createdAt.toISOString(),
-    items: lineItems.map((item) => ({
-      productNameAr: item.productNameAr,
-      colorNameAr: item.colorNameAr,
-      colorHex: item.colorHex,
-      dimensions: item.dimensions,
-      notes: item.notes,
-      woodTypeAr: item.woodTypeAr,
-      thicknessMm: item.thicknessMm,
-      priceJod: Number(item.priceJod),
-      quantity: item.quantity,
-      imageUrl: publicImageUrl(item.imageUrl),
-    })),
-  });
+  return CreateOrderResponse.parse(mapOrderConfirmation(order, lineItems, publicImageUrl));
 }
 
 async function confirmationForAttempt(checkoutAttemptKey: string) {

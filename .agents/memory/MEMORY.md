@@ -2,3 +2,4 @@
 - [Lazy 3D preview loading](lazy-3d-preview.md) — check a fresh proxied session when React errors differ between an open preview and screenshots.
 - [Sukna Node seed scripts](sukna-node-seed-script.md) — run workspace TypeScript scripts importing package source with `tsx`, not Node's strip-types mode.
 - [Sukna upload retention](sukna-upload-retention.md) — use a 30-day grace period for unclaimed receipt and room uploads; preserve every order reference.
+- [Local PostgreSQL tests](local-postgres-test.md) — start temporary PostgreSQL instances with a private socket directory under `/tmp` in this Replit environment.

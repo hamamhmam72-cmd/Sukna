@@ -1,0 +1,32 @@
+import type { suknaOrderItems, suknaOrders } from "@workspace/db";
+
+export function mapOrderConfirmation(
+  order: typeof suknaOrders.$inferSelect,
+  lineItems: Array<typeof suknaOrderItems.$inferSelect>,
+  mapImageUrl: (path: string | null | undefined) => string | null,
+) {
+  return {
+    orderId: order.id,
+    status: order.stage,
+    fullName: order.fullName,
+    phone: order.phone,
+    paymentMethod: order.paymentMethod,
+    cliqReference: order.cliqReference,
+    roomDimensions: order.roomDimensions,
+    notes: order.notes,
+    grandTotalJod: Number(order.grandTotalJod),
+    createdAt: order.createdAt.toISOString(),
+    items: lineItems.map((item) => ({
+      productNameAr: item.productNameAr,
+      colorNameAr: item.colorNameAr,
+      colorHex: item.colorHex,
+      dimensions: item.dimensions,
+      notes: item.notes,
+      woodTypeAr: item.woodTypeAr,
+      thicknessMm: item.thicknessMm,
+      priceJod: Number(item.priceJod),
+      quantity: item.quantity,
+      imageUrl: mapImageUrl(item.imageUrl),
+    })),
+  };
+}
