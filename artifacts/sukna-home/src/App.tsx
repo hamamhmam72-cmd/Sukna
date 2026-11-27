@@ -8,6 +8,7 @@ import { ClearanceCheck } from '@/components/clearance-check';
 import { downloadOrderPdf } from '@/lib/order-pdf';
 import { DEFAULT_WHATSAPP_PHONE, formatOrderWhatsAppMessage, whatsappUrl } from '@/lib/order-whatsapp';
 import { ShowroomGuard } from '@/components/showroom/ShowroomGuard';
+import { readShowroomPreferences, saveShowroomDimensions, saveShowroomFinish } from '@/components/showroom/palette';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import {
   ArrowLeft, Armchair, Check, FileDown, ImagePlus, LoaderCircle, LockKeyhole, Menu,
@@ -245,16 +246,22 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
   const currentProduct = productQuery.data || product;
   const soldOut = productQuery.isError || !currentProduct.available || currentProduct.stockQuantity === 0;
   const quantityLimit = currentProduct.stockQuantity ?? 10;
-  const [swatch, setSwatch] = useState(product.swatches[0]);
+  const [swatch, setSwatch] = useState(() => {
+    const savedHex = readShowroomPreferences().finishHex;
+    return product.swatches.find((item) => item.hex.toLowerCase() === savedHex?.toLowerCase()) ?? product.swatches[0];
+  });
   const thicknessOptions = currentProduct.thicknessOptionsMm.length ? currentProduct.thicknessOptionsMm : currentProduct.thicknessMm ? [currentProduct.thicknessMm] : [];
   const [selectedThickness,setSelectedThickness] = useState<number|null>(product.thicknessOptionsMm[0] ?? product.thicknessMm);
   const dims = currentProduct.standardDimensions.match(/\d+/g)?.slice(0, 3).map(Number) || [200, 160, 45];
-  const [length, setLength] = useState(dims[0] || 200);
-  const [width, setWidth] = useState(dims[1] || 160);
-  const [height, setHeight] = useState(dims[2] || 45);
+  const [length, setLength] = useState(() => readShowroomPreferences(product.id).dimensions?.lengthCm ?? dims[0] ?? 200);
+  const [width, setWidth] = useState(() => readShowroomPreferences(product.id).dimensions?.widthCm ?? dims[1] ?? 160);
+  const [height, setHeight] = useState(() => readShowroomPreferences(product.id).dimensions?.heightCm ?? dims[2] ?? 45);
   const [notes, setNotes] = useState('');
   const [quantity, setQuantity] = useState(1);
   const dialogRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    saveShowroomDimensions(product.id, { lengthCm: length, widthCm: width, heightCm: height });
+  }, [product.id, length, width, height]);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
@@ -285,13 +292,13 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
       <div className="flex items-center justify-between border-b border-[#e1d7c7] p-5"><h2 id="customize-title" className="arabic text-xl font-semibold">خصّص قطعتك</h2><button onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb]"><X /></button></div>
       <div className="grid md:grid-cols-[.9fr_1.1fr]">
         <div className="min-h-64 bg-[#e9e2d6]">
-          <ShowroomGuard><Suspense fallback={<p role="status" className="p-6">جارٍ تحميل المعاينة…</p>}><Showroom3D category={currentProduct.category} color={swatch?.hex} dimensions={{ lengthCm:length,widthCm:width,heightCm:height }} className="h-[500px]" onColorChange={({hex}) => { const match = currentProduct.swatches.find((s) => s.hex.toLowerCase() === hex.toLowerCase()); if (match) setSwatch(match); }} /></Suspense></ShowroomGuard>
+          <ShowroomGuard><Suspense fallback={<p role="status" className="p-6">جارٍ تحميل المعاينة…</p>}><Showroom3D category={currentProduct.category} color={swatch?.hex} dimensions={{ lengthCm:length,widthCm:width,heightCm:height }} className="h-[500px]" onColorChange={({hex}) => { const match = currentProduct.swatches.find((s) => s.hex.toLowerCase() === hex.toLowerCase()); if (match) { setSwatch(match); saveShowroomFinish(match.hex); } }} /></Suspense></ShowroomGuard>
           <div className="flex flex-wrap gap-2 p-3">{(currentProduct.images ?? []).map((image) => <a key={image} href={image} target="_blank" rel="noreferrer"><img src={image} alt={`صورة ${currentProduct.nameAr}`} className="h-20 w-24 rounded-lg object-cover" /></a>)}</div>
         </div>
         <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr}{currentProduct.thicknessMm ? ` · سماكة ${currentProduct.thicknessMm} ملم` : ''}{currentProduct.stockQuantity !== null && currentProduct.stockQuantity !== undefined ? ` · المتاح ${currentProduct.stockQuantity} قطعة` : ' · تفصيل حسب الطلب'}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>
-          <fieldset className="mt-6"><legend className="mb-3 text-sm font-semibold">اللون والتشطيب</legend><div className="flex flex-wrap gap-3">{currentProduct.swatches.map(s => <button key={s.id} type="button" onClick={() => setSwatch(s)} aria-pressed={swatch?.id === s.id} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs ${swatch?.id === s.id ? 'border-[#203b5e] bg-[#e8ddcb]' : 'border-[#d8cdbb]'}`}><span className="h-5 w-5 rounded-full border border-black/10" style={{ background: s.hex }} />{s.nameAr}</button>)}</div></fieldset>
+           <fieldset className="mt-6"><legend className="mb-3 text-sm font-semibold">اللون والتشطيب</legend><div className="flex flex-wrap gap-3">{currentProduct.swatches.map(s => <button key={s.id} type="button" onClick={() => { setSwatch(s); saveShowroomFinish(s.hex); }} aria-pressed={swatch?.id === s.id} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs ${swatch?.id === s.id ? 'border-[#203b5e] bg-[#e8ddcb]' : 'border-[#d8cdbb]'}`}><span className="h-5 w-5 rounded-full border border-black/10" style={{ background: s.hex }} />{s.nameAr}</button>)}</div></fieldset>
           {thicknessOptions.length>0&&<label className="mt-5 block text-sm font-semibold">سماكة الخشب<select value={selectedThickness??thicknessOptions[0]} onChange={e=>setSelectedThickness(Number(e.target.value))} className="mt-2 h-11 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 font-normal">{thicknessOptions.map(mm=><option key={mm} value={mm}>{mm} ملم</option>)}</select></label>}
-          <div className="mt-6"><p className="mb-3 text-sm font-semibold">القياسات بالسنتيمتر</p><div className="grid grid-cols-3 gap-3">{([['الطول',length,setLength],['العرض',width,setWidth],['الارتفاع',height,setHeight]] as const).map(([label,val,set]) => <label key={label} className="text-xs text-[#74695a]">{label}<input type="number" min="1" max="2000" value={val} onChange={e => set(Number(e.target.value))} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-base text-[#203b5e]" /></label>)}</div><p className="mt-2 text-xs text-[#766b5c]">المعاينة تمثيلية وقد لا تعكس جميع الأبعاد؛ هذه القياسات هي المرجع المرسل للورشة.</p></div>
+          <div className="mt-6"><div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm font-semibold">القياسات بالسنتيمتر</p><button type="button" onClick={() => { const defaultSwatch = product.swatches[0]; setSwatch(defaultSwatch); if (defaultSwatch) saveShowroomFinish(defaultSwatch.hex); setLength(dims[0] || 200); setWidth(dims[1] || 160); setHeight(dims[2] || 45); }} className="shrink-0 rounded-full border border-[#d8cdbb] px-3 py-1.5 text-xs text-[#203b5e] hover:bg-[#eee4d4]" data-testid="button-reset-customization">إعادة ضبط اللون والقياسات</button></div><div className="grid grid-cols-3 gap-3">{([['الطول',length,setLength],['العرض',width,setWidth],['الارتفاع',height,setHeight]] as const).map(([label,val,set]) => <label key={label} className="text-xs text-[#74695a]">{label}<input type="number" min="1" max="2000" value={val} onChange={e => set(Number(e.target.value))} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-base text-[#203b5e]" /></label>)}</div><p className="mt-2 text-xs text-[#766b5c]">المعاينة تمثيلية وقد لا تعكس جميع الأبعاد؛ هذه القياسات هي المرجع المرسل للورشة.</p></div>
           <label className="mt-5 block text-xs text-[#74695a]">ملاحظات للورشة<textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="مثلاً: درج إضافي من الجهة اليمنى" className="mt-1 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3 text-sm" /></label>
           <div className="mt-5 flex items-center justify-between"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-2"><button onClick={() => setQuantity(Math.max(1,quantity-1))} aria-label="تقليل الكمية"><Minus size={16} /></button><span>{quantity}</span><button onClick={() => setQuantity(Math.min(quantityLimit,quantity+1))} aria-label="زيادة الكمية" disabled={quantity >= quantityLimit}><Plus size={16} /></button></div><div className="text-left">{(currentProduct.discountPercent ?? 0) > 0 && <p className="text-xs text-[#8c7761] line-through">{money(currentProduct.basePriceJod * quantity)}</p>}<b className="text-lg">{money(discountedPrice(currentProduct) * quantity)}</b></div></div>
           <button onClick={add} disabled={!swatch || !length || !width || !height || soldOut || quantity > quantityLimit} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{soldOut?'غير متاح حالياً':'أضف إلى السلة'} <ShoppingBag size={17} /></button>

@@ -6,7 +6,7 @@ import type { ComponentRef } from 'react';
 type OrbitControlsImpl = ComponentRef<typeof OrbitControls>;
 import type { ProductCategory } from '@workspace/api-client-react';
 import { Moon, Ruler, Sun, DoorOpen, Play, Pause } from 'lucide-react';
-import { FINISHES, ZONES, findFinish, type Finish, type Zone } from './palette';
+import { FINISHES, ZONES, findFinish, readShowroomPreferences, saveShowroomFinish, type Finish, type Zone } from './palette';
 import { Room } from './Room';
 import { Bed, Desk, Nightstand, ShoeCabinet, Wardrobe } from './Furniture';
 
@@ -181,7 +181,7 @@ function LoadingVeil() {
 export default function Showroom3D({ category, color, dimensions, className = '', onColorChange }: Showroom3DProps) {
   const reduced = usePrefersReducedMotion();
   const [zone, setZone] = useState<Zone>(category ?? 'home');
-  const [finish, setFinish] = useState<Finish>(() => findFinish(color));
+  const [finish, setFinish] = useState<Finish>(() => findFinish(color ?? readShowroomPreferences().finishHex));
   const [night, setNight] = useState(false);
   const [guides, setGuides] = useState(false);
   const [open, setOpen] = useState(false);
@@ -211,7 +211,11 @@ export default function Showroom3D({ category, color, dimensions, className = ''
     return { l: clamp(dimensions?.lengthCm, 200, 1.6, 2.3), w: clamp(dimensions?.widthCm, 160, 0.9, 2.0), h: clamp(dimensions?.heightCm, 40, 0.3, 0.55) };
   }, [dimensions?.lengthCm, dimensions?.widthCm, dimensions?.heightCm]);
 
-  const pick = (f: Finish) => { setFinish(f); onColorChange?.({ nameAr: f.nameAr, hex: f.hex }); };
+  const pick = (f: Finish) => {
+    setFinish(f);
+    saveShowroomFinish(f.hex);
+    onColorChange?.({ nameAr: f.nameAr, hex: f.hex });
+  };
   const stopTour = useCallback(() => {
     tourActive.current = false;
     setTour(false);
