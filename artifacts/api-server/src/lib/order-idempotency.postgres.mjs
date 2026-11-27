@@ -80,6 +80,12 @@ before(async () => {
       image_url text
     )
   `);
+  await pool.query(`
+    CREATE TABLE ${qualified("sukna_products")} (
+      id text PRIMARY KEY,
+      stock_quantity integer NOT NULL CHECK (stock_quantity >= 0)
+    )
+  `);
 });
 
 after(async () => {
@@ -127,11 +133,20 @@ async function confirmationForAttempt(checkoutAttemptKey) {
   })), (path) => path ?? null));
 }
 
-async function insertOrder(checkoutAttemptKey, input) {
+async function insertOrder(checkoutAttemptKey, input, stockReservation = null) {
   const client = await pool.connect();
   const orderId = `SK-${randomUUID().replaceAll("-", "").slice(0, 20).toUpperCase()}`;
   try {
     await client.query("BEGIN");
+    if (stockReservation) {
+      const { rows: [product] } = await client.query(
+        `SELECT stock_quantity FROM ${qualified("sukna_products")} WHERE id = $1 FOR UPDATE`,
+        [stockReservation.productId],
+      );
+      if (!product || product.stock_quantity < stockReservation.quantity) {
+        throw new Error("insufficient tracked stock");
+      }
+    }
     await client.query(
       `INSERT INTO ${qualified("sukna_orders")}
         (id, checkout_attempt_key, full_name, phone, payment_method, cliq_reference,
@@ -168,6 +183,14 @@ async function insertOrder(checkoutAttemptKey, input) {
         input.items[0].imageUrl,
       ],
     );
+    if (stockReservation) {
+      await client.query(
+        `UPDATE ${qualified("sukna_products")}
+         SET stock_quantity = GREATEST(0, stock_quantity - $2)
+         WHERE id = $1`,
+        [stockReservation.productId, stockReservation.quantity],
+      );
+    }
     await client.query("COMMIT");
     return { value: await confirmationForAttempt(checkoutAttemptKey), error: null };
   } catch (error) {
@@ -176,6 +199,21 @@ async function insertOrder(checkoutAttemptKey, input) {
   } finally {
     client.release();
   }
+}
+
+async function seedTrackedProduct(productId, stockQuantity) {
+  await pool.query(
+    `INSERT INTO ${qualified("sukna_products")} (id, stock_quantity) VALUES ($1, $2)`,
+    [productId, stockQuantity],
+  );
+}
+
+async function trackedStockQuantity(productId) {
+  const { rows: [product] } = await pool.query(
+    `SELECT stock_quantity FROM ${qualified("sukna_products")} WHERE id = $1`,
+    [productId],
+  );
+  return product?.stock_quantity ?? null;
 }
 
 function sampleConfirmation(orderId) {
@@ -207,21 +245,28 @@ function sampleConfirmation(orderId) {
 
 test("concurrent submissions persist one order and return the same API confirmation", async () => {
   const checkoutAttemptKey = `integration-${randomUUID()}`;
+  const productId = `tracked-product-${randomUUID()}`;
+  const requestedQuantity = 2;
+  const startingStock = 9;
   const input = sampleConfirmation("unused-before-insert");
+  await seedTrackedProduct(productId, startingStock);
   let lookupCount = 0;
   let releaseInitialLookups;
   const initialLookupsFinished = new Promise((resolve) => {
     releaseInitialLookups = resolve;
   });
   const findExisting = async () => {
-    lookupCount += 1;
-    if (lookupCount === 2) releaseInitialLookups();
-    await initialLookupsFinished;
-    return confirmationForAttempt(checkoutAttemptKey);
+    const existing = await confirmationForAttempt(checkoutAttemptKey);
+    if (lookupCount < 2) {
+      lookupCount += 1;
+      if (lookupCount === 2) releaseInitialLookups();
+      await initialLookupsFinished;
+    }
+    return existing;
   };
   const submit = () => createOrRecoverOrder(
     findExisting,
-    () => insertOrder(checkoutAttemptKey, input),
+    () => insertOrder(checkoutAttemptKey, input, { productId, quantity: requestedQuantity }),
   );
 
   const results = await Promise.all([submit(), submit()]);
@@ -238,6 +283,34 @@ test("concurrent submissions persist one order and return the same API confirmat
   assert.match(confirmations[0].orderId, /^SK-[A-F0-9]{20}$/);
   assert.equal(count.count, 1);
   assert.equal(confirmations[0].items.length, 1);
+  assert.equal(await trackedStockQuantity(productId), startingStock - requestedQuantity);
+});
+
+test("a duplicate-key insert failure does not reserve tracked stock again", async () => {
+  const checkoutAttemptKey = `integration-${randomUUID()}`;
+  const productId = `tracked-product-${randomUUID()}`;
+  const requestedQuantity = 2;
+  const input = sampleConfirmation("unused-before-insert");
+  await seedTrackedProduct(productId, 9);
+
+  const winner = await insertOrder(checkoutAttemptKey, input, { productId, quantity: requestedQuantity });
+  assert.equal(winner.error, null);
+  const stockAfterWinner = await trackedStockQuantity(productId);
+  assert.equal(stockAfterWinner, 7);
+
+  const failedDuplicate = await insertOrder(
+    checkoutAttemptKey,
+    sampleConfirmation("SK-DUPLICATE"),
+    { productId, quantity: requestedQuantity },
+  );
+  const { rows: [count] } = await pool.query(
+    `SELECT count(*)::integer AS count FROM ${qualified("sukna_orders")} WHERE checkout_attempt_key = $1`,
+    [checkoutAttemptKey],
+  );
+
+  assert.equal(failedDuplicate.error?.code, "23505");
+  assert.equal(count.count, 1);
+  assert.equal(await trackedStockQuantity(productId), stockAfterWinner);
 });
 
 test("a retry after a committed insert and lost response returns the original confirmation", async () => {
