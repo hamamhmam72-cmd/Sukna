@@ -52,6 +52,8 @@ before(async () => {
       phone text NOT NULL,
       payment_method text NOT NULL,
       cliq_reference text,
+       receipt_path text,
+       room_photo_path text,
       room_dimensions jsonb,
       notes text,
       grand_total_jod numeric NOT NULL,
@@ -84,6 +86,16 @@ before(async () => {
     CREATE TABLE ${qualified("sukna_products")} (
       id text PRIMARY KEY,
       stock_quantity integer NOT NULL CHECK (stock_quantity >= 0)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE ${qualified("sukna_uploads")} (
+      object_path text PRIMARY KEY,
+      purpose text NOT NULL,
+      expires_at timestamptz NOT NULL,
+      uploaded_at timestamptz,
+      claimed_order_id text,
+      cleanup_run_id text
     )
   `);
 });
@@ -133,7 +145,13 @@ async function confirmationForAttempt(checkoutAttemptKey) {
   })), (path) => path ?? null));
 }
 
-async function insertOrder(checkoutAttemptKey, input, stockReservation = null) {
+async function insertOrder(checkoutAttemptKey, input, options = {}) {
+  const {
+    stockReservation = null,
+    receiptPath = null,
+    roomPhotoPath = null,
+    failAfterUploadClaim = false,
+  } = options;
   const client = await pool.connect();
   const orderId = `SK-${randomUUID().replaceAll("-", "").slice(0, 20).toUpperCase()}`;
   try {
@@ -150,8 +168,8 @@ async function insertOrder(checkoutAttemptKey, input, stockReservation = null) {
     await client.query(
       `INSERT INTO ${qualified("sukna_orders")}
         (id, checkout_attempt_key, full_name, phone, payment_method, cliq_reference,
-         room_dimensions, notes, grand_total_jod, stage)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'received')`,
+         receipt_path, room_photo_path, room_dimensions, notes, grand_total_jod, stage)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'received')`,
       [
         orderId,
         checkoutAttemptKey,
@@ -159,11 +177,31 @@ async function insertOrder(checkoutAttemptKey, input, stockReservation = null) {
         input.phone,
         input.paymentMethod,
         input.cliqReference,
-        input.roomDimensions,
-        input.notes,
+        receiptPath,
+        roomPhotoPath,
+        input.roomDimensions ?? null,
+        input.notes ?? null,
         input.grandTotalJod,
       ],
     );
+    const uploadPaths = [...new Set([receiptPath, roomPhotoPath].filter(Boolean))];
+    if (uploadPaths.length) {
+      const { rows: claimed } = await client.query(
+        `UPDATE ${qualified("sukna_uploads")}
+         SET claimed_order_id = $1
+         WHERE object_path = ANY($2::text[])
+           AND expires_at > now()
+           AND uploaded_at IS NOT NULL
+           AND claimed_order_id IS NULL
+           AND cleanup_run_id IS NULL
+         RETURNING object_path`,
+        [orderId, uploadPaths],
+      );
+      if (claimed.length !== uploadPaths.length) {
+        throw new Error("uploaded file could not be claimed");
+      }
+    }
+    if (failAfterUploadClaim) throw new Error("simulated order detail failure");
     await client.query(
       `INSERT INTO ${qualified("sukna_order_items")}
         (order_id, product_name_ar, color_name_ar, color_hex, dimensions, notes,
@@ -216,6 +254,31 @@ async function trackedStockQuantity(productId) {
   return product?.stock_quantity ?? null;
 }
 
+async function seedReceiptUpload(objectPath) {
+  await pool.query(
+    `INSERT INTO ${qualified("sukna_uploads")}
+       (object_path, purpose, expires_at, uploaded_at)
+     VALUES ($1, 'receipt', now() + interval '1 day', now())`,
+    [objectPath],
+  );
+}
+
+async function claimedOrderForUpload(objectPath) {
+  const { rows: [upload] } = await pool.query(
+    `SELECT claimed_order_id FROM ${qualified("sukna_uploads")} WHERE object_path = $1`,
+    [objectPath],
+  );
+  return upload?.claimed_order_id ?? null;
+}
+
+async function orderCountForAttempt(checkoutAttemptKey) {
+  const { rows: [result] } = await pool.query(
+    `SELECT count(*)::integer AS count FROM ${qualified("sukna_orders")} WHERE checkout_attempt_key = $1`,
+    [checkoutAttemptKey],
+  );
+  return result.count;
+}
+
 function sampleConfirmation(orderId) {
   return {
     orderId,
@@ -266,7 +329,9 @@ test("concurrent submissions persist one order and return the same API confirmat
   };
   const submit = () => createOrRecoverOrder(
     findExisting,
-    () => insertOrder(checkoutAttemptKey, input, { productId, quantity: requestedQuantity }),
+    () => insertOrder(checkoutAttemptKey, input, {
+      stockReservation: { productId, quantity: requestedQuantity },
+    }),
   );
 
   const results = await Promise.all([submit(), submit()]);
@@ -293,7 +358,9 @@ test("a duplicate-key insert failure does not reserve tracked stock again", asyn
   const input = sampleConfirmation("unused-before-insert");
   await seedTrackedProduct(productId, 9);
 
-  const winner = await insertOrder(checkoutAttemptKey, input, { productId, quantity: requestedQuantity });
+  const winner = await insertOrder(checkoutAttemptKey, input, {
+    stockReservation: { productId, quantity: requestedQuantity },
+  });
   assert.equal(winner.error, null);
   const stockAfterWinner = await trackedStockQuantity(productId);
   assert.equal(stockAfterWinner, 7);
@@ -301,16 +368,35 @@ test("a duplicate-key insert failure does not reserve tracked stock again", asyn
   const failedDuplicate = await insertOrder(
     checkoutAttemptKey,
     sampleConfirmation("SK-DUPLICATE"),
-    { productId, quantity: requestedQuantity },
-  );
-  const { rows: [count] } = await pool.query(
-    `SELECT count(*)::integer AS count FROM ${qualified("sukna_orders")} WHERE checkout_attempt_key = $1`,
-    [checkoutAttemptKey],
+    { stockReservation: { productId, quantity: requestedQuantity } },
   );
 
   assert.equal(failedDuplicate.error?.code, "23505");
-  assert.equal(count.count, 1);
+  assert.equal(await orderCountForAttempt(checkoutAttemptKey), 1);
   assert.equal(await trackedStockQuantity(productId), stockAfterWinner);
+});
+
+test("a failed order transaction releases its receipt for a valid retry", async () => {
+  const checkoutAttemptKey = `integration-${randomUUID()}`;
+  const receiptPath = `uploads/receipts/${randomUUID()}.png`;
+  const input = sampleConfirmation("unused-before-insert");
+  await seedReceiptUpload(receiptPath);
+
+  const failedAttempt = await insertOrder(checkoutAttemptKey, input, {
+    receiptPath,
+    failAfterUploadClaim: true,
+  });
+
+  assert.match(failedAttempt.error?.message ?? "", /simulated order detail failure/);
+  assert.equal(await orderCountForAttempt(checkoutAttemptKey), 0);
+  assert.equal(await claimedOrderForUpload(receiptPath), null);
+
+  const retry = await insertOrder(checkoutAttemptKey, input, { receiptPath });
+
+  assert.equal(retry.error, null);
+  assert.ok(retry.value);
+  assert.equal(await orderCountForAttempt(checkoutAttemptKey), 1);
+  assert.equal(await claimedOrderForUpload(receiptPath), retry.value.orderId);
 });
 
 test("a retry after a committed insert and lost response returns the original confirmation", async () => {
