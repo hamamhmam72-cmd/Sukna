@@ -4,8 +4,7 @@ description: User-confirmed product scope and database choice, distinct from the
 ---
 
 Sukna Home is an Arabic RTL furniture and custom-carpentry application, not the NORV
-cafe operational platform. Its five categories are beds, office desks, bedroom sets,
-wardrobes, and shoe cabinets. The current persistence decision is Replit-managed
+cafe operational platform. The current persistence decision is Replit-managed
 PostgreSQL with Replit App Storage and no runtime dependency on Supabase keys; this
 supersedes the earlier Supabase selection.
 

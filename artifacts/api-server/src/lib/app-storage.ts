@@ -72,8 +72,9 @@ export async function createUploadTarget(): Promise<UploadTarget> {
   return { signedUrl, objectPath };
 }
 
-export async function getObjectReadUrl(objectPath: string): Promise<string> {
-  return signObjectUrl(resolveObjectPath(objectPath), "GET", 5 * 60);
+export async function getObjectReadUrl(objectPath: string, ttlSeconds = 5 * 60): Promise<string> {
+  const boundedTtlSeconds = Math.max(60, Math.min(7 * 24 * 60 * 60, Math.floor(ttlSeconds)));
+  return signObjectUrl(resolveObjectPath(objectPath), "GET", boundedTtlSeconds);
 }
 
 export async function deleteStoredObject(objectPath: string): Promise<void> {

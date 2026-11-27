@@ -15,4 +15,5 @@ export const ProductCategory = {
   'bedroom-sets': 'bedroom-sets',
   wardrobes: 'wardrobes',
   'shoe-cabinets': 'shoe-cabinets',
+  shelves: 'shelves',
 } as const;

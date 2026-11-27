@@ -174,3 +174,27 @@ export function ShoeCabinet({ finish, open, guides, reduced }: Common) {
     {guides && <group position={[0, 0.5, 0]}><Guide size={[1.0, 1.0, 0.35]} label="100 × 35 × 95 سم" /></group>}
   </group>;
 }
+
+export function DisplayShelf({ finish, guides }: Common) {
+  const mat = useFinishMaterial(finish);
+  const width = 0.78;
+  const height = 1.72;
+  const depth = 0.28;
+  return <group>
+    <Panel args={[width, height, 0.025]} position={[0, height / 2, -depth / 2]} mat={mat} />
+    <Panel args={[0.035, height, depth]} position={[-width / 2 + 0.0175, height / 2, 0]} mat={mat} />
+    <Panel args={[0.035, height, depth]} position={[width / 2 - 0.0175, height / 2, 0]} mat={mat} />
+    <Panel args={[width, 0.035, depth]} position={[0, height - 0.0175, 0]} mat={mat} />
+    <Panel args={[width, 0.045, depth]} position={[0, 0.0225, 0]} mat={mat} />
+    {Array.from({ length: 5 }, (_, index) => (
+      <Panel
+        key={index}
+        args={[width - 0.045, 0.025, depth - 0.025]}
+        position={[0, ((index + 1) * height) / 6, 0.005]}
+        mat={mat}
+        radius={0.004}
+      />
+    ))}
+    {guides && <group position={[0, height / 2, 0]}><Guide size={[width, height, depth]} label="حسب القياس" /></group>}
+  </group>;
+}

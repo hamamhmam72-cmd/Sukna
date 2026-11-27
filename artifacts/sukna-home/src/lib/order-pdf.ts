@@ -1,4 +1,5 @@
 import type { AdminOrder, OrderConfirmation } from "@workspace/api-client-react";
+import { isSafeRoomThumbnail } from "./room-photo.ts";
 
 const PAGE_WIDTH = 1240;
 const PAGE_HEIGHT = 1754;
@@ -132,7 +133,10 @@ export function sameOriginImageUrl(image: string | null, origin = window.locatio
   }
 }
 
-export function buildOrderPdfSections(order: OrderConfirmation, origin = window.location.origin): PdfSection[] {
+export function buildOrderPdfSections(
+  order: OrderConfirmation & { roomPhotoThumbnail?: string | null },
+  origin = window.location.origin,
+): PdfSection[] {
   const text = (value: string, bold = false): PdfSection => ({ type: "text", text: value, ...(bold ? { bold: true } : {}) });
   const sections: PdfSection[] = [
     text(`رقم الطلب: ${order.orderId}`, true),
@@ -150,6 +154,14 @@ export function buildOrderPdfSections(order: OrderConfirmation, origin = window.
       `قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`,
     ));
   }
+  if (isSafeRoomThumbnail(order.roomPhotoThumbnail)) {
+    sections.push(
+      text("لقطة مساحة الغرفة:", true),
+      { type: "image", url: order.roomPhotoThumbnail, alt: "لقطة مساحة الغرفة" },
+    );
+  } else if (order.roomPhotoUrl) {
+    sections.push(text("صورة المساحة محفوظة مع الطلب؛ رابطها المؤقت موجود في رسالة واتساب."));
+  }
   sections.push(text("تفاصيل المنتجات:", true));
   for (const item of order.items) {
     sections.push(
@@ -157,6 +169,8 @@ export function buildOrderPdfSections(order: OrderConfirmation, origin = window.
       text(`${item.productNameAr} — ${item.quantity} قطعة`, true),
       text(`اللون: ${item.colorNameAr} | السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "حسب تحديد الورشة"} | نوع الخشب: ${item.woodTypeAr}`),
       text(`القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`),
+      ...(item.roomDimensions ? [text(`قياسات الغرفة المرتبطة: ${item.roomDimensions.lengthCm} × ${item.roomDimensions.widthCm} × ${item.roomDimensions.heightCm} سم`)] : []),
+      ...(item.roomPhotoUrl ? [text("صورة المساحة محفوظة مع هذه القطعة؛ الرابط المؤقت موجود في واتساب.")] : []),
       text(`سعر القطعة: ${item.priceJod.toFixed(2)} د.أ | المجموع: ${(item.priceJod * item.quantity).toFixed(2)} د.أ`),
       text(`ملاحظات القطعة: ${item.notes?.trim() || "—"}`),
       { type: "image", url: sameOriginImageUrl(item.imageUrl, origin), alt: item.productNameAr },
@@ -186,7 +200,7 @@ async function loadSameOriginImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-export async function downloadOrderPdf(order: OrderConfirmation): Promise<void> {
+export async function downloadOrderPdf(order: OrderConfirmation & { roomPhotoThumbnail?: string | null }): Promise<void> {
   const { jsPDF } = await import("jspdf");
   await document.fonts.ready;
   const pdf = new jsPDF({ unit: "mm", format: "a4" });

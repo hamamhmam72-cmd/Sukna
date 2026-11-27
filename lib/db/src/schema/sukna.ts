@@ -21,6 +21,7 @@ export const productCategoryEnum = pgEnum("sukna_product_category", [
   "bedroom-sets",
   "wardrobes",
   "shoe-cabinets",
+  "shelves",
 ]);
 
 export const orderStageEnum = pgEnum("sukna_order_stage", [
@@ -155,6 +156,8 @@ export const suknaOrderItems = pgTable(
     colorHex: text("color_hex").notNull(),
     dimensionsText: text("dimensions_text").notNull(),
     dimensions: jsonb("dimensions").$type<RoomDimensions>().notNull(),
+    roomDimensions: jsonb("room_dimensions").$type<RoomDimensions | null>(),
+    roomPhotoPath: text("room_photo_path"),
     notes: text("notes").notNull().default(""),
     quantity: integer("quantity").notNull(),
     priceJod: numeric("price_jod", { precision: 10, scale: 2 }).notNull(),

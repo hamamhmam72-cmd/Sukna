@@ -13,7 +13,7 @@ type SeedProduct = {
   id: string;
   slug: string;
   nameAr: string;
-  category: "beds" | "desks" | "bedroom-sets" | "wardrobes" | "shoe-cabinets";
+  category: "beds" | "desks" | "bedroom-sets" | "wardrobes" | "shoe-cabinets" | "shelves";
   basePriceJod: number;
   standardDimensions: string;
   imageUrl: string | null;
@@ -40,12 +40,12 @@ const sampleSwatches: SeedSwatch[] = ([
   ["grey", "السكني", "#999183", "ash"],
   ["beige", "البيج", "#CBC0AC", "matte"],
   ["cream", "أوف وايت كريمي", "#E8DFCE", "matte"],
-  ["greige", "بيج رمادي دافئ", "#AA9B84", "matte"],
+  ["greige", "بيج رمادي دافئ (جريج)", "#AA9B84", "matte"],
   ["medium-grey", "رمادي متوسط", "#777771", "matte"],
-  ["taupe", "رمادي بني غامق", "#62594F", "matte"],
+  ["taupe", "رمادي بني غامق (تاوب)", "#62594F", "matte"],
   ["striped", "المخطط الرمادي", "#73736C", "ash"],
   ["deep-black", "أسود غامق", "#101112", "matte"],
-  ["rustic", "العنفي", "#8B633B", "rustic"],
+  ["rustic", "العفني", "#8B633B", "rustic"],
 ] as const).map(([id, nameAr, hex, finish]) => ({ id, nameAr, hex, finish }));
 
 const stages = ["received", "design", "carpentry", "finishing", "ready", "delivered"] as const;
@@ -64,6 +64,7 @@ const sampleProducts: SeedProduct[] = ([
   { id: "bedroom-suite", slug: "bedroom-suite", nameAr: "غرفة نوم متكاملة", category: "bedroom-sets", basePriceJod: 850, standardDimensions: "200 × 160 × 110", imageUrl: "/assets/bed-white.webp", images: ["/assets/bed-white.webp"], descriptionAr: "تصميم مرجعي يضم السرير وخزانة وقطعاً جانبية بتشطيب متناسق. السعر استرشادي." },
   { id: "wardrobe", slug: "wardrobe", nameAr: "خزانة ملابس حسب مساحتك", category: "wardrobes", basePriceJod: 390, standardDimensions: "180 × 60 × 220", imageUrl: null, images: [], descriptionAr: "تصميم مرجعي لخزانة قابلة لتخصيص الرفوف والتعليق والأدراج. السعر استرشادي." },
   { id: "shoe-cabinet", slug: "shoe-cabinet", nameAr: "خزانة مدخل وأحذية", category: "shoe-cabinets", basePriceJod: 130, standardDimensions: "90 × 35 × 100", imageUrl: null, images: [], descriptionAr: "تصميم مرجعي لخزانة أحذية بواجهة هادئة تناسب المدخل. السعر استرشادي." },
+  { id: "display-shelves", slug: "display-shelves", nameAr: "رفوف عرض متعددة", category: "shelves", basePriceJod: 20, standardDimensions: "حسب القياس", imageUrl: null, images: [], descriptionAr: "وحدة رفوف عرض عمودية متعددة الطبقات، تتوفر بألوان وتشطيبات الكتالوج وتنفذ حسب القياس." },
 ] as const).map((product) => ({
   ...product,
   images: [...product.images],

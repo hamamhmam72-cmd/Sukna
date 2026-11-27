@@ -140,6 +140,8 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
       colorHex: item.colorHex,
       dimensionsText: item.dimensionsText,
       dimensions: item.dimensions,
+      roomDimensions: item.roomDimensions,
+      roomPhotoPath: privateFileUrl(item.roomPhotoPath),
       notes: item.notes,
       priceJod: Number(item.priceJod),
       quantity: item.quantity,

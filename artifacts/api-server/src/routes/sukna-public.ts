@@ -40,8 +40,9 @@ import {
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
 import { categories, defaultSettings, normalizeWhatsappPhone, priceAfterDiscount } from "../lib/sukna-catalog";
-import { createUploadTarget, inspectStoredObject } from "../lib/app-storage";
+import { createUploadTarget, getObjectReadUrl, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
+import { logger } from "../lib/logger";
 import { mapOrderConfirmation } from "../lib/order-confirmation";
 import { recoverOrderConfirmation } from "../lib/order-idempotency";
 import {
@@ -126,7 +127,23 @@ async function orderConfirmation(orderId: string) {
     .from(suknaOrderItems)
     .where(eq(suknaOrderItems.orderId, order.id))
     .orderBy(asc(suknaOrderItems.id));
-  return CreateOrderResponse.parse(mapOrderConfirmation(order, lineItems, publicImageUrl));
+  const photoPaths = [...new Set([order.roomPhotoPath, ...lineItems.map((item) => item.roomPhotoPath)]
+    .filter((path): path is string => Boolean(path)))];
+  const signedPhotos = new Map<string, string | null>();
+  await Promise.all(photoPaths.map(async (path) => {
+    try {
+      signedPhotos.set(path, await getObjectReadUrl(path, 24 * 60 * 60));
+    } catch (error) {
+      logger.warn({ errorType: error instanceof Error ? error.name : "UnknownError" }, "Temporary room photo link could not be generated");
+      signedPhotos.set(path, null);
+    }
+  }));
+  return CreateOrderResponse.parse(mapOrderConfirmation(
+    order,
+    lineItems,
+    publicImageUrl,
+    (path) => path ? signedPhotos.get(path) ?? null : null,
+  ));
 }
 
 async function confirmationForAttempt(checkoutAttemptKey: string) {
@@ -200,7 +217,7 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
   const input = parsed.data;
   const existing = await confirmationForAttempt(input.checkoutAttemptKey);
   if (existing) {
-    res.status(200).json(existing);
+    res.set("Cache-Control", "no-store").status(200).json(existing);
     return;
   }
 
@@ -208,6 +225,9 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
   if (fullName.split(" ").length < 3) throw new ShopError(400, "يرجى إدخال الاسم الثلاثي.");
   await verifyUpload(input.receiptPath, "receipt");
   await verifyUpload(input.roomPhotoPath, "room-photo");
+  const itemRoomPhotoPaths = [...new Set(input.items.map((item) => item.roomPhotoPath)
+    .filter((path): path is string => Boolean(path)))];
+  for (const itemPhotoPath of itemRoomPhotoPaths) await verifyUpload(itemPhotoPath, "room-photo");
   const phone = normalizePhone(input.phone);
   const productQuantities = new Map<string, number>();
   for (const item of input.items) {
@@ -262,6 +282,8 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           colorHex: swatch.hex,
           dimensionsText: `${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
           dimensions: item.dimensions,
+          roomDimensions: item.roomDimensions ?? null,
+          roomPhotoPath: item.roomPhotoPath ?? null,
           notes: item.notes ?? "",
           quantity: item.quantity,
           priceJod: priceAfterDiscount(Number(product.basePriceJod), Number(product.discountPercent)),
@@ -287,7 +309,11 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         createdAt: now,
         updatedAt: now,
       });
-      const uploadPaths = [...new Set([input.receiptPath, input.roomPhotoPath].filter((path): path is string => Boolean(path)))];
+      const uploadPaths = [...new Set([
+        input.receiptPath,
+        input.roomPhotoPath,
+        ...itemRoomPhotoPaths,
+      ].filter((path): path is string => Boolean(path)))];
       if (uploadPaths.length) {
         const claimed = await tx.update(suknaUploads)
           .set({ claimedOrderId: orderId })
@@ -322,11 +348,11 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
     const confirmation = await orderConfirmation(createdOrderId);
     if (!confirmation) throw new ShopError(500, "تعذر تجهيز تأكيد الطلب.");
     req.log.info({ orderId }, "Furniture order persisted");
-    res.status(201).json(confirmation);
+    res.set("Cache-Control", "no-store").status(201).json(confirmation);
   } catch (error) {
     const replay = await confirmationForAttempt(input.checkoutAttemptKey);
     if (replay) {
-      res.status(200).json(replay);
+      res.set("Cache-Control", "no-store").status(200).json(replay);
       return;
     }
     if (error instanceof ShopError) throw error;
@@ -353,22 +379,42 @@ router.post("/orders/tracking", rateLimit("tracking", 30, 10 * 60 * 1000), async
   }));
 });
 
-router.post("/uploads/presign", rateLimit("uploads", 10, 60 * 60 * 1000), async (req, res): Promise<void> => {
+router.post("/uploads/presign", rateLimit("uploads", 20, 60 * 60 * 1000), async (req, res): Promise<void> => {
   const parsed = CreateUploadUrlBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "نوع الملف أو حجمه غير صالح. الحد الأقصى 10 ميغابايت.");
   const { purpose, contentType, sizeBytes } = parsed.data;
   validateUploadMetadata(purpose, contentType, sizeBytes);
   if (purpose === "product-image") await getAdminSession(req);
 
-  const target = await createUploadTarget();
+  let target: Awaited<ReturnType<typeof createUploadTarget>>;
+  try {
+    target = await createUploadTarget();
+  } catch (error) {
+    req.log.error({
+      purpose,
+      operation: "create-upload-target",
+      statusCode: error instanceof ShopError ? error.status : 500,
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    }, "Sukna upload target creation failed");
+    throw error;
+  }
   const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
-  await db.insert(suknaUploads).values({
-    objectPath: target.objectPath,
-    purpose,
-    contentType: contentType.toLowerCase(),
-    sizeBytes,
-    expiresAt,
-  });
+  try {
+    await db.insert(suknaUploads).values({
+      objectPath: target.objectPath,
+      purpose,
+      contentType: contentType.toLowerCase(),
+      sizeBytes,
+      expiresAt,
+    });
+  } catch (error) {
+    req.log.error({
+      purpose,
+      operation: "persist-upload-metadata",
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    }, "Sukna upload metadata could not be saved");
+    throw error;
+  }
   res.status(201).json(CreateUploadUrlResponse.parse(target));
 });
 
@@ -390,22 +436,51 @@ router.post("/uploads/complete", rateLimit("upload-complete", 20, 60 * 60 * 1000
     ))
     .limit(1);
   if (!upload) throw new ShopError(400, "انتهت صلاحية رابط الرفع. ابدأ رفع الملف من جديد.");
-  const metadata = await inspectStoredObject(objectPath);
+  let metadata: Awaited<ReturnType<typeof inspectStoredObject>>;
+  try {
+    metadata = await inspectStoredObject(objectPath);
+  } catch (error) {
+    req.log.error({
+      purpose,
+      operation: "verify-uploaded-object",
+      statusCode: error instanceof ShopError ? error.status : 500,
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    }, "Sukna uploaded object verification failed");
+    throw error;
+  }
   if (
     !metadata
     || metadata.sizeBytes !== upload.sizeBytes
     || metadata.contentType !== upload.contentType
   ) {
+    req.log.warn({
+      purpose,
+      operation: "verify-uploaded-object",
+      expectedSizeBytes: upload.sizeBytes,
+      actualSizeBytes: metadata?.sizeBytes ?? null,
+      expectedContentType: upload.contentType,
+      actualContentType: metadata?.contentType ?? null,
+    }, "Sukna uploaded object did not match its upload reservation");
     throw new ShopError(400, "لم يكتمل رفع الملف أو أن نوعه وحجمه لا يطابقان الطلب.");
   }
-  const [updated] = await db.update(suknaUploads)
-    .set({ uploadedAt: now })
-    .where(and(
-      eq(suknaUploads.objectPath, objectPath),
-      isNull(suknaUploads.uploadedAt),
-      isNull(suknaUploads.claimedOrderId),
-    ))
-    .returning({ objectPath: suknaUploads.objectPath });
+  let updated: { objectPath: string } | undefined;
+  try {
+    [updated] = await db.update(suknaUploads)
+      .set({ uploadedAt: now })
+      .where(and(
+        eq(suknaUploads.objectPath, objectPath),
+        isNull(suknaUploads.uploadedAt),
+        isNull(suknaUploads.claimedOrderId),
+      ))
+      .returning({ objectPath: suknaUploads.objectPath });
+  } catch (error) {
+    req.log.error({
+      purpose,
+      operation: "persist-upload-completion",
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    }, "Sukna upload completion could not be saved");
+    throw error;
+  }
   if (!updated) throw new ShopError(409, "اكتمل هذا الرفع مسبقاً.");
   res.json(CompleteUploadResponse.parse({ purpose, objectPath }));
 });

@@ -491,7 +491,7 @@ components:
         - status
     ProductCategory:
       type: string
-      enum: [beds, desks, bedroom-sets, wardrobes, shoe-cabinets]
+      enum: [beds, desks, bedroom-sets, wardrobes, shoe-cabinets, shelves]
     ProductStage:
       type: string
       enum: [received, design, carpentry, finishing, ready, delivered]
@@ -786,6 +786,25 @@ components:
               minimum: 1
               maximum: 2000
           required: [lengthCm, widthCm, heightCm]
+        roomDimensions:
+          type: ["object", "null"]
+          properties:
+            lengthCm:
+              type: number
+              minimum: 1
+              maximum: 5000
+            widthCm:
+              type: number
+              minimum: 1
+              maximum: 5000
+            heightCm:
+              type: number
+              minimum: 1
+              maximum: 1000
+          required: [lengthCm, widthCm, heightCm]
+        roomPhotoPath:
+          type: ["string", "null"]
+          maxLength: 300
         notes:
           type: string
           maxLength: 1000
@@ -886,6 +905,18 @@ components:
                   heightCm:
                     type: number
                 required: [lengthCm, widthCm, heightCm]
+              roomDimensions:
+                type: ["object", "null"]
+                properties:
+                  lengthCm:
+                    type: number
+                  widthCm:
+                    type: number
+                  heightCm:
+                    type: number
+                required: [lengthCm, widthCm, heightCm]
+              roomPhotoUrl:
+                type: ["string", "null"]
               notes:
                 type: string
               woodTypeAr:
@@ -898,7 +929,7 @@ components:
                 type: integer
               imageUrl:
                 type: ["string", "null"]
-            required: [productNameAr, colorNameAr, colorHex, dimensions, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
+            required: [productNameAr, colorNameAr, colorHex, dimensions, roomDimensions, roomPhotoUrl, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
         orderId:
           type: string
         status:
@@ -922,6 +953,8 @@ components:
             heightCm:
               type: number
           required: [lengthCm, widthCm, heightCm]
+        roomPhotoUrl:
+          type: ["string", "null"]
         notes:
           type: ["string", "null"]
         grandTotalJod:
@@ -929,7 +962,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [orderId, status, fullName, phone, paymentMethod, cliqReference, roomDimensions, notes, grandTotalJod, createdAt, items]
+      required: [orderId, status, fullName, phone, paymentMethod, cliqReference, roomDimensions, roomPhotoUrl, notes, grandTotalJod, createdAt, items]
     OrderStage:
       type: string
       enum: [received, design, carpentry, finishing, ready, delivered]
@@ -1119,6 +1152,18 @@ components:
                   heightCm:
                     type: number
                 required: [lengthCm, widthCm, heightCm]
+              roomDimensions:
+                type: ["object", "null"]
+                properties:
+                  lengthCm:
+                    type: number
+                  widthCm:
+                    type: number
+                  heightCm:
+                    type: number
+                required: [lengthCm, widthCm, heightCm]
+              roomPhotoPath:
+                type: ["string", "null"]
               notes:
                 type: string
               priceJod:
@@ -1131,7 +1176,7 @@ components:
                 type: string
               thicknessMm:
                 type: ["number", "null"]
-            required: [productId, productNameAr, colorNameAr, colorHex, dimensionsText, dimensions, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
+            required: [productId, productNameAr, colorNameAr, colorHex, dimensionsText, dimensions, roomDimensions, roomPhotoPath, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
         grandTotalJod:
           type: number
         stage:

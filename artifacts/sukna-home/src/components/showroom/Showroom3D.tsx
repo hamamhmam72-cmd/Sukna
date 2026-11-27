@@ -9,7 +9,7 @@ import { Moon, Ruler, Sun, DoorOpen, Play, Pause } from 'lucide-react';
 import { FINISHES, ZONES, findFinish, readShowroomPreferences, saveShowroomFinish, type Finish, type Zone } from './palette';
 import { CAMERA_BOUNDS, TARGET_BOUNDS, clampVectorToBounds, getZoneCamera } from './camera';
 import { Room } from './Room';
-import { Bed, Desk, Nightstand, ShoeCabinet, Wardrobe } from './Furniture';
+import { Bed, Desk, DisplayShelf, Nightstand, ShoeCabinet, Wardrobe } from './Furniture';
 
 export type Showroom3DProps = {
   category?: ProductCategory;
@@ -149,6 +149,7 @@ function Scene({ zone, finish, night, guides, open, reduced, dims, onUserAction 
     <group position={[2.4, 0, -1.9]}><Desk {...common} guides={g('desks')} /></group>
     <group position={[-3.45, 0, 1.0]} rotation={[0, Math.PI / 2, 0]}><Wardrobe {...common} guides={g('wardrobes')} /></group>
     <group position={[3.5, 0, 1.4]} rotation={[0, -Math.PI / 2, 0]}><ShoeCabinet {...common} guides={g('shoe-cabinets')} /></group>
+    <group position={[-2.55, 0, -0.7]}><DisplayShelf {...common} guides={g('shelves')} /></group>
     <ContactShadows position={[0, 0.01, 0.5]} scale={8} blur={2.8} opacity={night ? 0.48 : 0.38} far={2.4} resolution={512} frames={1} />
     <CameraRig zone={zone} reduced={reduced} onUserAction={onUserAction} />
   </>;

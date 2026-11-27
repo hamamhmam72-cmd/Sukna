@@ -4,6 +4,7 @@ export function mapOrderConfirmation(
   order: typeof suknaOrders.$inferSelect,
   lineItems: Array<typeof suknaOrderItems.$inferSelect>,
   mapImageUrl: (path: string | null | undefined) => string | null,
+  mapRoomPhotoUrl: (path: string | null | undefined) => string | null = () => null,
 ) {
   return {
     orderId: order.id,
@@ -12,7 +13,8 @@ export function mapOrderConfirmation(
     phone: order.phone,
     paymentMethod: order.paymentMethod,
     cliqReference: order.cliqReference,
-    roomDimensions: order.roomDimensions,
+    roomDimensions: order.roomDimensions ?? null,
+    roomPhotoUrl: mapRoomPhotoUrl(order.roomPhotoPath),
     notes: order.notes,
     grandTotalJod: Number(order.grandTotalJod),
     createdAt: order.createdAt.toISOString(),
@@ -21,6 +23,8 @@ export function mapOrderConfirmation(
       colorNameAr: item.colorNameAr,
       colorHex: item.colorHex,
       dimensions: item.dimensions,
+      roomDimensions: item.roomDimensions ?? null,
+      roomPhotoUrl: mapRoomPhotoUrl(item.roomPhotoPath),
       notes: item.notes,
       woodTypeAr: item.woodTypeAr,
       thicknessMm: item.thicknessMm,

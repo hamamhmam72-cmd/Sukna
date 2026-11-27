@@ -6,12 +6,17 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderConfirmationItemsItemDimensions } from './orderConfirmationItemsItemDimensions';
+import type { OrderConfirmationItemsItemRoomDimensions } from './orderConfirmationItemsItemRoomDimensions';
 
 export type OrderConfirmationItemsItem = {
   productNameAr: string;
   colorNameAr: string;
   colorHex: string;
   dimensions: OrderConfirmationItemsItemDimensions;
+  /** @nullable */
+  roomDimensions: OrderConfirmationItemsItemRoomDimensions;
+  /** @nullable */
+  roomPhotoUrl: string | null;
   notes: string;
   woodTypeAr: string;
   /** @nullable */

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AdminOrderItemsItemDimensions } from './adminOrderItemsItemDimensions';
+import type { AdminOrderItemsItemRoomDimensions } from './adminOrderItemsItemRoomDimensions';
 
 export type AdminOrderItemsItem = {
   productId: string;
@@ -14,6 +15,10 @@ export type AdminOrderItemsItem = {
   colorHex: string;
   dimensionsText: string;
   dimensions: AdminOrderItemsItemDimensions;
+  /** @nullable */
+  roomDimensions: AdminOrderItemsItemRoomDimensions;
+  /** @nullable */
+  roomPhotoPath: string | null;
   notes: string;
   priceJod: number;
   quantity: number;

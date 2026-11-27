@@ -1,4 +1,5 @@
 import type { OrderConfirmation } from "@workspace/api-client-react";
+import { isSafeRoomThumbnail, safeTemporaryRoomPhotoUrl } from "./room-photo.ts";
 
 export const DEFAULT_WHATSAPP_PHONE = "962798857367";
 
@@ -24,7 +25,7 @@ function imageUrlForMessage(image: string | null, origin: string): string | null
 }
 
 export function formatOrderWhatsAppMessage(
-  confirmation: OrderConfirmation,
+  confirmation: OrderConfirmation & { roomPhotoThumbnail?: string | null },
   pdfDownloaded = true,
   origin = window.location.origin,
 ): string {
@@ -42,6 +43,12 @@ export function formatOrderWhatsAppMessage(
       `• ${item.productNameAr}`,
       `الصورة: ${imageUrl ?? "غير متوفرة في الكتالوج"}`,
       `القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
+      ...(item.roomDimensions
+        ? [`قياسات المساحة المرتبطة: ${item.roomDimensions.lengthCm} × ${item.roomDimensions.widthCm} × ${item.roomDimensions.heightCm} سم`]
+        : []),
+      ...(safeTemporaryRoomPhotoUrl(item.roomPhotoUrl)
+        ? [`صورة المساحة المرتبطة (رابط مؤقت): ${safeTemporaryRoomPhotoUrl(item.roomPhotoUrl)}`]
+        : []),
       `اللون: ${item.colorNameAr}${item.thicknessMm ? ` · السماكة ${item.thicknessMm} ملم` : ""}`,
       `سعر القطعة: ${item.priceJod.toFixed(2)} د.أ × ${item.quantity} = ${(item.priceJod * item.quantity).toFixed(2)} د.أ`,
       `ملاحظات القطعة: ${item.notes?.trim() || "—"}`,
@@ -57,6 +64,13 @@ export function formatOrderWhatsAppMessage(
     ...(confirmation.roomDimensions
       ? [`قياسات الغرفة: ${confirmation.roomDimensions.lengthCm} × ${confirmation.roomDimensions.widthCm} × ${confirmation.roomDimensions.heightCm} سم`]
       : []),
+    ...(safeTemporaryRoomPhotoUrl(confirmation.roomPhotoUrl)
+      ? [`صورة المساحة (رابط خاص مؤقت لمدة 24 ساعة): ${safeTemporaryRoomPhotoUrl(confirmation.roomPhotoUrl)}`]
+      : isSafeRoomThumbnail(confirmation.roomPhotoThumbnail)
+        ? ["لقطة مساحة الغرفة مرفقة داخل PDF؛ يرجى إرفاق الملف مع الرسالة."]
+        : confirmation.roomPhotoUrl
+        ? ["صورة المساحة محفوظة مع الطلب؛ لقطة منها داخل PDF، لكن تعذر تجهيز رابط الصورة الأصلية."]
+        : []),
     "",
     "تفاصيل المنتجات:",
     ...itemLines,

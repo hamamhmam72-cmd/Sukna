@@ -80,11 +80,11 @@ export const FINISHES: Finish[] = [
   { id: 'beige', nameAr: 'البيج', hex: '#CBC0AC', grain: 'wood', roughness: 0.6 },
   { id: 'honey-walnut', nameAr: 'العسلي الجوزي', hex: '#784420', grain: 'wood', roughness: 0.45 },
   { id: 'natural', nameAr: 'الخشابي', hex: '#BB9364', grain: 'wood', roughness: 0.6 },
-  { id: 'rustic', nameAr: 'العنفي', hex: '#8B633B', grain: 'wood', roughness: 0.7 },
+  { id: 'rustic', nameAr: 'العفني', hex: '#8B633B', grain: 'wood', roughness: 0.7 },
   { id: 'off-white', nameAr: 'أوف وايت كريمي', hex: '#E8DFCE', grain: 'flat', roughness: 0.55 },
-  { id: 'greige', nameAr: 'بيج رمادي دافئ', hex: '#AA9B84', grain: 'flat', roughness: 0.6 },
+  { id: 'greige', nameAr: 'بيج رمادي دافئ (جريج)', hex: '#AA9B84', grain: 'flat', roughness: 0.6 },
   { id: 'mid-grey', nameAr: 'رمادي متوسط', hex: '#777771', grain: 'flat', roughness: 0.6 },
-  { id: 'taupe', nameAr: 'رمادي بني غامق', hex: '#62594F', grain: 'flat', roughness: 0.6 },
+  { id: 'taupe', nameAr: 'رمادي بني غامق (تاوب)', hex: '#62594F', grain: 'flat', roughness: 0.6 },
   { id: 'striped-grey', nameAr: 'المخطط الرمادي', hex: '#73736C', grain: 'stripe', roughness: 0.65 },
   { id: 'deep-black', nameAr: 'أسود غامق', hex: '#101112', grain: 'flat', roughness: 0.5 },
 ];
@@ -102,6 +102,7 @@ export const ZONES: { id: Zone; label: string; cam: [number, number, number]; ta
   { id: 'desks', label: 'المكاتب', cam: [0.95, 1.68, 0.55], target: [2.3, 1.05, -1.25] },
   { id: 'wardrobes', label: 'خزائن الملابس', cam: [-0.65, 1.68, 1.45], target: [-3.05, 1.25, 0.9] },
   { id: 'shoe-cabinets', label: 'خزائن الأحذية', cam: [1.2, 1.68, 2.25], target: [3.0, 1.0, 1.45] },
+  { id: 'shelves', label: 'رفوف العرض', cam: [-0.55, 1.68, 1.5], target: [-2.55, 1.0, -0.7] },
 ];
 
 // Room bounds (camera never leaves): x [-3.6,3.6], z [-2.6,3.6], y [0.4,2.6]

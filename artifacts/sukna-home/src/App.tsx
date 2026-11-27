@@ -6,7 +6,11 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { ClearanceCheck } from '@/components/clearance-check';
 import { DimensionFields, isValidDimensionsCm, RoomSpacePreview, type DimensionsCm } from '@/components/dimension-tools';
+import { RoomCameraCapture } from '@/components/room-camera-capture';
 import { buildProductionSheetHtml, downloadOrderPdf } from '@/lib/order-pdf';
+import { MAX_PRODUCT_IMAGE_SOURCE_BYTES, MAX_PRODUCT_IMAGE_UPLOAD_BYTES, optimizeProductImage, validateProductImage } from '@/lib/product-image';
+import { isSafeRoomThumbnail, safeTemporaryRoomPhotoUrl } from '@/lib/room-photo';
+import { clearProductSpaceThumbnails, readProductSpaceTest, saveProductSpaceTest } from '@/lib/room-space-preferences';
 import { DEFAULT_WHATSAPP_PHONE, formatOrderWhatsAppMessage, whatsappUrl } from '@/lib/order-whatsapp';
 import { ShowroomGuard } from '@/components/showroom/ShowroomGuard';
 import { readShowroomPreferences, saveShowroomDimensions, saveShowroomFinish } from '@/components/showroom/palette';
@@ -36,15 +40,23 @@ const ASSET = `${import.meta.env.BASE_URL}assets/`;
 const categories: { id: ProductCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'كل القطع' }, { id: 'beds', label: 'تخوت' }, { id: 'desks', label: 'مكاتب' },
   { id: 'bedroom-sets', label: 'غرف نوم' }, { id: 'wardrobes', label: 'خزائن ملابس' },
-  { id: 'shoe-cabinets', label: 'خزائن أحذية' },
+  { id: 'shoe-cabinets', label: 'خزائن أحذية' }, { id: 'shelves', label: 'رفوف عرض' },
 ];
 const stages: { id: OrderStage; label: string }[] = [
   { id: 'received', label: 'تم استلام الطلب' }, { id: 'design', label: 'مراجعة القياسات والتصميم' },
   { id: 'carpentry', label: 'مرحلة القص والنجارة' }, { id: 'finishing', label: 'الدهان والتشطيب' },
   { id: 'ready', label: 'جاهز للتوصيل والتركيب' }, { id: 'delivered', label: 'تم التسليم' },
 ];
-type CartItem = OrderItemInput & { key: string; nameAr: string; price: number; image: string | null; woodTypeAr: string };
-type RoomData = DimensionsCm & { photoPath?: string };
+type CartItem = OrderItemInput & {
+  key: string;
+  nameAr: string;
+  price: number;
+  image: string | null;
+  woodTypeAr: string;
+  roomPhotoThumbnail?: string | null;
+};
+type RoomData = DimensionsCm & { photoPath?: string; thumbnailDataUrl?: string | null };
+type OrderConfirmationView = OrderConfirmation & { roomPhotoThumbnail?: string | null };
 const money = (amount: number) => `${amount.toFixed(2)} د.أ`;
 const discountedPrice = (product: Pick<Product, 'basePriceJod' | 'discountPercent'>) =>
   Math.round(product.basePriceJod * (1 - (product.discountPercent ?? 0) / 100) * 100) / 100;
@@ -59,6 +71,39 @@ const sameOriginImageUrl = (image: string | null) => {
     return null;
   }
 };
+function readStoredRoomData(): RoomData | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem('sukna-room') || 'null');
+    if (!value || typeof value !== 'object' || !isValidDimensionsCm(value as RoomData, 5000, 1000)) return null;
+    const room = value as RoomData;
+    return {
+      ...room,
+      ...(typeof room.photoPath === 'string' && /^\/objects\/uploads\/[0-9a-f-]{36}$/i.test(room.photoPath)
+        ? { photoPath: room.photoPath }
+        : { photoPath: undefined }),
+      thumbnailDataUrl: isSafeRoomThumbnail(room.thumbnailDataUrl) ? room.thumbnailDataUrl : null,
+    };
+  } catch {
+    return null;
+  }
+}
+function clearStoredRoomThumbnails(): void {
+  try {
+    const room = readStoredRoomData();
+    if (room) {
+      room.thumbnailDataUrl = null;
+      localStorage.setItem('sukna-room', JSON.stringify(room));
+    }
+  } catch {
+    // Optional local thumbnail cleanup must not block checkout.
+  }
+  clearProductSpaceThumbnails();
+}
+function readRoomThumbnailForConfirmation(): string | null {
+  const globalThumbnail = readStoredRoomData()?.thumbnailDataUrl;
+  if (globalThumbnail) return globalThumbnail;
+  return readCartItemsFromStorage().find((item) => item.roomPhotoThumbnail)?.roomPhotoThumbnail ?? null;
+}
 function readCartItemsFromStorage(): CartItem[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem('sukna-cart') || '[]');
@@ -70,6 +115,9 @@ function readCartItemsFromStorage(): CartItem[] {
         typeof item.productId === 'string' && item.productId.length <= 120 &&
         typeof item.nameAr === 'string' && typeof item.colorNameAr === 'string' &&
         Boolean(item.dimensions && isValidDimensionsCm(item.dimensions)) &&
+        (!item.roomDimensions || isValidDimensionsCm(item.roomDimensions, 5000, 1000)) &&
+        (!item.roomPhotoPath || (typeof item.roomPhotoPath === 'string' && /^\/objects\/uploads\/[0-9a-f-]{36}$/i.test(item.roomPhotoPath))) &&
+        (!item.roomPhotoThumbnail || isSafeRoomThumbnail(item.roomPhotoThumbnail)) &&
         Number.isInteger(item.quantity) && Number(item.quantity) >= 1 && Number(item.quantity) <= 10;
     });
   } catch {
@@ -124,10 +172,31 @@ function clearCheckoutAttemptKey(currentAttempt: { current: CheckoutAttempt | nu
   try { localStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY); } catch { /* Storage may be unavailable in restricted browsers. */ }
 }
 const safeFile = (file: File, purpose: UploadInput['purpose']) =>
-  file.size > 0 && file.size <= 10 * 1024 * 1024 &&
+  file.size > 0 && file.size <= (purpose === 'product-image' ? MAX_PRODUCT_IMAGE_SOURCE_BYTES : 10 * 1024 * 1024) &&
   (purpose === 'receipt'
     ? /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(file.type)
      : purpose === 'room-photo' ? /^(image\/(jpeg|png|webp)|video\/(mp4|quicktime|webm))$/.test(file.type) : /^image\/(jpeg|png|webp)$/.test(file.type));
+
+function uploadApiErrorMessage(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null;
+  const data = (error as { data?: unknown }).data;
+  if (data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string') {
+    return (data as { error: string }).error;
+  }
+  const message = (error as { message?: unknown }).message;
+  if (typeof message === 'string' && message.startsWith('HTTP ')) {
+    const separator = message.indexOf(': ');
+    return separator >= 0 ? message.slice(separator + 2) : null;
+  }
+  return null;
+}
+
+function productUploadErrorMessage(error: unknown): string {
+  const apiMessage = uploadApiErrorMessage(error);
+  if (apiMessage) return apiMessage;
+  if (error instanceof Error && /[\u0600-\u06FF]/.test(error.message)) return error.message;
+  return 'تعذر رفع الصور. أعد تسجيل الدخول إلى الإدارة وتحقق من اتصال التخزين ثم حاول مجدداً.';
+}
 
 function AppShell({ children }: { children: ReactNode }) {
   const { data: config } = useGetPublicConfig({ query: { refetchInterval: 30000, refetchOnWindowFocus: true } });
@@ -195,8 +264,8 @@ function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Pr
   const price = discountedPrice(product);
   const soldOut = !product.available || product.stockQuantity === 0;
   return <article className="group overflow-hidden rounded-[1.4rem] border border-[#e1d7c7] bg-[#fbf8f1] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_16px_40px_rgba(43,51,62,.10)]" data-testid={`card-product-${product.id}`}>
-    <button onClick={() => onSelect(product)} className="relative block aspect-[1.16] w-full overflow-hidden bg-[#eee9df] text-right" aria-label={`خصص ${product.nameAr}`}>
-      {image ? <img src={image} alt={product.nameAr} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" /> : <div className="flex h-full min-h-56 flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#e8ddcb] to-[#d1ba97] p-8 text-[#203b5e]"><Armchair size={64} strokeWidth={1}/><span className="text-lg">{product.nameAr}</span><span className="text-xs">افتح المعاينة ثلاثية الأبعاد</span></div>}
+    <button onClick={() => onSelect(product)} className="relative block aspect-square w-full overflow-hidden bg-white text-right" aria-label={`خصص ${product.nameAr}`}>
+      {image ? <img src={image} alt={product.nameAr} loading="lazy" decoding="async" className="h-full w-full bg-white object-contain" /> : <div className="flex h-full flex-col items-center justify-center gap-4 bg-white p-8 text-[#203b5e]"><Armchair size={64} strokeWidth={1}/><span className="text-lg">{product.nameAr}</span><span className="text-xs">افتح المعاينة ثلاثية الأبعاد</span></div>}
        <span className="absolute right-4 top-4 rounded-full bg-[#f8f4eb]/90 px-3 py-1 text-xs text-[#203b5e]">{soldOut ? 'غير متاح حالياً' : product.featured ? 'اختيار الورشة' : 'تفصيل حسب الطلب'}</span>
     </button>
     <div className="p-5">
@@ -211,7 +280,7 @@ function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Pr
 }
 
 function LoadingCards() {
-  return <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[1,2,3].map(i => <div key={i} className="animate-pulse overflow-hidden rounded-3xl bg-[#e9e2d6]"><div className="aspect-[1.16] bg-[#e2d9ca]" /><div className="p-5"><div className="h-5 w-2/3 rounded bg-[#d7cbb9]" /><div className="mt-4 h-3 w-full rounded bg-[#ddd2c2]" /><div className="mt-5 h-10 w-1/2 rounded-full bg-[#d7cbb9]" /></div></div>)}</div>;
+  return <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[1,2,3].map(i => <div key={i} className="animate-pulse overflow-hidden rounded-3xl bg-[#e9e2d6]"><div className="aspect-square bg-white" /><div className="p-5"><div className="h-5 w-2/3 rounded bg-[#d7cbb9]" /><div className="mt-4 h-3 w-full rounded bg-[#ddd2c2]" /><div className="mt-5 h-10 w-1/2 rounded-full bg-[#d7cbb9]" /></div></div>)}</div>;
 }
 
 function Home() {
@@ -319,7 +388,24 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
   const add = () => {
     if (!swatch || !isValidDimensionsCm(itemDimensions)) return;
     if (soldOut || quantity > quantityLimit) return;
-    const item: CartItem = { key: `${currentProduct.id}-${Date.now()}`, productId: currentProduct.id, nameAr: currentProduct.nameAr, price: discountedPrice(currentProduct), image: currentProduct.imageUrl || currentProduct.images?.[0] || null, woodTypeAr: currentProduct.woodTypeAr, colorNameAr: swatch.nameAr, colorHex: swatch.hex, thicknessMm:selectedThickness, dimensions: { lengthCm: Number(length), widthCm: Number(width), heightCm: Number(height) }, notes: notes.trim().slice(0,1000), quantity };
+    const savedSpaceTest = readProductSpaceTest(currentProduct.id);
+    const item: CartItem = {
+      key: `${currentProduct.id}-${Date.now()}`,
+      productId: currentProduct.id,
+      nameAr: currentProduct.nameAr,
+      price: discountedPrice(currentProduct),
+      image: currentProduct.imageUrl || currentProduct.images?.[0] || null,
+      woodTypeAr: currentProduct.woodTypeAr,
+      colorNameAr: swatch.nameAr,
+      colorHex: swatch.hex,
+      thicknessMm: selectedThickness,
+      dimensions: { lengthCm: Number(length), widthCm: Number(width), heightCm: Number(height) },
+      roomDimensions: savedSpaceTest?.roomDimensions ?? null,
+      roomPhotoPath: savedSpaceTest?.roomPhotoPath ?? null,
+      roomPhotoThumbnail: savedSpaceTest?.roomPhotoThumbnail ?? null,
+      notes: notes.trim().slice(0,1000),
+      quantity,
+    };
     let cart: CartItem[] = [];
     try { cart = JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]; } catch { cart = []; }
     localStorage.setItem('sukna-cart', JSON.stringify([...cart, item]));
@@ -332,7 +418,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
       <div className="grid md:grid-cols-[.9fr_1.1fr]">
         <div className="min-h-64 bg-[#e9e2d6]">
           <ShowroomGuard><Suspense fallback={<p role="status" className="p-6">جارٍ تحميل المعاينة…</p>}><Showroom3D category={currentProduct.category} color={swatch?.hex} dimensions={{ lengthCm:length,widthCm:width,heightCm:height }} className="h-[500px]" onColorChange={({hex}) => { const match = currentProduct.swatches.find((s) => s.hex.toLowerCase() === hex.toLowerCase()); if (match) { setSwatch(match); saveShowroomFinish(match.hex); } }} /></Suspense></ShowroomGuard>
-          <div className="flex flex-wrap gap-2 p-3">{(currentProduct.images ?? []).map((image) => <a key={image} href={image} target="_blank" rel="noreferrer"><img src={image} alt={`صورة ${currentProduct.nameAr}`} className="h-20 w-24 rounded-lg object-cover" /></a>)}</div>
+          <div className="grid grid-cols-3 gap-2 bg-white p-3 sm:grid-cols-4">{(currentProduct.images ?? []).map((image) => <a key={image} href={image} target="_blank" rel="noreferrer" className="block aspect-square overflow-hidden rounded-lg bg-white"><img src={image} alt={`صورة ${currentProduct.nameAr}`} loading="lazy" decoding="async" className="h-full w-full bg-white object-contain" /></a>)}</div>
         </div>
         <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr}{currentProduct.thicknessMm ? ` · سماكة ${currentProduct.thicknessMm} ملم` : ''}{currentProduct.stockQuantity !== null && currentProduct.stockQuantity !== undefined ? ` · المتاح ${currentProduct.stockQuantity} قطعة` : ' · تفصيل حسب الطلب'}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>
            <fieldset className="mt-6"><legend className="mb-3 text-sm font-semibold">اللون والتشطيب</legend><div className="flex flex-wrap gap-3">{currentProduct.swatches.map(s => <button key={s.id} type="button" onClick={() => { setSwatch(s); saveShowroomFinish(s.hex); }} aria-pressed={swatch?.id === s.id} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs ${swatch?.id === s.id ? 'border-[#203b5e] bg-[#e8ddcb]' : 'border-[#d8cdbb]'}`}><span className="h-5 w-5 rounded-full border border-black/10" style={{ background: s.hex }} />{s.nameAr}</button>)}</div></fieldset>
@@ -358,18 +444,62 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
   </div>;
 }
 
-async function uploadFile(file: File, purpose: UploadInput['purpose'], create: ReturnType<typeof useCreateUploadUrl>['mutateAsync']): Promise<string> {
-  if (!safeFile(file,purpose)) throw new Error(purpose==='receipt'?'أرفق صورة أو PDF بحجم لا يتجاوز 10 ميغابايت.':'أرفق صورة JPG أو PNG أو WebP بحجم لا يتجاوز 10 ميغابايت.');
-  const target = await create({ data: { purpose, fileName: file.name.slice(0,160), contentType: file.type, sizeBytes: file.size } });
-  const response = await fetch(target.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-  if (!response.ok) throw new Error('لم نتمكن من رفع الملف. حاول مرة أخرى.');
-  const completed = await fetch('/api/uploads/complete', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ purpose, objectPath: target.objectPath }),
-  });
-  if (!completed.ok) throw new Error('تعذر التحقق من الملف المرفوع. ارفع الملف مجدداً.');
+async function uploadFile(
+  file: File,
+  purpose: UploadInput['purpose'],
+  create: ReturnType<typeof useCreateUploadUrl>['mutateAsync'],
+  onPrepared?: (file: File) => void,
+): Promise<string> {
+  if (purpose === 'product-image') {
+    const validationError = validateProductImage(file);
+    if (validationError) throw new Error(validationError);
+  } else if (!safeFile(file,purpose)) {
+    throw new Error(purpose==='receipt'?'أرفق صورة أو PDF بحجم لا يتجاوز 10 ميغابايت.':'أرفق صورة بحجم لا يتجاوز 10 ميغابايت.');
+  }
+  const preparedFile = purpose === 'product-image' ? await optimizeProductImage(file) : file;
+  if (purpose === 'product-image' && preparedFile.size > MAX_PRODUCT_IMAGE_UPLOAD_BYTES) {
+    throw new Error('الصورة بعد الضغط ما زالت كبيرة. جرّب صورة أخرى.');
+  }
+  onPrepared?.(preparedFile);
+
+  let target: Awaited<ReturnType<typeof create>>;
+  try {
+    target = await create({ data: { purpose, fileName: preparedFile.name.slice(0,160), contentType: preparedFile.type, sizeBytes: preparedFile.size } });
+  } catch (error) {
+    const serverMessage = uploadApiErrorMessage(error);
+    if (serverMessage) throw new Error(serverMessage);
+    throw new Error(purpose === 'product-image'
+      ? 'تعذر تجهيز رابط رفع الصورة. أعد تسجيل الدخول إلى الإدارة وتحقق من اتصال التخزين.'
+      : 'تعذر تجهيز رابط رفع الملف. حاول مرة أخرى.');
+  }
+  let response: Response;
+  try {
+    response = await fetch(target.signedUrl, { method: 'PUT', headers: { 'Content-Type': preparedFile.type }, body: preparedFile });
+  } catch {
+    throw new Error(purpose === 'product-image'
+      ? 'تعذر الاتصال بمساحة تخزين الصور. تحقق من الاتصال ثم حاول مرة أخرى.'
+      : 'تعذر الاتصال بمساحة التخزين. حاول مرة أخرى.');
+  }
+  if (!response.ok) {
+    throw new Error(purpose === 'product-image'
+      ? 'تعذر حفظ الصورة في مساحة التخزين. تحقق من صلاحية التخزين ثم حاول مرة أخرى.'
+      : 'لم نتمكن من رفع الملف. حاول مرة أخرى.');
+  }
+  let completed: Response;
+  try {
+    completed = await fetch('/api/uploads/complete', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ purpose, objectPath: target.objectPath }),
+    });
+  } catch {
+    throw new Error(purpose === 'product-image' ? 'تعذر تأكيد حفظ الصورة. حاول رفعها مرة أخرى.' : 'تعذر تأكيد حفظ الملف. حاول رفعه مرة أخرى.');
+  }
+  if (!completed.ok) {
+    const body = await completed.json().catch(() => null) as { error?: unknown } | null;
+    throw new Error(typeof body?.error === 'string' ? body.error : 'تعذر التحقق من الملف المرفوع. ارفع الملف مجدداً.');
+  }
   if (purpose === 'product-image') {
     return `/api/storage/products/${target.objectPath.replace(/^\/objects\//, '')}`;
   }
@@ -393,6 +523,7 @@ function RoomPlanner() {
   const initialTargetApplied = useRef(false);
   const [file,setFile] = useState<File | null>(null);
   const [photoPath,setPhotoPath] = useState('');
+  const [photoThumbnail,setPhotoThumbnail] = useState<string | null>(null);
   const [message,setMessage] = useState('');
   const [error,setError] = useState('');
   const area = isValidDimensionsCm(roomDimensions, 5000, 1000)
@@ -407,14 +538,11 @@ function RoomPlanner() {
     : undefined;
   const itemName = selectedCartItem?.nameAr ?? selectedProduct?.nameAr ?? 'قطعة مقترحة';
   useEffect(() => {
-    try {
-      const savedRoom: unknown = JSON.parse(localStorage.getItem('sukna-room') || 'null');
-      if (savedRoom && typeof savedRoom === 'object' && isValidDimensionsCm(savedRoom as RoomData, 5000, 1000)) {
-        setRoomDimensions(savedRoom as RoomData);
-        if (typeof (savedRoom as RoomData).photoPath === 'string') setPhotoPath((savedRoom as RoomData).photoPath || '');
-      }
-    } catch {
-      // Manual dimensions remain available when browser storage is blocked or invalid.
+    const savedRoom = readStoredRoomData();
+    if (savedRoom) {
+      setRoomDimensions(savedRoom);
+      setPhotoPath(savedRoom.photoPath ?? '');
+      setPhotoThumbnail(savedRoom.thumbnailDataUrl ?? null);
     }
     const refreshCart = () => setCartItems(readCartItemsFromStorage());
     refreshCart();
@@ -428,12 +556,30 @@ function RoomPlanner() {
     setMessage('');
     if (value.startsWith('cart:')) {
       const item = cartItems.find((candidate) => candidate.key === value.slice(5));
-      if (item) setItemDimensions(item.dimensions);
+      if (item) {
+        setItemDimensions(item.dimensions);
+        if (item.roomDimensions) setRoomDimensions(item.roomDimensions);
+        setPhotoPath(item.roomPhotoPath ?? '');
+        setPhotoThumbnail(item.roomPhotoThumbnail ?? null);
+        setFile(null);
+      }
       return;
     }
     if (value.startsWith('product:')) {
       const product = availableProducts.find((candidate) => candidate.id === value.slice(8));
-      if (product) setItemDimensions(getProductDimensionDefaults(product));
+      if (product) {
+        setItemDimensions(getProductDimensionDefaults(product));
+        const savedTest = readProductSpaceTest(product.id);
+        if (savedTest) {
+          setRoomDimensions(savedTest.roomDimensions);
+          setPhotoPath(savedTest.roomPhotoPath ?? '');
+          setPhotoThumbnail(savedTest.roomPhotoThumbnail ?? null);
+        } else {
+          setPhotoPath('');
+          setPhotoThumbnail(null);
+        }
+        setFile(null);
+      }
       return;
     }
     setItemDimensions({ lengthCm: 200, widthCm: 120, heightCm: 110 });
@@ -445,6 +591,9 @@ function RoomPlanner() {
       const item = cartItems.find((candidate) => candidate.key === requestedTarget.slice(5));
       if (item) {
         setItemDimensions(item.dimensions);
+        if (item.roomDimensions) setRoomDimensions(item.roomDimensions);
+        if (item.roomPhotoPath) setPhotoPath(item.roomPhotoPath);
+        if (item.roomPhotoThumbnail) setPhotoThumbnail(item.roomPhotoThumbnail);
       } else {
         setSelectedTarget('');
         setError('لم نعثر على قطعة السلة المطلوبة. اخترها من القائمة يدوياً.');
@@ -455,7 +604,15 @@ function RoomPlanner() {
     if (requestedTarget.startsWith('product:')) {
       if (productsQuery.isLoading) return;
       const product = availableProducts.find((candidate) => candidate.id === requestedTarget.slice(8));
-      if (product) setItemDimensions(getProductDimensionDefaults(product));
+      if (product) {
+        setItemDimensions(getProductDimensionDefaults(product));
+        const savedTest = readProductSpaceTest(product.id);
+        if (savedTest) {
+          setRoomDimensions(savedTest.roomDimensions);
+          setPhotoPath(savedTest.roomPhotoPath ?? '');
+          setPhotoThumbnail(savedTest.roomPhotoThumbnail);
+        }
+      }
       else {
         setSelectedTarget('');
         setError('لم نعثر على المنتج المطلوب. اختره من القائمة يدوياً.');
@@ -476,21 +633,26 @@ function RoomPlanner() {
       return;
     }
     let path = photoPath;
+    let thumbnail = photoThumbnail;
     let photoWarning = '';
     if (file) {
       try {
         path = await uploadFile(file, 'room-photo', createUpload.mutateAsync);
       } catch (err) {
+        path = '';
+        thumbnail = null;
         photoWarning = err instanceof Error ? err.message : 'تعذر رفع الصورة، لكن يمكنك حفظ القياسات يدوياً.';
       }
     }
     const room: RoomData = {
       ...roomDimensions,
       ...(path ? { photoPath: path } : {}),
+      ...(path && thumbnail && isSafeRoomThumbnail(thumbnail) ? { thumbnailDataUrl: thumbnail } : {}),
     };
     try {
       localStorage.setItem('sukna-room', JSON.stringify(room));
       setPhotoPath(path);
+      if (path) setFile(null);
     } catch {
       setError('تعذر حفظ القياسات في هذا المتصفح. فعّل مساحة التخزين أو احتفظ بها لإدخالها عند الطلب.');
       return;
@@ -504,7 +666,13 @@ function RoomPlanner() {
         if (item.key !== key) return item;
         found = true;
         saveShowroomDimensions(item.productId, itemDimensions);
-        return { ...item, dimensions: itemDimensions };
+        return {
+          ...item,
+          dimensions: itemDimensions,
+          roomDimensions: { ...roomDimensions },
+          roomPhotoPath: path || null,
+          roomPhotoThumbnail: path && thumbnail ? thumbnail : null,
+        };
       });
       if (!found) {
         setError('لم تعد القطعة المختارة موجودة في السلة. اخترها من جديد ثم احفظ القياسات.');
@@ -520,20 +688,26 @@ function RoomPlanner() {
         return;
       }
     } else if (selectedTarget.startsWith('product:') && selectedProduct) {
-      itemMessage = saveShowroomDimensions(selectedProduct.id, itemDimensions)
-        ? `حُفظت أبعاد ${selectedProduct.nameAr} لهذا المنتج لاستخدامها في السلة.`
-        : 'لم يسمح المتصفح بحفظ أبعاد المنتج افتراضياً. يمكنك تطبيقها مباشرة على قطعة من السلة.';
+      const dimensionsSaved = saveShowroomDimensions(selectedProduct.id, itemDimensions);
+      const spaceSaved = saveProductSpaceTest(selectedProduct.id, {
+        roomDimensions: { ...roomDimensions },
+        roomPhotoPath: path || null,
+        roomPhotoThumbnail: path && thumbnail ? thumbnail : null,
+      });
+      itemMessage = dimensionsSaved && spaceSaved
+        ? `حُفظت أبعاد ${selectedProduct.nameAr} وفحص المساحة والصورة لهذا المنتج لاستخدامها في السلة.`
+        : 'تعذر حفظ إعدادات المساحة لهذا المنتج في المتصفح. يمكنك تطبيق القياسات مباشرة على قطعة من السلة.';
     }
-    setMessage(`${itemMessage ? `تم حفظ قياسات المساحة. ${itemMessage}` : 'تم حفظ قياسات المساحة.'} ستظهر في ملخص الطلب وPDF ورسالة واتساب.${photoWarning ? ` ${photoWarning}` : ''}`);
+    setMessage(`${itemMessage ? `تم حفظ قياسات المساحة. ${itemMessage}` : 'تم حفظ قياسات المساحة.'} ستظهر القياسات في ملخص الطلب وPDF ورسالة واتساب.${path ? ' وأُرفقت صورة المساحة.' : ''}${photoWarning ? ` لم تُحفظ الصورة: ${photoWarning}` : ''}`);
   };
   return <AppShell><main className="mx-auto min-h-[65vh] max-w-6xl px-5 py-12 md:px-10 md:py-20">
-    <p className="arabic text-xs font-semibold tracking-widest text-[#a87943]">خطوة قبل التفصيل</p><h1 className="arabic mt-3 text-4xl font-semibold text-[#203b5e]">مساحتك، كما هي.</h1><p className="arabic mt-3 max-w-2xl leading-8 text-[#72695e]">أدخل أبعاد الغرفة وحدد قطعة لمراجعة ملاءمتها. لا تحتاج الأداة إلى كاميرا أو AR؛ إدخال القياسات والمعاينة الحية يعملان يدوياً على كل الأجهزة. القياسات تقريبية وتؤكدها الورشة قبل التصنيع.</p>
+    <p className="arabic text-xs font-semibold tracking-widest text-[#a87943]">خطوة قبل التفصيل</p><h1 className="arabic mt-3 text-4xl font-semibold text-[#203b5e]">مساحتك، كما هي.</h1><p className="arabic mt-3 max-w-2xl leading-8 text-[#72695e]">أدخل أبعاد الغرفة وحدد قطعة لمراجعة ملاءمتها. يمكنك التصوير مباشرة، أو رفع صورة، أو المتابعة بالقياسات اليدوية إذا لم تتوفر الكاميرا. القياسات والمعاينة تقديرية وتؤكدها الورشة قبل التصنيع.</p>
     <div className="mt-9 grid gap-7 lg:grid-cols-[1fr_.85fr]">
       <form onSubmit={save} className="arabic rounded-[1.8rem] border border-[#ded4c3] bg-[#fbf8f1] p-6 md:p-9">
         <h2 className="text-xl font-semibold">أبعاد الغرفة</h2>
         <div className="mt-5">
           <DimensionFields value={roomDimensions} onChange={(next) => { setRoomDimensions(next); setMessage(''); setError(''); }} idPrefix="room-space" maxCm={5000} heightMaxCm={1000} />
-          <p className="mt-2 text-xs leading-6 text-[#766b5c]">تُحفظ داخلياً بالسنتيمتر حتى عند الإدخال بالمتر. يمكنك تعديلها لاحقاً، ولا نعتمد على تشغيل الكاميرا.</p>
+          <p className="mt-2 text-xs leading-6 text-[#766b5c]">تُحفظ داخلياً بالسنتيمتر حتى عند الإدخال بالمتر. يمكنك تعديلها لاحقاً أو إدخالها يدوياً دون كاميرا.</p>
         </div>
         <div className="mt-8 rounded-2xl border border-[#d8cdbb] p-4">
           <h3 className="font-semibold">أبعاد قطعة الأثاث</h3>
@@ -548,8 +722,20 @@ function RoomPlanner() {
           <div className="mt-4"><DimensionFields value={itemDimensions} onChange={(next) => { setItemDimensions(next); setMessage(''); setError(''); }} idPrefix="furniture-space" maxCm={2000} /></div>
           <p className="mt-2 text-xs leading-6 text-[#766b5c]">تُحفظ القياسات للقطعة المحددة فقط؛ لا تنتقل تلقائياً إلى منتج آخر.</p>
         </div>
-        <div className="mt-8"><h3 className="font-semibold">صورة الغرفة <span className="font-normal text-[#80766a]">اختياري</span></h3><label className="mt-3 flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#bca98e] bg-[#f5efe3] p-5 text-center hover:bg-[#eee4d4]"><ImagePlus className="text-[#b7864a]" /><span className="mt-2 text-sm">{file?.name || (photoPath ? 'تم إرفاق صورة الغرفة' : 'اختر صورة أو افتح الكاميرا')}</span><span className="mt-1 text-xs text-[#80766a]">JPG أو PNG أو WebP · حتى 10 ميغابايت · اختياري</span><input aria-label="صورة الغرفة اختيارية" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" onChange={e => { setFile(e.target.files?.[0] || null); setError(''); }} /></label></div>
-        <p className="mt-4 rounded-xl bg-[#eee4d4] p-3 text-xs leading-6 text-[#5e594f]">إذا لم تعمل الكاميرا أو رفض الجهاز الإذن، اكتب الأبعاد يدوياً. الخريطة تتحدث مباشرة ولا تحتاج صورة أو مسحاً آلياً.</p>
+        <RoomCameraCapture
+          dimensions={roomDimensions}
+          itemName={itemName}
+          file={file}
+          thumbnailDataUrl={photoThumbnail}
+          hasSavedPhoto={Boolean(photoPath)}
+          onImageChange={(nextFile, thumbnail) => {
+            setFile(nextFile);
+            setPhotoThumbnail(thumbnail);
+            setPhotoPath('');
+            setError('');
+            setMessage('');
+          }}
+        />
         <button disabled={createUpload.isPending} className="arabic mt-6 inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-6 py-3.5 font-semibold text-white disabled:opacity-60">{createUpload.isPending ? <LoaderCircle className="animate-spin" size={17} /> : <Check size={17} />} احفظ وأكمل</button>
         {error && <p role="alert" className="arabic mt-4 text-sm text-[#a53932]">{error}</p>}
         {message && <p role="status" className="arabic mt-4 text-sm leading-6 text-[#416247]">{message}</p>}
@@ -576,7 +762,7 @@ function CartPage() {
   const [payment,setPayment] = useState<'cash'|'cliq'>('cash'); const [reference,setReference] = useState('');
   const [receipt,setReceipt] = useState<File | null>(null);
   const [roomDimensions,setRoomDimensions] = useState<RoomData | null>(null); const [notes,setNotes] = useState('');
-  const [confirmation,setConfirmation] = useState<OrderConfirmation | null>(null); const [receiptHtml,setReceiptHtml] = useState(''); const [error,setError] = useState('');
+  const [confirmation,setConfirmation] = useState<OrderConfirmationView | null>(null); const [receiptHtml,setReceiptHtml] = useState(''); const [error,setError] = useState('');
   const [pdfError,setPdfError] = useState('');
   const [submitted,setSubmitted] = useState(false); const [touched,setTouched] = useState({fullName:false,phone:false});
   const createOrder = useCreateOrder(); const upload = useCreateUploadUrl();
@@ -600,7 +786,8 @@ function CartPage() {
   const phoneError = !phone.trim() ? 'رقم التواصل مطلوب.' : 'أدخل رقم هاتف صحيحاً مع رمز الدولة عند الحاجة.';
   const formReady = fullNameValid && phoneValid && (payment === 'cash' || payment === 'cliq');
   useEffect(() => {
-    try { setCart(JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]); setRoomDimensions(JSON.parse(localStorage.getItem('sukna-room') || 'null') as RoomData | null); } catch { setCart([]); }
+    setCart(readCartItemsFromStorage());
+    setRoomDimensions(readStoredRoomData());
   }, []);
   useEffect(() => {
     if (!recoveryAttemptKey || recoveryRequested.current === recoveryAttemptKey) return;
@@ -610,8 +797,10 @@ function CartPage() {
         if (!recovered) return;
         clearCheckoutAttemptKey(checkoutAttempt);
         setRecoveryAttemptKey(null);
-        setConfirmation(recovered);
-        setReceiptHtml(buildOrderReceiptHtml(recovered));
+        const recoveredView: OrderConfirmationView = { ...recovered, roomPhotoThumbnail: readRoomThumbnailForConfirmation() };
+        setConfirmation(recoveredView);
+        setReceiptHtml(buildOrderReceiptHtml(recoveredView));
+        clearStoredRoomThumbnails();
         localStorage.removeItem('sukna-cart');
         window.dispatchEvent(new Event('sukna-cart-change'));
       },
@@ -649,8 +838,10 @@ function CartPage() {
         if (!recovered) return;
         clearCheckoutAttemptKey(checkoutAttempt);
         setRecoveryAttemptKey(null);
-        setConfirmation(recovered);
-        setReceiptHtml(buildOrderReceiptHtml(recovered));
+        const recoveredView: OrderConfirmationView = { ...recovered, roomPhotoThumbnail: readRoomThumbnailForConfirmation() };
+        setConfirmation(recoveredView);
+        setReceiptHtml(buildOrderReceiptHtml(recoveredView));
+        clearStoredRoomThumbnails();
         localStorage.removeItem('sukna-cart');
         window.dispatchEvent(new Event('sukna-cart-change'));
       },
@@ -668,20 +859,55 @@ function CartPage() {
     try {
       let path = '';
       if (receipt) path = await uploadFile(receipt,'receipt',upload.mutateAsync);
-      const payload: Omit<OrderInput, 'checkoutAttemptKey'> = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity})) };
+      const itemRoom = cart.find((item) => item.roomDimensions);
+      const orderRoomDimensions = roomDimensions ?? itemRoom?.roomDimensions ?? null;
+      const orderRoomPhotoPath = roomDimensions?.photoPath
+        ?? cart.find((item) => item.roomPhotoPath)?.roomPhotoPath
+        ?? null;
+      const payload: Omit<OrderInput, 'checkoutAttemptKey'> = {
+        fullName: fullName.trim().slice(0,120),
+        phone: phone.trim(),
+        paymentMethod: payment,
+        cliqReference: reference.trim() || null,
+        receiptPath: path || null,
+        roomPhotoPath: orderRoomPhotoPath,
+        roomDimensions: orderRoomDimensions
+          ? { lengthCm: orderRoomDimensions.lengthCm, widthCm: orderRoomDimensions.widthCm, heightCm: orderRoomDimensions.heightCm }
+          : null,
+        notes: notes.trim().slice(0,2000),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          colorNameAr: item.colorNameAr,
+          colorHex: item.colorHex,
+          thicknessMm: item.thicknessMm,
+          dimensions: item.dimensions,
+          roomDimensions: item.roomDimensions ?? null,
+          roomPhotoPath: item.roomPhotoPath ?? null,
+          notes: item.notes,
+          quantity: item.quantity,
+        })),
+      };
       const result = await createOrder.mutateAsync({data:{...payload, checkoutAttemptKey:await getCheckoutAttemptKey(payload,receipt,checkoutAttempt)}});
       clearCheckoutAttemptKey(checkoutAttempt);
       setRecoveryAttemptKey(null);
-      setConfirmation(result); localStorage.removeItem('sukna-cart'); window.dispatchEvent(new Event('sukna-cart-change'));
-      setReceiptHtml(buildOrderReceiptHtml(result));
+      const confirmationView: OrderConfirmationView = {
+        ...result,
+        roomPhotoThumbnail: roomDimensions?.thumbnailDataUrl
+          ?? cart.find((item) => item.roomPhotoThumbnail)?.roomPhotoThumbnail
+          ?? null,
+      };
+      setConfirmation(confirmationView);
+      clearStoredRoomThumbnails();
+      localStorage.removeItem('sukna-cart'); window.dispatchEvent(new Event('sukna-cart-change'));
+      setReceiptHtml(buildOrderReceiptHtml(confirmationView));
       let pdfDownloaded = true;
       try {
-        await downloadOrderPdf(result);
+        await downloadOrderPdf(confirmationView);
       } catch {
         pdfDownloaded = false;
         setPdfError('تم حفظ الطلب، لكن تعذر تنزيل PDF تلقائياً. استخدم زر تنزيل الملخص أدناه.');
       }
-      const message = formatOrderWhatsAppMessage(result, pdfDownloaded);
+      const message = formatOrderWhatsAppMessage(confirmationView, pdfDownloaded);
       if (dispatchWindow) dispatchWindow.location.replace(whatsappUrl(config?.whatsappPhone, message));
     } catch(err) { dispatchWindow?.close(); setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب. حاول مرة أخرى.'); }
   };
@@ -701,9 +927,13 @@ function CartPage() {
         <div className="flex flex-wrap items-start justify-between gap-3"><h2 id="confirmed-order-summary" className="text-xl font-semibold">ملخص الطلب</h2><span className="rounded-full bg-[#e8ddcb] px-3 py-1 text-sm">{stageLabel}</span></div>
         <p className="mt-3 text-sm text-[#5e594f]">طريقة الدفع: {confirmation.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}{confirmation.cliqReference ? ` · مرجع ${confirmation.cliqReference}` : ''}</p>
         {confirmation.roomDimensions && <p className="mt-2 text-sm text-[#5e594f]">قياسات الغرفة: {confirmation.roomDimensions.lengthCm} × {confirmation.roomDimensions.widthCm} × {confirmation.roomDimensions.heightCm} سم</p>}
+        {(confirmation.roomPhotoThumbnail || confirmation.roomPhotoUrl) && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#ded4c3] bg-white p-3">
+          {isSafeRoomThumbnail(confirmation.roomPhotoThumbnail) && <img src={confirmation.roomPhotoThumbnail} alt="لقطة مساحة الغرفة" className="h-20 w-20 rounded-lg object-cover" />}
+          <div className="text-sm"><p className="font-semibold">صورة المساحة محفوظة مع الطلب</p>{safeTemporaryRoomPhotoUrl(confirmation.roomPhotoUrl) && <a href={safeTemporaryRoomPhotoUrl(confirmation.roomPhotoUrl) ?? undefined} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">فتح الصورة الأصلية · الرابط صالح 24 ساعة</a>}</div>
+        </div>}
         <div className="mt-4 divide-y divide-[#e6ddcf]">{confirmation.items.map((item,index) => <article key={`${item.productNameAr}-${index}`} className="flex gap-4 py-4">
-          {sameOriginImageUrl(item.imageUrl) ? <img src={sameOriginImageUrl(item.imageUrl) ?? undefined} alt={item.productNameAr} className="h-24 w-24 shrink-0 rounded-xl bg-[#e9e2d6] object-cover" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#e9e2d6] text-xs text-[#766b5c]">لا توجد صورة</div>}
-          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.productNameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · القياسات {item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p><p className="mt-2 text-sm">سعر القطعة: {money(item.priceJod)} × {item.quantity} = <b>{money(item.priceJod * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
+          {sameOriginImageUrl(item.imageUrl) ? <img src={sameOriginImageUrl(item.imageUrl) ?? undefined} alt={item.productNameAr} className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-xs text-[#766b5c]">لا توجد صورة</div>}
+          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.productNameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · القياسات {item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p>{item.roomDimensions && <p className="mt-1 text-xs text-[#766b5c]">قياسات المساحة لهذه القطعة: {item.roomDimensions.lengthCm} × {item.roomDimensions.widthCm} × {item.roomDimensions.heightCm} سم</p>}<p className="mt-2 text-sm">سعر القطعة: {money(item.priceJod)} × {item.quantity} = <b>{money(item.priceJod * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}{safeTemporaryRoomPhotoUrl(item.roomPhotoUrl) && <a href={safeTemporaryRoomPhotoUrl(item.roomPhotoUrl) ?? undefined} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs underline">صورة المساحة المرتبطة بالقطعة</a>}</div>
         </article>)}</div>
         <p className="mt-4 border-t border-[#e6ddcf] pt-4 text-sm">ملاحظات للورشة: {confirmation.notes?.trim() || '—'}</p>
       </section>
@@ -717,8 +947,10 @@ function CartPage() {
     <div className="grid items-start gap-8 lg:grid-cols-[1.1fr_.9fr]">
       <section className="arabic rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7"><h2 className="text-xl font-semibold">قطعك المختارة <span className="text-sm font-normal text-[#766b5c]">({cart.length})</span></h2>
         {cart.length === 0 ? <div className="py-14 text-center"><ShoppingBag className="mx-auto text-[#b7864a]" size={32} /><p className="mt-4">سلتك فارغة حالياً.</p><Link href="/#showroom" className="mt-5 inline-block rounded-full bg-[#203b5e] px-5 py-3 text-white">اكتشف المعرض</Link></div> : <div className="mt-5 divide-y divide-[#e6ddcf]">{liveCart.map(item => <article key={item.key} className="flex gap-4 py-5">
-            {sameOriginImageUrl(item.image) ? <img src={sameOriginImageUrl(item.image) ?? undefined} alt={item.nameAr} className="h-24 w-24 shrink-0 rounded-xl bg-[#e9e2d6] object-cover" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#e9e2d6] text-xs text-[#766b5c]">لا توجد صورة</div>}<div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · ${item.thicknessMm} ملم`:''}</p></div><button type="button" onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
+            {sameOriginImageUrl(item.image) ? <img src={sameOriginImageUrl(item.image) ?? undefined} alt={item.nameAr} className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-xs text-[#766b5c]">لا توجد صورة</div>}<div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · ${item.thicknessMm} ملم`:''}</p></div><button type="button" onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
             <p className="mt-2 text-xs text-[#766b5c]">القياسات: {item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p>
+            {item.roomDimensions && <p className="mt-1 text-xs text-[#766b5c]">المساحة المرتبطة: {item.roomDimensions.lengthCm} × {item.roomDimensions.widthCm} × {item.roomDimensions.heightCm} سم</p>}
+            {isSafeRoomThumbnail(item.roomPhotoThumbnail) && <img src={item.roomPhotoThumbnail} alt={`لقطة المساحة المرتبطة بـ ${item.nameAr}`} className="mt-2 h-20 w-20 rounded-lg border border-[#e3d9ca] object-cover" />}
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" onClick={() => { setEditingDimensionsKey(item.key); setDimensionDraft(item.dimensions); setDimensionError(''); }} className="rounded-full border border-[#cdbfa8] px-3 py-1.5 text-xs hover:bg-[#eee4d4]">تعديل قياسات القطعة</button>
               <Link href={`/room-planner?cartItem=${encodeURIComponent(item.key)}`} className="rounded-full border border-[#cdbfa8] px-3 py-1.5 text-xs hover:bg-[#eee4d4]">فحصها في مخطط الغرفة</Link>
@@ -744,7 +976,10 @@ function CartPage() {
         {payment === 'cliq' && <div className="mt-4 rounded-xl bg-[#eee4d4] p-4 text-sm"><p className="font-semibold">تعليمات كليك</p><p className="mt-2 leading-6">{config?.cliqInstructionsAr || 'ستؤكد الورشة بيانات التحويل بعد استلام الطلب. لا تحول أي مبلغ قبل التأكيد.'}</p>{config?.cliqAlias && <p className="mt-2">الاسم المستعار: <b dir="ltr">{config.cliqAlias}</b></p>}<label className="mt-3 block">رقم مرجع التحويل (اختياري)<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#cdbfa8] bg-[#fffdf8] px-3" /></label>
           <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#ad997c] p-3"><Upload size={16} />{receipt?.name || 'إرفاق صورة إيصال كليك (اختياري)'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceipt(e.target.files?.[0] || null)} className="sr-only" /></label>
         </div>}
-        {roomDimensions && <div className="mt-4 rounded-xl border border-[#d8cdbb] p-3 text-sm">قياسات الغرفة المرفقة: {roomDimensions.lengthCm} × {roomDimensions.widthCm} × {roomDimensions.heightCm} سم</div>}
+        {roomDimensions && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[#d8cdbb] p-3 text-sm">
+          {isSafeRoomThumbnail(roomDimensions.thumbnailDataUrl) && <img src={roomDimensions.thumbnailDataUrl} alt="لقطة مساحة الغرفة" className="h-20 w-20 rounded-lg object-cover" />}
+          <div><p>قياسات الغرفة المرفقة: {roomDimensions.lengthCm} × {roomDimensions.widthCm} × {roomDimensions.heightCm} سم</p><p className="mt-1 text-xs text-[#766b5c]">{roomDimensions.photoPath ? 'صورة الغرفة محفوظة مع بيانات الطلب.' : 'لا توجد صورة مرفقة؛ يمكنك الإكمال بالقياسات فقط.'}</p></div>
+        </div>}
         <label className="mt-4 block text-sm">ملاحظات للورشة<textarea maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" placeholder="أي تفاصيل إضافية تساعدنا في تنفيذ طلبك" /></label>
         <div className="mt-6 border-t border-[#e3d9ca] pt-5"><div className="flex justify-between text-sm"><span>المجموع التقديري</span><b className="text-lg">{money(total)}</b></div><p className="mt-2 text-xs leading-5 text-[#766b5c]">السعر النهائي يؤكد بعد مراجعة قياسات وتفاصيل القطعة من الورشة.</p></div>
         {stockProblems&&<p role="alert" className="mt-4 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]">تغيّر توفر قطعة في السلة أو نفدت كميتها. أزل القطعة أو عدّل الكمية قبل إرسال الطلب.</p>}
@@ -756,8 +991,12 @@ function CartPage() {
   </main></AppShell>;
 }
 function escapeHtml(value: string) { return value.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch] || ch)); }
-function buildOrderReceiptHtml(order: OrderConfirmation) {
-  return `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(order.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px;justify-content:space-between}img{width:110px;height:90px;object-fit:cover}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(order.fullName)}</p><p>رقم التواصل: ${escapeHtml(order.phone)}</p><p>طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}</p>${order.items.map(item => `<div class="line">${sameOriginImageUrl(item.imageUrl) ? `<img src="${escapeHtml(sameOriginImageUrl(item.imageUrl) || '')}" alt="${escapeHtml(item.productNameAr)}">` : ''}<span><b>${escapeHtml(item.productNameAr)}</b><br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm ? `${item.thicknessMm} ملم` : 'حسب تحديد الورشة'} · القياسات ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.priceJod)} · مجموع القطعة ${money(item.priceJod * item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes || '—')}</small></span></div>`).join('')}<h2>المجموع الكلي: ${money(order.grandTotalJod)}</h2>${order.roomDimensions ? `<p>قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم</p>` : ''}<p>ملاحظات للورشة: ${escapeHtml(order.notes || '—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
+function buildOrderReceiptHtml(order: OrderConfirmationView) {
+  const roomThumbnail = isSafeRoomThumbnail(order.roomPhotoThumbnail)
+    ? `<img class="room-photo" src="${order.roomPhotoThumbnail}" alt="لقطة مساحة الغرفة">`
+    : '';
+  const roomPhotoUrl = safeTemporaryRoomPhotoUrl(order.roomPhotoUrl);
+  return `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(order.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px;justify-content:space-between}.line img{width:110px;height:110px;object-fit:contain;background:#fff}.room-photo{width:220px;height:150px;object-fit:contain;background:#fff;border:1px solid #ddd;border-radius:8px}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(order.fullName)}</p><p>رقم التواصل: ${escapeHtml(order.phone)}</p><p>طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}</p>${order.roomDimensions ? `<p>قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم</p>` : ''}${roomThumbnail}<p>${roomPhotoUrl ? `<a href="${escapeHtml(roomPhotoUrl)}" target="_blank" rel="noopener">فتح صورة الغرفة الأصلية · رابط مؤقت 24 ساعة</a>` : order.roomPhotoUrl ? 'تعذر تجهيز رابط الصورة الأصلية؛ اللقطة المصغرة مرفقة.' : 'لا توجد صورة مساحة مرفقة.'}</p>${order.items.map(item => { const image = sameOriginImageUrl(item.imageUrl); const spacePhoto = safeTemporaryRoomPhotoUrl(item.roomPhotoUrl); return `<div class="line">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(item.productNameAr)}">` : ''}<span><b>${escapeHtml(item.productNameAr)}</b><br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm ? `${item.thicknessMm} ملم` : 'حسب تحديد الورشة'} · القياسات ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}${item.roomDimensions ? `<br>قياسات المساحة المرتبطة: ${item.roomDimensions.lengthCm} × ${item.roomDimensions.widthCm} × ${item.roomDimensions.heightCm} سم` : ''}<br>سعر القطعة ${money(item.priceJod)} · مجموع القطعة ${money(item.priceJod * item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes || '—')}${spacePhoto ? `<br><a href="${escapeHtml(spacePhoto)}" target="_blank" rel="noopener">فتح صورة المساحة المرتبطة</a>` : ''}</small></span></div>`; }).join('')}<h2>المجموع الكلي: ${money(order.grandTotalJod)}</h2><p>ملاحظات للورشة: ${escapeHtml(order.notes || '—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
 }
 
 function TrackingPage() {
@@ -898,7 +1137,7 @@ function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,sta
     sheetWindow.document.close();
   };
   return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> ورقة الإنتاج · طباعة / PDF</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
-     <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><img src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg object-cover"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · {item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
+     <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><img src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg bg-white object-contain"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · {item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.orderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
     {(order.roomDimensions || order.roomPhotoPath) && <div className="mt-3 rounded-lg border p-3 text-sm">{order.roomDimensions && <p>قياس الغرفة: {order.roomDimensions.lengthCm} × {order.roomDimensions.widthCm} × {order.roomDimensions.heightCm} سم</p>}{order.roomPhotoPath && <a className="mt-2 inline-block underline" href={order.roomPhotoPath} target="_blank" rel="noreferrer">فتح صورة / فيديو المساحة</a>}</div>}
     {order.notes&&<p className="mt-3 rounded-lg bg-[#eee8dd] p-3 text-sm"><b>ملاحظات:</b> {order.notes}</p>}
@@ -908,15 +1147,52 @@ function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,sta
 function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:ProductInput;setForm:(form:ProductInput)=>void;editing:boolean;onClose:()=>void;onSubmit:(e:FormEvent,swatches:ProductInput['swatches'],thicknessOptionsMm:number[])=>void;busy:boolean}) {
   const upload = useCreateUploadUrl();
   const [uploadError,setUploadError] = useState('');
+  const [processingImages,setProcessingImages] = useState(false);
+  const imagePreviews = useRef(new Map<string,string>());
+  useEffect(() => () => {
+    for (const previewUrl of imagePreviews.current.values()) URL.revokeObjectURL(previewUrl);
+    imagePreviews.current.clear();
+  }, []);
   const addImages = async (files: FileList | null) => {
     if (!files) return;
     setUploadError('');
+    const selectedFiles = Array.from(files);
+    const existingImages = [...(form.images ?? [])];
+    const availableSlots = Math.max(0, 12 - existingImages.length);
+    if (!availableSlots) {
+      setUploadError('وصلت إلى الحد الأقصى: 12 صورة لهذا المنتج.');
+      return;
+    }
+    if (selectedFiles.length > availableSlots) {
+      setUploadError(`يمكن حفظ 12 صورة كحد أقصى؛ سيتم رفع أول ${availableSlots} صورة فقط.`);
+    }
+    setProcessingImages(true);
+    let nextForm = { ...form, images: existingImages };
     try {
-      const images=[...(form.images ?? [])];
-      for (const file of Array.from(files).slice(0,12-images.length)) images.push(await uploadFile(file,'product-image',upload.mutateAsync));
-      setForm({...form,images,imageUrl:form.imageUrl || images[0] || null});
-      setImageList(images.join(', '));
-    } catch { setUploadError('تعذر رفع الصور. تحقق من حجمها وصلاحيات التخزين.'); }
+      for (const file of selectedFiles.slice(0, availableSlots)) {
+        let previewUrl: string | null = null;
+        try {
+          const imagePath = await uploadFile(file, 'product-image', upload.mutateAsync, (preparedFile) => {
+            previewUrl = URL.createObjectURL(preparedFile);
+          });
+          const images = [...(nextForm.images ?? []), imagePath];
+          if (previewUrl) {
+            imagePreviews.current.set(imagePath, previewUrl);
+            previewUrl = null;
+          }
+          nextForm = { ...nextForm, images, imageUrl: nextForm.imageUrl || images[0] || null };
+          setForm(nextForm);
+          setImageList(images.join(', '));
+        } catch (error) {
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          throw error;
+        }
+      }
+    } catch (error) {
+      setUploadError(productUploadErrorMessage(error));
+    } finally {
+      setProcessingImages(false);
+    }
   };
   const [swatchLines,setSwatchLines] = useState(form.swatches.map(s=>`${s.nameAr} | ${s.hex} | ${s.finish}`).join('\n'));
   const [swatchError,setSwatchError] = useState('');
@@ -924,6 +1200,10 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
   const [thicknessError,setThicknessError] = useState('');
   const [imageList,setImageList] = useState((form.images||[]).join(', '));
   const submit = (e:FormEvent) => {
+    if (processingImages || upload.isPending) {
+      e.preventDefault();
+      return;
+    }
     const lines = swatchLines.split('\n').map(line=>line.trim()).filter(Boolean);
     const swatches = lines.map((line,index)=>{
       const [nameAr='',hex='',finish=''] = line.split('|').map(part=>part.trim());
@@ -941,11 +1221,14 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
     setThicknessError('');
     onSubmit(e,swatches,thicknessOptions);
   };
+  const previewImages = [...new Set(form.images ?? [])];
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#182b40]/65 p-0 sm:items-center sm:p-5"><form onSubmit={submit} className="arabic max-h-[94dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-[#f8f4eb] p-6 shadow-xl sm:rounded-3xl md:p-8">
-    <div className="flex items-center justify-between"><h2 className="text-2xl font-semibold">{editing?'تعديل قطعة':'إضافة قطعة جديدة'}</h2><button type="button" onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb]"><X/></button></div>
-    <label className="mt-5 block rounded-xl border border-dashed border-[#bca98e] p-4 text-sm">رفع صور المنتج إلى المتجر (حتى 12 صورة)<input disabled={upload.isPending} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(e) => void addImages(e.target.files)} className="mt-2 block w-full" /></label>
-    {upload.isPending && <p role="status" className="mt-2 text-sm">جارٍ رفع الصور…</p>}
+    <div className="flex items-center justify-between"><h2 className="text-2xl font-semibold">{editing?'تعديل قطعة':'إضافة قطعة جديدة'}</h2><button type="button" disabled={processingImages} onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb] disabled:opacity-50"><X/></button></div>
+    <label className="mt-5 block rounded-xl border border-dashed border-[#bca98e] p-4 text-sm">رفع صور المنتج إلى المتجر (حتى 12 صورة، 15 ميغابايت قبل الضغط)<input disabled={upload.isPending || processingImages} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(e) => { const files = e.currentTarget.files; void addImages(files); e.currentTarget.value = ''; }} className="mt-2 block w-full" /></label>
+    {(upload.isPending || processingImages) && <p role="status" className="mt-2 text-sm">جارٍ ضغط الصور ورفعها إلى مساحة التخزين…</p>}
     {uploadError && <p role="alert" className="mt-2 text-sm text-[#a53932]">{uploadError}</p>}
+    {previewImages.length > 0 && <div aria-label="معاينة صور المنتج" className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">{previewImages.map((image,index) => <figure key={`${image}-${index}`} className="aspect-square overflow-hidden rounded-xl border border-[#e1d7c7] bg-white"><img src={imagePreviews.current.get(image) ?? image} alt={`معاينة ${index + 1} من صور المنتج`} loading="lazy" decoding="async" className="h-full w-full bg-white object-contain" /></figure>)}</div>}
+    <fieldset disabled={processingImages} className="contents">
     <div className="mt-5 grid gap-4 sm:grid-cols-2">
       <label className="text-sm">الاسم بالعربية<input required minLength={2} maxLength={100} value={form.nameAr} onChange={e=>setForm({...form,nameAr:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
       <label className="text-sm">معرّف الرابط<input required pattern="[a-z0-9-]+" minLength={2} maxLength={80} dir="ltr" value={form.slug} onChange={e=>setForm({...form,slug:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/></label>
@@ -964,7 +1247,8 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
     {swatchError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{swatchError}</p>}
      {thicknessError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{thicknessError}</p>}
     <div className="mt-4 flex flex-wrap gap-5 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.available} onChange={e=>setForm({...form,available:e.target.checked})}/>متاح للطلب</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.visible} onChange={e=>setForm({...form,visible:e.target.checked})}/>ظاهر في المعرض</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={e=>setForm({...form,featured:e.target.checked})}/>اختيار الورشة</label></div>
-    <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-full border border-[#cfc2af] px-5 py-3">إلغاء</button><button disabled={busy} className="rounded-full bg-[#203b5e] px-6 py-3 text-white disabled:opacity-50">{busy?'جارٍ الحفظ…':'حفظ القطعة'}</button></div>
+    </fieldset>
+     <div className="mt-6 flex justify-end gap-3"><button type="button" disabled={processingImages} onClick={onClose} className="rounded-full border border-[#cfc2af] px-5 py-3 disabled:opacity-50">إلغاء</button><button disabled={busy || processingImages || upload.isPending} className="rounded-full bg-[#203b5e] px-6 py-3 text-white disabled:opacity-50">{processingImages?'جارٍ رفع الصور…':busy?'جارٍ الحفظ…':'حفظ القطعة'}</button></div>
   </form></div>;
 }
 function AdminSkeleton(){return <div className="animate-pulse space-y-3">{[1,2,3].map(i=><div key={i} className="h-28 rounded-2xl bg-[#e2d9ca]"/> )}</div>}

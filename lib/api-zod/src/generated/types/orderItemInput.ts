@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderItemInputDimensions } from './orderItemInputDimensions';
+import type { OrderItemInputRoomDimensions } from './orderItemInputRoomDimensions';
 
 export interface OrderItemInput {
   /**
@@ -24,6 +25,13 @@ export interface OrderItemInput {
      */
   thicknessMm?: number | null;
   dimensions: OrderItemInputDimensions;
+  /** @nullable */
+  roomDimensions?: OrderItemInputRoomDimensions;
+  /**
+     * @maxLength 300
+     * @nullable
+     */
+  roomPhotoPath?: string | null;
   /** @maxLength 1000 */
   notes?: string;
   /**

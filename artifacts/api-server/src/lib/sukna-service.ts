@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { RequestHandler } from "express";
-import { db, suknaOrders, suknaUploadCleanupRuns, suknaUploads } from "@workspace/db";
+import { db, suknaOrderItems, suknaOrders, suknaUploadCleanupRuns, suknaUploads } from "@workspace/db";
 import { logger } from "./logger";
 import { ShopError } from "./errors";
 import { requireAdmin } from "./admin-auth";
@@ -69,6 +69,13 @@ export async function previewUploadCleanup(graceDays: number, limit: number): Pr
       ));
     for (const reference of references) {
       if (reference.receiptPath) referencedPaths.add(reference.receiptPath);
+      if (reference.roomPhotoPath) referencedPaths.add(reference.roomPhotoPath);
+    }
+    const itemReferences = await db
+      .select({ roomPhotoPath: suknaOrderItems.roomPhotoPath })
+      .from(suknaOrderItems)
+      .where(inArray(suknaOrderItems.roomPhotoPath, objectPaths));
+    for (const reference of itemReferences) {
       if (reference.roomPhotoPath) referencedPaths.add(reference.roomPhotoPath);
     }
   }

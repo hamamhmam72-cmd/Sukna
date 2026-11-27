@@ -22,6 +22,8 @@ export interface OrderConfirmation {
   /** @nullable */
   roomDimensions: OrderConfirmationRoomDimensions;
   /** @nullable */
+  roomPhotoUrl: string | null;
+  /** @nullable */
   notes: string | null;
   grandTotalJod: number;
   createdAt: Date;

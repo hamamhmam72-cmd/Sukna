@@ -2,6 +2,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import { Router, type IRouter, type RequestHandler } from "express";
 import {
   db,
+  suknaOrderItems,
   suknaOrders,
   suknaProductImages,
   suknaProducts,
@@ -93,7 +94,15 @@ router.get(
       .from(suknaOrders)
       .where(or(eq(suknaOrders.receiptPath, objectPath), eq(suknaOrders.roomPhotoPath, objectPath)))
       .limit(1);
-    if (!reference) throw new ShopError(404, "الملف غير موجود.");
+    let itemReference: { id: string } | undefined;
+    if (!reference) {
+      [itemReference] = await db
+        .select({ id: suknaOrderItems.id })
+        .from(suknaOrderItems)
+        .where(eq(suknaOrderItems.roomPhotoPath, objectPath))
+        .limit(1);
+    }
+    if (!reference && !itemReference) throw new ShopError(404, "الملف غير موجود.");
     const signedUrl = await getObjectReadUrl(objectPath);
     res.set("Cache-Control", "private, no-store");
     res.redirect(302, signedUrl);

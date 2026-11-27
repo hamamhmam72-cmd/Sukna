@@ -18,6 +18,7 @@ export const ProductCategory = {
   'bedroom-sets': 'bedroom-sets',
   wardrobes: 'wardrobes',
   'shoe-cabinets': 'shoe-cabinets',
+  shelves: 'shelves',
 } as const;
 
 export type ProductStage = typeof ProductStage[keyof typeof ProductStage];
@@ -236,6 +237,27 @@ export type OrderItemInputDimensions = {
   heightCm: number;
 };
 
+/**
+ * @nullable
+ */
+export type OrderItemInputRoomDimensions = {
+  /**
+     * @minimum 1
+     * @maximum 5000
+     */
+  lengthCm: number;
+  /**
+     * @minimum 1
+     * @maximum 5000
+     */
+  widthCm: number;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     */
+  heightCm: number;
+} | null;
+
 export interface OrderItemInput {
   /**
      * @minLength 1
@@ -253,6 +275,13 @@ export interface OrderItemInput {
      */
   thicknessMm?: number | null;
   dimensions: OrderItemInputDimensions;
+  /** @nullable */
+  roomDimensions?: OrderItemInputRoomDimensions;
+  /**
+     * @maxLength 300
+     * @nullable
+     */
+  roomPhotoPath?: string | null;
   /** @maxLength 1000 */
   notes?: string;
   /**
@@ -361,11 +390,24 @@ export type OrderConfirmationItemsItemDimensions = {
   heightCm: number;
 };
 
+/**
+ * @nullable
+ */
+export type OrderConfirmationItemsItemRoomDimensions = {
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+} | null;
+
 export type OrderConfirmationItemsItem = {
   productNameAr: string;
   colorNameAr: string;
   colorHex: string;
   dimensions: OrderConfirmationItemsItemDimensions;
+  /** @nullable */
+  roomDimensions: OrderConfirmationItemsItemRoomDimensions;
+  /** @nullable */
+  roomPhotoUrl: string | null;
   notes: string;
   woodTypeAr: string;
   /** @nullable */
@@ -396,6 +438,8 @@ export interface OrderConfirmation {
   cliqReference: string | null;
   /** @nullable */
   roomDimensions: OrderConfirmationRoomDimensions;
+  /** @nullable */
+  roomPhotoUrl: string | null;
   /** @nullable */
   notes: string | null;
   grandTotalJod: number;
@@ -542,6 +586,15 @@ export type AdminOrderItemsItemDimensions = {
   heightCm: number;
 };
 
+/**
+ * @nullable
+ */
+export type AdminOrderItemsItemRoomDimensions = {
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+} | null;
+
 export type AdminOrderItemsItem = {
   productId: string;
   productNameAr: string;
@@ -549,6 +602,10 @@ export type AdminOrderItemsItem = {
   colorHex: string;
   dimensionsText: string;
   dimensions: AdminOrderItemsItemDimensions;
+  /** @nullable */
+  roomDimensions: AdminOrderItemsItemRoomDimensions;
+  /** @nullable */
+  roomPhotoPath: string | null;
   notes: string;
   priceJod: number;
   quantity: number;

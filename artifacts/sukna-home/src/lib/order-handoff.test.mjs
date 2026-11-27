@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildOrderPdfSections, sameOriginImageUrl } from "./order-pdf.ts";
 import { formatOrderWhatsAppMessage, normalizedWhatsappPhone, whatsappUrl } from "./order-whatsapp.ts";
+import { roomCameraErrorMessage, safeTemporaryRoomPhotoUrl } from "./room-photo.ts";
 
 const confirmation = {
   orderId: "SK-1234567890",
@@ -11,6 +12,7 @@ const confirmation = {
   paymentMethod: "cliq",
   cliqReference: "CLIQ-123",
   roomDimensions: { lengthCm: 400, widthCm: 350, heightCm: 280 },
+  roomPhotoUrl: null,
   notes: "يرجى الاتصال قبل التوصيل",
   grandTotalJod: 245.5,
   createdAt: "2026-11-27T10:00:00.000Z",
@@ -20,6 +22,8 @@ const confirmation = {
       colorNameAr: "جوزي",
       colorHex: "#72543A",
       dimensions: { lengthCm: 200, widthCm: 160, heightCm: 45 },
+      roomDimensions: null,
+      roomPhotoUrl: null,
       notes: "درجان جانبيان",
       woodTypeAr: "خشب زان",
       thicknessMm: 18,
@@ -32,6 +36,8 @@ const confirmation = {
       colorNameAr: "عسلي",
       colorHex: "#A87943",
       dimensions: { lengthCm: 50, widthCm: 45, heightCm: 55 },
+      roomDimensions: null,
+      roomPhotoUrl: null,
       notes: "",
       woodTypeAr: "خشب MDF",
       thicknessMm: null,
@@ -110,4 +116,35 @@ test("WhatsApp links use one normalized store destination and prefill manual PDF
   assert.match(message, /الاسم الثلاثي: محمد أحمد خالد/);
   assert.match(message, /طريقة الدفع: كليك/);
   assert.match(message, /245\.50 د\.أ/);
+});
+
+test("room snapshot is embedded in the PDF and shared through a short-lived storage link", () => {
+  const snapshot = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==";
+  const roomUrl = "https://storage.googleapis.com/sukna-private/room.jpg?X-Goog-Signature=example";
+  const order = {
+    ...confirmation,
+    roomPhotoUrl: roomUrl,
+    roomPhotoThumbnail: snapshot,
+    items: [{
+      ...confirmation.items[0],
+      roomDimensions: { lengthCm: 400, widthCm: 350, heightCm: 280 },
+      roomPhotoUrl: roomUrl,
+    }],
+  };
+  const sections = buildOrderPdfSections(order, "https://sukna.example");
+  assert.equal(sections.filter((section) => section.type === "image").length, 2);
+  assert.ok(sections.some((section) => section.type === "image" && section.url === snapshot));
+  assert.match(formatOrderWhatsAppMessage(order, true, "https://sukna.example"), /رابط خاص مؤقت لمدة 24 ساعة/);
+  assert.match(formatOrderWhatsAppMessage(order, true, "https://sukna.example"), /storage\.googleapis\.com/);
+  const noShareLink = { ...order, roomPhotoUrl: null, items: [{ ...order.items[0], roomPhotoUrl: null }] };
+  assert.match(formatOrderWhatsAppMessage(noShareLink, true, "https://sukna.example"), /لقطة مساحة الغرفة مرفقة داخل PDF/);
+  assert.equal(safeTemporaryRoomPhotoUrl(roomUrl), roomUrl);
+  assert.equal(safeTemporaryRoomPhotoUrl("https://attacker.example/room.jpg"), null);
+});
+
+test("camera errors explain gallery and manual alternatives in Arabic", () => {
+  const error = roomCameraErrorMessage(new DOMException("blocked", "NotAllowedError"));
+  assert.match(error, /HTTPS|نافذة كاملة/);
+  assert.match(error, /المعرض/);
+  assert.match(error, /القياسات يدوياً/);
 });

@@ -46,7 +46,7 @@ export const listProductsQueryQMax = 80;
 
 
 export const ListProductsQueryParams = zod.object({
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']).optional(),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']).optional(),
   "q": zod.coerce.string().max(listProductsQueryQMax).optional()
 })
 
@@ -75,7 +75,7 @@ export const ListProductsResponseItem = zod.object({
   "id": zod.string(),
   "slug": zod.string(),
   "nameAr": zod.string(),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "descriptionAr": zod.string(),
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(listProductsResponseImagesItemMax)),
@@ -136,7 +136,7 @@ export const GetProductResponse = zod.object({
   "id": zod.string(),
   "slug": zod.string(),
   "nameAr": zod.string(),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "descriptionAr": zod.string(),
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(getProductResponseImagesItemMax)),
@@ -187,14 +187,14 @@ export const getShowroomSummaryResponseFeaturedProductsItemSwatchesItemFinishMax
 export const GetShowroomSummaryResponse = zod.object({
   "productCount": zod.int(),
   "categoryCounts": zod.array(zod.object({
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "count": zod.int()
 })),
   "featuredProducts": zod.array(zod.object({
   "id": zod.string(),
   "slug": zod.string(),
   "nameAr": zod.string(),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "descriptionAr": zod.string(),
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(getShowroomSummaryResponseFeaturedProductsItemImagesItemMax)),
@@ -257,6 +257,14 @@ export const createOrderBodyItemsItemDimensionsWidthCmMax = 2000;
 
 export const createOrderBodyItemsItemDimensionsHeightCmMax = 2000;
 
+export const createOrderBodyItemsItemRoomDimensionsLengthCmMax = 5000;
+
+export const createOrderBodyItemsItemRoomDimensionsWidthCmMax = 5000;
+
+export const createOrderBodyItemsItemRoomDimensionsHeightCmMax = 1000;
+
+export const createOrderBodyItemsItemRoomPhotoPathMax = 300;
+
 export const createOrderBodyItemsItemNotesMax = 1000;
 
 export const createOrderBodyItemsItemQuantityMax = 10;
@@ -289,6 +297,12 @@ export const CreateOrderBody = zod.object({
   "widthCm": zod.number().min(1).max(createOrderBodyItemsItemDimensionsWidthCmMax),
   "heightCm": zod.number().min(1).max(createOrderBodyItemsItemDimensionsHeightCmMax)
 }),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number().min(1).max(createOrderBodyItemsItemRoomDimensionsLengthCmMax),
+  "widthCm": zod.number().min(1).max(createOrderBodyItemsItemRoomDimensionsWidthCmMax),
+  "heightCm": zod.number().min(1).max(createOrderBodyItemsItemRoomDimensionsHeightCmMax)
+}).nullish(),
+  "roomPhotoPath": zod.string().max(createOrderBodyItemsItemRoomPhotoPathMax).nullish(),
   "notes": zod.string().max(createOrderBodyItemsItemNotesMax).optional(),
   "quantity": zod.int().min(1).max(createOrderBodyItemsItemQuantityMax)
 })).min(1).max(createOrderBodyItemsMax)
@@ -304,6 +318,12 @@ export const CreateOrderResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}).nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.int().nullable(),
@@ -322,6 +342,7 @@ export const CreateOrderResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }).nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "grandTotalJod": zod.number(),
   "createdAt": zod.coerce.date()
@@ -346,6 +367,12 @@ export const RecoverOrderResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}).nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "woodTypeAr": zod.string(),
   "thicknessMm": zod.int().nullable(),
@@ -364,6 +391,7 @@ export const RecoverOrderResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }).nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "grandTotalJod": zod.number(),
   "createdAt": zod.coerce.date()
@@ -507,6 +535,12 @@ export const GetAdminDashboardResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}).nullable(),
+  "roomPhotoPath": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
@@ -553,6 +587,12 @@ export const ListAdminOrdersResponseItem = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}).nullable(),
+  "roomPhotoPath": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
@@ -608,6 +648,12 @@ export const UpdateOrderStageResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}).nullable(),
+  "roomPhotoPath": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
@@ -649,7 +695,7 @@ export const ListAdminProductsResponseItem = zod.object({
   "id": zod.string(),
   "slug": zod.string(),
   "nameAr": zod.string(),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "descriptionAr": zod.string(),
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(listAdminProductsResponseImagesItemMax)),
@@ -722,7 +768,7 @@ export const createProductBodySwatchesMax = 20;
 export const CreateProductBody = zod.object({
   "slug": zod.string().min(createProductBodySlugMin).max(createProductBodySlugMax).regex(createProductBodySlugRegExp),
   "nameAr": zod.string().min(createProductBodyNameArMin).max(createProductBodyNameArMax),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "descriptionAr": zod.string().max(createProductBodyDescriptionArMax),
   "imageUrl": zod.string().nullish(),
   "images": zod.array(zod.string().max(createProductBodyImagesItemMax)).max(createProductBodyImagesMax).optional(),
@@ -769,7 +815,7 @@ export const CreateProductResponse = zod.object({
   "id": zod.string(),
   "slug": zod.string(),
   "nameAr": zod.string(),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "descriptionAr": zod.string(),
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(createProductResponseImagesItemMax)),
@@ -849,7 +895,7 @@ export const updateProductBodySwatchesMax = 20;
 export const UpdateProductBody = zod.object({
   "slug": zod.string().min(updateProductBodySlugMin).max(updateProductBodySlugMax).regex(updateProductBodySlugRegExp).optional(),
   "nameAr": zod.string().min(updateProductBodyNameArMin).max(updateProductBodyNameArMax).optional(),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']).optional(),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']).optional(),
   "descriptionAr": zod.string().max(updateProductBodyDescriptionArMax).optional(),
   "imageUrl": zod.string().nullish(),
   "images": zod.array(zod.string().max(updateProductBodyImagesItemMax)).max(updateProductBodyImagesMax).optional(),
@@ -896,7 +942,7 @@ export const UpdateProductResponse = zod.object({
   "id": zod.string(),
   "slug": zod.string(),
   "nameAr": zod.string(),
-  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets']),
+  "category": zod.enum(['beds', 'desks', 'bedroom-sets', 'wardrobes', 'shoe-cabinets', 'shelves']),
   "descriptionAr": zod.string(),
   "imageUrl": zod.string().nullable(),
   "images": zod.array(zod.string().max(updateProductResponseImagesItemMax)),
