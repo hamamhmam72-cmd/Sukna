@@ -500,7 +500,14 @@ export const GetAdminDashboardResponse = zod.object({
   "productId": zod.string(),
   "productNameAr": zod.string(),
   "colorNameAr": zod.string(),
+  "colorHex": zod.string(),
   "dimensionsText": zod.string(),
+  "dimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}),
+  "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable(),
@@ -539,7 +546,14 @@ export const ListAdminOrdersResponseItem = zod.object({
   "productId": zod.string(),
   "productNameAr": zod.string(),
   "colorNameAr": zod.string(),
+  "colorHex": zod.string(),
   "dimensionsText": zod.string(),
+  "dimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}),
+  "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable(),
@@ -587,7 +601,14 @@ export const UpdateOrderStageResponse = zod.object({
   "productId": zod.string(),
   "productNameAr": zod.string(),
   "colorNameAr": zod.string(),
+  "colorHex": zod.string(),
   "dimensionsText": zod.string(),
+  "dimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}),
+  "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable(),

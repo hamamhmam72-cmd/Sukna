@@ -536,11 +536,20 @@ export type AdminOrderRoomDimensions = {
   heightCm?: number;
 } | null;
 
+export type AdminOrderItemsItemDimensions = {
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+};
+
 export type AdminOrderItemsItem = {
   productId: string;
   productNameAr: string;
   colorNameAr: string;
+  colorHex: string;
   dimensionsText: string;
+  dimensions: AdminOrderItemsItemDimensions;
+  notes: string;
   priceJod: number;
   quantity: number;
   /** @nullable */

@@ -1105,7 +1105,21 @@ components:
                 type: string
               colorNameAr:
                 type: string
+              colorHex:
+                type: string
               dimensionsText:
+                type: string
+              dimensions:
+                type: object
+                properties:
+                  lengthCm:
+                    type: number
+                  widthCm:
+                    type: number
+                  heightCm:
+                    type: number
+                required: [lengthCm, widthCm, heightCm]
+              notes:
                 type: string
               priceJod:
                 type: number
@@ -1117,7 +1131,7 @@ components:
                 type: string
               thicknessMm:
                 type: ["number", "null"]
-            required: [productId, productNameAr, colorNameAr, dimensionsText, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
+            required: [productId, productNameAr, colorNameAr, colorHex, dimensionsText, dimensions, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
         grandTotalJod:
           type: number
         stage:

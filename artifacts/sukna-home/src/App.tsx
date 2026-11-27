@@ -6,7 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { ClearanceCheck } from '@/components/clearance-check';
 import { DimensionFields, isValidDimensionsCm, RoomSpacePreview, type DimensionsCm } from '@/components/dimension-tools';
-import { downloadOrderPdf } from '@/lib/order-pdf';
+import { buildProductionSheetHtml, downloadOrderPdf } from '@/lib/order-pdf';
 import { DEFAULT_WHATSAPP_PHONE, formatOrderWhatsAppMessage, whatsappUrl } from '@/lib/order-whatsapp';
 import { ShowroomGuard } from '@/components/showroom/ShowroomGuard';
 import { readShowroomPreferences, saveShowroomDimensions, saveShowroomFinish } from '@/components/showroom/palette';
@@ -887,8 +887,17 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
 
 function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,stage:OrderStage)=>void}) {
   const stage=order.stage;
-  const printSpec = () => { const w=window.open('','_blank'); if(!w)return; w.document.write(`<html dir="rtl"><meta charset="utf-8"><title>مواصفات طلب ${escapeHtml(order.orderId)}</title><style>body{font:16px Arial;padding:36px;color:#203b5e}h1{border-bottom:2px solid #c99a61;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{border:1px solid #bbb;padding:12px;text-align:right}small{color:#666}</style><h1>مواصفات الورشة · سكنى هوم</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>العميل: ${escapeHtml(order.fullName)} · ${escapeHtml(order.phone)}</p><table><tr><th>القطعة</th><th>المقاس</th><th>اللون</th><th>الخشب</th><th>عدد</th></tr>${order.items.map(i=>`<tr><td>${escapeHtml(i.productNameAr)}</td><td>${escapeHtml(i.dimensionsText)}</td><td>${escapeHtml(i.colorNameAr)}</td><td>${escapeHtml(i.woodTypeAr)} ${i.thicknessMm||''} ملم</td><td>${i.quantity}</td></tr>`).join('')}</table><p>ملاحظات: ${escapeHtml(order.notes||'—')}</p><p>قياس الغرفة: ${order.roomDimensions?`${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`:'غير مرفق'}</p><script>window.print()</script></html>`); w.document.close(); };
-  return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> مواصفات الورشة</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
+  const printSpec = () => {
+    const sheetWindow = window.open('', '_blank');
+    if (!sheetWindow) {
+      window.alert('يرجى السماح بالنوافذ المنبثقة لفتح ورقة الإنتاج.');
+      return;
+    }
+    sheetWindow.document.open();
+    sheetWindow.document.write(buildProductionSheetHtml(order));
+    sheetWindow.document.close();
+  };
+  return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> ورقة الإنتاج · طباعة / PDF</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
      <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><img src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg object-cover"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · {item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.orderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
     {(order.roomDimensions || order.roomPhotoPath) && <div className="mt-3 rounded-lg border p-3 text-sm">{order.roomDimensions && <p>قياس الغرفة: {order.roomDimensions.lengthCm} × {order.roomDimensions.widthCm} × {order.roomDimensions.heightCm} سم</p>}{order.roomPhotoPath && <a className="mt-2 inline-block underline" href={order.roomPhotoPath} target="_blank" rel="noreferrer">فتح صورة / فيديو المساحة</a>}</div>}

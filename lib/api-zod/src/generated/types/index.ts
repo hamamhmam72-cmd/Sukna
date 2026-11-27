@@ -12,6 +12,7 @@ export * from './adminDashboardStagesItem';
 export * from './adminLoginInput';
 export * from './adminOrder';
 export * from './adminOrderItemsItem';
+export * from './adminOrderItemsItemDimensions';
 export * from './adminOrderPaymentMethod';
 export * from './adminOrderRoomDimensions';
 export * from './checkoutRecoveryInput';

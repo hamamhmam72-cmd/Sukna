@@ -5,12 +5,16 @@
  * Sukna Home product, order, tracking, and workshop API
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminOrderItemsItemDimensions } from './adminOrderItemsItemDimensions';
 
 export type AdminOrderItemsItem = {
   productId: string;
   productNameAr: string;
   colorNameAr: string;
+  colorHex: string;
   dimensionsText: string;
+  dimensions: AdminOrderItemsItemDimensions;
+  notes: string;
   priceJod: number;
   quantity: number;
   /** @nullable */
