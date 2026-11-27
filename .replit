@@ -26,3 +26,6 @@ channel = "stable-25_05"
 
 [userenv.shared]
 ADMIN_EMAIL = "hamamhmam72@gmail.com"
+
+[objectStorage]
+defaultBucketID = "replit-objstore-dfb79e00-332c-4b96-9880-3665d3441917"
