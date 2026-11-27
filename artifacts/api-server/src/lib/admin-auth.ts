@@ -4,6 +4,7 @@ import type { Request, RequestHandler, Response } from "express";
 import { db, suknaAdminSessions } from "@workspace/db";
 import { ShopError } from "./errors";
 import { logger } from "./logger";
+import { adminAuthConfigIssue } from "./admin-auth-config";
 import {
   ADMIN_SESSION_COOKIE,
   ADMIN_SESSION_TTL_MS,
@@ -16,7 +17,7 @@ export type AdminSession = { id: string; email: string };
 function sessionSecret(): string {
   const secret = process.env.SESSION_SECRET ?? "";
   if (Buffer.byteLength(secret) < 32) {
-    throw new ShopError(503, "إعدادات الدخول غير جاهزة. يرجى المحاولة لاحقاً.");
+    throw new ShopError(503, "إعداد توقيع جلسة الإدارة غير مكتمل. تحقق من SESSION_SECRET في إعدادات المشروع.");
   }
   return secret;
 }
@@ -44,14 +45,16 @@ export async function authenticateAdmin(email: string, password: string): Promis
 }> {
   const configuredEmail = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
   const configuredPassword = process.env.ADMIN_PASSWORD ?? "";
-  const secret = sessionSecret();
-  if (!configuredEmail || configuredPassword.length < 14) {
+  const secret = process.env.SESSION_SECRET ?? "";
+  const configIssue = adminAuthConfigIssue(configuredEmail, configuredPassword, secret);
+  if (configIssue) {
     logger.error({
+      code: configIssue.code,
       adminEmailConfigured: Boolean(configuredEmail),
       adminPasswordConfigured: Boolean(configuredPassword),
       adminPasswordMeetsMinimum: configuredPassword.length >= 14,
     }, "Admin sign-in configuration is incomplete");
-    throw new ShopError(503, "إعدادات دخول الإدارة غير مكتملة. يرجى المحاولة لاحقاً.");
+    throw new ShopError(503, configIssue.message);
   }
 
   const submittedEmail = email.trim().toLowerCase();

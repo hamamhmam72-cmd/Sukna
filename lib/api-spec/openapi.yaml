@@ -216,12 +216,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminAuthStatus"
+        "400":
+          description: Invalid email format or submitted password is shorter than 14 characters
         "401":
-          description: Invalid email or password
+          description: Email or password does not match the configured admin credentials
         "429":
           description: Too many login attempts
         "503":
-          description: Admin credentials are not configured
+          description: Admin email, password, or session-signing configuration is missing or invalid
   /admin/session:
     get:
       operationId: getAdminSession

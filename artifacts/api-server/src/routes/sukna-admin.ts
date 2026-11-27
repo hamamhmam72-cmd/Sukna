@@ -160,7 +160,15 @@ async function loadAdminOrders(stage?: string, limit = 200) {
 
 router.post("/admin/login", rateLimit("admin-login", 8, 15 * 60 * 1000), async (req, res): Promise<void> => {
   const parsed = LoginAdminBody.safeParse(req.body);
-  if (!parsed.success) throw new ShopError(400, "أدخل البريد الإلكتروني وكلمة المرور بشكل صحيح.");
+  if (!parsed.success) {
+    const submittedPassword = req.body && typeof req.body === "object" && "password" in req.body
+      ? (req.body as { password?: unknown }).password
+      : null;
+    if (typeof submittedPassword === "string" && submittedPassword.length < 14) {
+      throw new ShopError(400, "كلمة المرور المدخلة يجب ألا تقل عن 14 حرفاً.");
+    }
+    throw new ShopError(400, "أدخل بريداً إلكترونياً صالحاً وكلمة مرور لا تتجاوز 256 حرفاً.");
+  }
   const result = await authenticateAdmin(parsed.data.email, parsed.data.password);
   setAdminSessionCookie(res, result.cookie);
   res.set("Cache-Control", "no-store").json(LoginAdminResponse.parse({ authenticated: true }));
