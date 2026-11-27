@@ -7,6 +7,7 @@ type OrbitControlsImpl = ComponentRef<typeof OrbitControls>;
 import type { ProductCategory } from '@workspace/api-client-react';
 import { Moon, Ruler, Sun, DoorOpen, Play, Pause } from 'lucide-react';
 import { FINISHES, ZONES, findFinish, readShowroomPreferences, saveShowroomFinish, type Finish, type Zone } from './palette';
+import { CAMERA_BOUNDS, TARGET_BOUNDS, clampVectorToBounds, getZoneCamera } from './camera';
 import { Room } from './Room';
 import { Bed, Desk, Nightstand, ShoeCabinet, Wardrobe } from './Furniture';
 
@@ -56,10 +57,6 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-const CAMERA_MIN = new THREE.Vector3(-3.4, 0.5, -2.3);
-const CAMERA_MAX = new THREE.Vector3(3.4, 2.5, 3.5);
-const TARGET_MIN = new THREE.Vector3(-3.2, 0.45, -2.35);
-const TARGET_MAX = new THREE.Vector3(3.2, 2.35, 3.25);
 const DAY_SUN = new THREE.Color('#fff0d8');
 const NIGHT_SUN = new THREE.Color('#8b9fc8');
 const DAY_AMBIENT = new THREE.Color('#f5eee2');
@@ -68,7 +65,7 @@ const NIGHT_AMBIENT = new THREE.Color('#f0bf8e');
 function CameraRig({ zone, reduced, onUserAction }: { zone: Zone; reduced: boolean; onUserAction: () => void }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const { camera } = useThree();
-  const goal = useMemo(() => ZONES.find((z) => z.id === zone) ?? ZONES[0], [zone]);
+  const goal = useMemo(() => getZoneCamera(zone), [zone]);
   const moving = useRef(true);
   const camGoal = useMemo(() => new THREE.Vector3(...goal.cam), [goal]);
   const tgtGoal = useMemo(() => new THREE.Vector3(...goal.target), [goal]);
@@ -102,12 +99,12 @@ function CameraRig({ zone, reduced, onUserAction }: { zone: Zone; reduced: boole
         if (camera.position.distanceTo(camGoal) < 0.008 && c.target.distanceTo(tgtGoal) < 0.008) moving.current = false;
       }
     }
-    c.target.clamp(TARGET_MIN, TARGET_MAX);
-    camera.position.clamp(CAMERA_MIN, CAMERA_MAX);
+    clampVectorToBounds(c.target, TARGET_BOUNDS);
+    clampVectorToBounds(camera.position, CAMERA_BOUNDS);
     c.update();
     // Clamp again after OrbitControls applies damping, so user input cannot
     // carry the camera outside the room-safe volume.
-    camera.position.clamp(CAMERA_MIN, CAMERA_MAX);
+    clampVectorToBounds(camera.position, CAMERA_BOUNDS);
   });
   return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.08} enablePan={false}
     minDistance={0.8} maxDistance={4.2} minPolarAngle={Math.PI * 0.22} maxPolarAngle={Math.PI * 0.52}
@@ -251,7 +248,7 @@ export default function Showroom3D({ category, color, dimensions, className = ''
   };
   const btn = (active: boolean) => `inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6aa6c] ${active ? 'bg-[#203b5e] text-[#f8f4eb]' : 'bg-[#f8f4eb]/90 text-[#203b5e] hover:bg-white'}`;
 
-  return <section dir="rtl" aria-label="معرض ثلاثي الأبعاد لغرفة سكنى" className={`relative isolate overflow-hidden rounded-[1.6rem] border border-[#ded4c3] bg-[#efe7da] ${className}`} style={{ minHeight: 420 }}>
+  return <section dir="rtl" aria-label="معرض ثلاثي الأبعاد لغرفة سكنى" data-testid="showroom" data-zone={zone} data-tour-active={tour && !reduced} className={`relative isolate overflow-hidden rounded-[1.6rem] border border-[#ded4c3] bg-[#efe7da] ${className}`} style={{ minHeight: 420 }}>
     <div className="absolute inset-0">
        {!gl ? <Fallback message="متصفحك لا يدعم العرض ثلاثي الأبعاد. هذه صورة مرجعية للقطعة." /> :
         sceneFailed ? <SceneFallback onRetry={retryScene} /> :
