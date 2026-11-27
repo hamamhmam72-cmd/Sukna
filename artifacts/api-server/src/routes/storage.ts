@@ -13,6 +13,7 @@ import { rateLimit } from "../middlewares/shop-security";
 
 const router: IRouter = Router();
 const objectPathPattern = /^\/objects\/uploads\/[0-9a-f-]{36}$/i;
+const MAX_PRODUCT_IMAGE_BYTES = 10 * 1024 * 1024;
 const adminOnly: RequestHandler = requireAdmin;
 
 function pathFromWildcard(value: string | string[] | undefined): string {
@@ -28,16 +29,47 @@ router.get(
   rateLimit("product-images", 300),
   async (req, res): Promise<void> => {
     const objectPath = pathFromWildcard(req.params.path);
-    const [image] = await db
+    const [productImage] = await db
       .select({ id: suknaProductImages.id })
       .from(suknaProductImages)
       .innerJoin(suknaProducts, eq(suknaProductImages.productId, suknaProducts.id))
       .where(eq(suknaProductImages.objectPath, objectPath))
       .limit(1);
-    if (!image) throw new ShopError(404, "الملف غير موجود.");
+    if (!productImage) throw new ShopError(404, "الملف غير موجود.");
     const signedUrl = await getObjectReadUrl(objectPath);
-    res.set("Cache-Control", "public, max-age=60");
-    res.redirect(302, signedUrl);
+    let upstream: Response;
+    try {
+      upstream = await fetch(signedUrl, { signal: AbortSignal.timeout(10_000) });
+    } catch {
+      throw new ShopError(503, "تعذر تحميل صورة المنتج حالياً.");
+    }
+    if (upstream.status === 404) throw new ShopError(404, "الملف غير موجود.");
+    if (!upstream.ok) throw new ShopError(503, "تعذر تحميل صورة المنتج حالياً.");
+    const contentType = upstream.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    const declaredSize = Number(upstream.headers.get("content-length"));
+    if (!contentType || !["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+      throw new ShopError(415, "نوع صورة المنتج غير مدعوم.");
+    }
+    if (Number.isFinite(declaredSize) && declaredSize > MAX_PRODUCT_IMAGE_BYTES) {
+      throw new ShopError(413, "حجم صورة المنتج يتجاوز الحد المسموح.");
+    }
+    let imageBytes: Buffer;
+    try {
+      imageBytes = Buffer.from(await upstream.arrayBuffer());
+    } catch {
+      throw new ShopError(503, "تعذر تحميل صورة المنتج حالياً.");
+    }
+    if (!imageBytes.length || imageBytes.length > MAX_PRODUCT_IMAGE_BYTES) {
+      throw new ShopError(413, "حجم صورة المنتج يتجاوز الحد المسموح.");
+    }
+    res
+      .status(200)
+      .set("Content-Type", contentType)
+      .set("Content-Length", String(imageBytes.length))
+      .set("Content-Disposition", 'inline; filename="product-image"')
+      .set("X-Content-Type-Options", "nosniff")
+      .set("Cache-Control", "public, max-age=60")
+      .send(imageBytes);
   },
 );
 

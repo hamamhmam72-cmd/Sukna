@@ -47,6 +47,55 @@ type RoomData = { lengthCm: number; widthCm: number; heightCm: number; photoPath
 const money = (amount: number) => `${amount.toFixed(2)} د.أ`;
 const discountedPrice = (product: Pick<Product, 'basePriceJod' | 'discountPercent'>) =>
   Math.round(product.basePriceJod * (1 - (product.discountPercent ?? 0) / 100) * 100) / 100;
+const isValidFullName = (value: string) => value.trim().split(/\s+/).filter(Boolean).length >= 3;
+const isValidPhone = (value: string) => /^\+?[0-9][0-9 ()-]{7,18}$/.test(value.trim());
+const sameOriginImageUrl = (image: string | null) => {
+  if (!image) return null;
+  try {
+    const url = new URL(image, window.location.origin);
+    return url.origin === window.location.origin ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+type OrderReceiptDetails = Pick<OrderInput, 'fullName' | 'phone' | 'paymentMethod' | 'notes' | 'cliqReference' | 'roomDimensions'>;
+function formatOrderWhatsAppMessage(
+  confirmation: OrderConfirmation,
+  order: OrderReceiptDetails,
+  items: CartItem[],
+  pdfDownloaded = true,
+) {
+  const stageLabel = stages.find((stage) => stage.id === confirmation.status)?.label ?? 'تم استلام الطلب';
+  const itemLines = items.map((item) => {
+    const imageUrl = sameOriginImageUrl(item.image);
+    return [
+      `• ${item.nameAr}`,
+      `الصورة: ${imageUrl ?? 'غير متوفرة في الكتالوج'}`,
+      `القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
+      `اللون: ${item.colorNameAr}${item.thicknessMm ? ` · السماكة ${item.thicknessMm} ملم` : ''}`,
+      `سعر القطعة: ${money(item.price)} × ${item.quantity} = ${money(item.price * item.quantity)}`,
+      `ملاحظات القطعة: ${item.notes?.trim() || '—'}`,
+    ].join('\n');
+  });
+  return [
+    `طلب سكنى هوم ${confirmation.orderId}`,
+    `مرحلة الطلب: ${stageLabel}`,
+    `الاسم الثلاثي: ${order.fullName}`,
+    `رقم التواصل: ${order.phone}`,
+    `طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}`,
+    ...(order.cliqReference?.trim() ? [`مرجع كليك: ${order.cliqReference.trim()}`] : []),
+    ...(order.roomDimensions ? [`قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`] : []),
+    '',
+    'تفاصيل المنتجات:',
+    ...itemLines,
+    `المجموع الكلي: ${money(confirmation.grandTotalJod)}`,
+    `ملاحظات للورشة: ${order.notes?.trim() || '—'}`,
+    '',
+    pdfDownloaded
+      ? 'تم تنزيل ملخص الطلب بصيغة PDF. يرجى إرفاق الملف يدوياً قبل إرسال هذه الرسالة.'
+      : 'تعذر تنزيل PDF تلقائياً. يرجى تنزيله من زر الملخص وإرفاقه قبل إرسال هذه الرسالة.',
+  ].join('\n');
+}
 const CHECKOUT_ATTEMPT_STORAGE_KEY = 'sukna-checkout-attempt';
 type CheckoutAttempt = { key: string; fingerprint: string };
 async function getCheckoutAttemptKey(
@@ -363,6 +412,8 @@ function CartPage() {
   const [receipt,setReceipt] = useState<File | null>(null);
   const [roomDimensions,setRoomDimensions] = useState<RoomData | null>(null); const [notes,setNotes] = useState('');
   const [confirmation,setConfirmation] = useState<OrderConfirmation | null>(null); const [receiptHtml,setReceiptHtml] = useState(''); const [error,setError] = useState('');
+  const [pdfError,setPdfError] = useState('');
+  const [submitted,setSubmitted] = useState(false); const [touched,setTouched] = useState({fullName:false,phone:false});
   const createOrder = useCreateOrder(); const upload = useCreateUploadUrl();
   const {data:config} = useGetPublicConfig({query:{queryKey:getGetPublicConfigQueryKey(),refetchInterval:30000,refetchOnWindowFocus:true}});
   const cartProducts = useListProducts(undefined,{query:{refetchInterval:30000,refetchOnWindowFocus:true}});
@@ -376,6 +427,11 @@ function CartPage() {
     return !product || !product.available || product.stockQuantity === 0 || (product.stockQuantity !== null && product.stockQuantity < totalQuantity);
   });
   const total = liveCart.reduce((sum,item) => sum + item.price * item.quantity,0);
+  const fullNameValid = isValidFullName(fullName);
+  const phoneValid = isValidPhone(phone);
+  const fullNameError = !fullName.trim() ? 'الاسم الثلاثي مطلوب.' : 'أدخل الاسم الثلاثي بثلاثة أسماء على الأقل.';
+  const phoneError = !phone.trim() ? 'رقم التواصل مطلوب.' : 'أدخل رقم هاتف صحيحاً مع رمز الدولة عند الحاجة.';
+  const formReady = fullNameValid && phoneValid && (payment === 'cash' || payment === 'cliq');
   useEffect(() => {
     try { setCart(JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]); setRoomDimensions(JSON.parse(localStorage.getItem('sukna-room') || 'null') as RoomData | null); } catch { setCart([]); }
   }, []);
@@ -383,10 +439,11 @@ function CartPage() {
   const remove = (key: string) => sync(cart.filter(i => i.key !== key));
   const updateQuantity = (key: string, quantity: number) => sync(cart.map(i => i.key === key ? {...i,quantity} : i));
   const complete = async (e: FormEvent) => {
-    e.preventDefault(); setError('');
+    e.preventDefault(); setSubmitted(true); setError(''); setPdfError('');
     if (!cart.length) { setError('أضف قطعة واحدة على الأقل إلى السلة.'); return; }
-    if (fullName.trim().split(/\s+/).length < 3 || !/^\+?[0-9][0-9 ()-]{7,18}$/.test(phone.trim())) { setError('يرجى إدخال الاسم الثلاثي ورقم هاتف صحيح.'); return; }
-    if (payment === 'cliq' && (!config?.cliqAlias || (!reference.trim() && !receipt))) { setError('تحقق من اسم كليك وأرفق الإيصال أو مرجع التحويل.'); return; }
+    if (!fullNameValid || !phoneValid || (payment !== 'cash' && payment !== 'cliq')) return;
+    if (stockProblems) { setError('حدّث السلة قبل إرسال الطلب؛ إحدى القطع غير متاحة حالياً.'); return; }
+    if (!config?.backendReady) { setError(config?.setupMessage || 'الاتصال بالورشة غير جاهز حالياً. حاول مرة أخرى بعد قليل.'); return; }
     const dispatchWindow = window.open('', '_blank');
     if (dispatchWindow) { dispatchWindow.opener = null; dispatchWindow.document.title = 'تجهيز تفاصيل الطلب'; }
     try {
@@ -402,46 +459,96 @@ function CartPage() {
       }));
       setCart(confirmedCart);
       setConfirmation(result); localStorage.removeItem('sukna-cart'); window.dispatchEvent(new Event('sukna-cart-change'));
-       const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;justify-content:space-between}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش'}</p>${confirmedCart.map(item=>`<div class="line"><span>${escapeHtml(item.nameAr)}<br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm?`${item.thicknessMm} ملم`:'حسب تحديد الورشة'} · ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}</small></span><b>${money(item.price*item.quantity)}</b></div>`).join('')}<h2>المجموع: ${money(result.grandTotalJod)}</h2><p>${escapeHtml(notes)}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
+      const orderDetails: OrderReceiptDetails = {
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        paymentMethod: payment,
+        cliqReference: reference.trim() || null,
+        roomDimensions: roomDimensions ? {
+          lengthCm: roomDimensions.lengthCm,
+          widthCm: roomDimensions.widthCm,
+          heightCm: roomDimensions.heightCm,
+        } : null,
+        notes: notes.trim(),
+      };
+      const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px;justify-content:space-between}img{width:110px;height:90px;object-fit:cover}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش عند الاستلام'}</p>${confirmedCart.map(item=>`<div class="line">${sameOriginImageUrl(item.image)?`<img src="${escapeHtml(sameOriginImageUrl(item.image) || '')}" alt="${escapeHtml(item.nameAr)}">`:''}<span><b>${escapeHtml(item.nameAr)}</b><br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm?`${item.thicknessMm} ملم`:'حسب تحديد الورشة'} · القياسات ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.price)} · مجموع القطعة ${money(item.price*item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes||'—')}</small></span></div>`).join('')}<h2>المجموع الكلي: ${money(result.grandTotalJod)}</h2>${roomDimensions?`<p>قياسات الغرفة: ${roomDimensions.lengthCm} × ${roomDimensions.widthCm} × ${roomDimensions.heightCm} سم</p>`:''}<p>ملاحظات للورشة: ${escapeHtml(notes||'—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
       setReceiptHtml(receiptHtml);
-       const message = `طلب سكنى هوم ${result.orderId}\nالاسم: ${fullName}\nالهاتف: ${phone}\nالدفع: ${payment === 'cliq' ? 'كليك' : 'كاش'}\n${confirmedCart.map((item) => `${item.nameAr} | ${item.colorNameAr} | ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم | العدد ${item.quantity} | ${(item.price*item.quantity).toFixed(2)} د.أ`).join('\n')}\nالإجمالي: ${money(result.grandTotalJod)}\nملاحظات: ${notes}\nسأرفق ملف PDF الذي تم تنزيله.`;
+      let pdfDownloaded = true;
+      try {
+        await downloadOrderPdf(result, orderDetails, confirmedCart);
+      } catch {
+        pdfDownloaded = false;
+        setPdfError('تم حفظ الطلب، لكن تعذر تنزيل PDF تلقائياً. استخدم زر تنزيل الملخص أدناه.');
+      }
+      const message = formatOrderWhatsAppMessage(result, orderDetails, confirmedCart, pdfDownloaded);
       if (dispatchWindow) dispatchWindow.location.replace(`https://wa.me/${whatsappPhone(config?.whatsappPhone)}?text=${encodeURIComponent(message)}`);
-      try { await downloadOrderPdf(result, payload, confirmedCart); }
-      catch { setError('تم حفظ الطلب، لكن تعذر تنزيل PDF تلقائياً. استخدم زر تنزيل الملخص أدناه.'); }
     } catch(err) { dispatchWindow?.close(); setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب. حاول مرة أخرى.'); }
   };
   if (confirmation) {
     const wa = whatsappPhone(config?.whatsappPhone);
-    const waText = `مرحباً سكنى هوم، أرسلت طلب رقم ${confirmation.orderId}. الاسم: ${fullName}، الإجمالي: ${money(confirmation.grandTotalJod)}. سأرفق ملخص الطلب.`;
+    const orderDetails: OrderReceiptDetails = {
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+      paymentMethod: payment,
+      cliqReference: reference.trim() || null,
+      roomDimensions: roomDimensions ? {
+        lengthCm: roomDimensions.lengthCm,
+        widthCm: roomDimensions.widthCm,
+        heightCm: roomDimensions.heightCm,
+      } : null,
+      notes: notes.trim(),
+    };
+    const waText = formatOrderWhatsAppMessage(confirmation, orderDetails, cart, !pdfError);
+    const stageLabel = stages.find((stage) => stage.id === confirmation.status)?.label ?? 'تم استلام الطلب';
     const printReceipt = () => {
-      void downloadOrderPdf(confirmation, {fullName,phone,paymentMethod:payment,notes},cart).catch(() => {
-        const win = window.open('','_blank'); if(win){win.document.write(receiptHtml);win.document.close();}
+      void downloadOrderPdf(confirmation, orderDetails, cart).then(() => setPdfError('')).catch(() => {
+        setPdfError('تعذر تنزيل PDF تلقائياً. يمكنك المحاولة مرة أخرى أو طباعة نسخة بديلة.');
+        const win = window.open('','_blank');
+        if(win){win.document.write(receiptHtml);win.document.close();}
       });
     };
-    return <AppShell><main className="arabic mx-auto max-w-3xl px-5 py-20 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#dce6d9] text-[#416247]"><Check size={38} /></div><p className="mt-6 text-sm text-[#a87943]">تم استلام طلبك</p><h1 className="mt-2 text-4xl font-semibold text-[#203b5e]">شكراً لاختيارك سكنى.</h1><p className="mt-4 text-[#70685e]">رقم الطلب <b dir="ltr">{confirmation.orderId}</b></p><p className="mt-2 text-xl font-semibold">{money(confirmation.grandTotalJod)}</p><div className="mt-8 flex flex-wrap justify-center gap-3"><button onClick={printReceipt} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-white"><FileDown size={17} /> طباعة / حفظ ملخص الطلب PDF</button>{wa&&<a href={`https://wa.me/${wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer" className="rounded-full border border-[#c9baa4] px-5 py-3">أكمل التواصل عبر واتساب</a>}<Link href="/track-order" className="rounded-full border border-[#c9baa4] px-5 py-3">تتبّع الطلب</Link><Link href="/" className="rounded-full border border-[#c9baa4] px-5 py-3">العودة للمعرض</Link></div><p className="mt-5 text-xs text-[#766b5c]">من نافذة الطباعة اختر «حفظ بتنسيق PDF» لتنزيل نسخة.</p></main></AppShell>;
+    return <AppShell><main className="arabic mx-auto max-w-3xl px-5 py-12 md:py-16">
+      <div className="text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#dce6d9] text-[#416247]"><Check size={38} /></div><p className="mt-6 text-sm text-[#a87943]">تم استلام طلبك</p><h1 className="mt-2 text-4xl font-semibold text-[#203b5e]">شكراً لاختيارك سكنى.</h1><p className="mt-4 text-[#70685e]">رقم الطلب <b dir="ltr">{confirmation.orderId}</b></p><p className="mt-2 text-xl font-semibold">{money(confirmation.grandTotalJod)}</p></div>
+      <section className="mt-8 rounded-2xl border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7" aria-labelledby="confirmed-order-summary">
+        <div className="flex flex-wrap items-start justify-between gap-3"><h2 id="confirmed-order-summary" className="text-xl font-semibold">ملخص الطلب</h2><span className="rounded-full bg-[#e8ddcb] px-3 py-1 text-sm">{stageLabel}</span></div>
+        <p className="mt-3 text-sm text-[#5e594f]">طريقة الدفع: {payment === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}{reference.trim() ? ` · مرجع ${reference.trim()}` : ''}</p>
+        {roomDimensions && <p className="mt-2 text-sm text-[#5e594f]">قياسات الغرفة: {roomDimensions.lengthCm} × {roomDimensions.widthCm} × {roomDimensions.heightCm} سم</p>}
+        <div className="mt-4 divide-y divide-[#e6ddcf]">{cart.map((item) => <article key={item.key} className="flex gap-4 py-4">
+          {sameOriginImageUrl(item.image) ? <img src={sameOriginImageUrl(item.image) ?? undefined} alt={item.nameAr} className="h-24 w-24 shrink-0 rounded-xl bg-[#e9e2d6] object-cover" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#e9e2d6] text-xs text-[#766b5c]">لا توجد صورة</div>}
+          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · القياسات {item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p><p className="mt-2 text-sm">سعر القطعة: {money(item.price)} × {item.quantity} = <b>{money(item.price * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
+        </article>)}</div>
+        <p className="mt-4 border-t border-[#e6ddcf] pt-4 text-sm">ملاحظات للورشة: {notes.trim() || '—'}</p>
+      </section>
+      {pdfError && <p role="alert" className="mt-4 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]">{pdfError}</p>}
+      <div className="mt-6 flex flex-wrap justify-center gap-3"><button onClick={printReceipt} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-white"><FileDown size={17} /> تنزيل ملخص الطلب PDF</button>{wa&&<a href={`https://wa.me/${wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer" className="rounded-full border border-[#c9baa4] px-5 py-3">إكمال الطلب عبر واتساب</a>}<Link href="/track-order" className="rounded-full border border-[#c9baa4] px-5 py-3">تتبّع الطلب</Link><Link href="/" className="rounded-full border border-[#c9baa4] px-5 py-3">العودة للمعرض</Link></div>
+      <p className="mt-5 text-center text-xs text-[#766b5c]">إذا لم يبدأ تنزيل PDF، استخدم زر تنزيل الملخص. أرفق الملف يدوياً في واتساب قبل الإرسال.</p>
+    </main></AppShell>;
   }
   return <AppShell><main className="mx-auto max-w-[1250px] px-5 py-12 md:px-10 md:py-16">
     <div className="arabic mb-8"><p className="text-xs font-semibold tracking-widest text-[#a87943]">الخطوة الأخيرة</p><h1 className="mt-2 text-4xl font-semibold text-[#203b5e]">من السلة إلى الورشة.</h1></div>
     <div className="grid items-start gap-8 lg:grid-cols-[1.1fr_.9fr]">
       <section className="arabic rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7"><h2 className="text-xl font-semibold">قطعك المختارة <span className="text-sm font-normal text-[#766b5c]">({cart.length})</span></h2>
         {cart.length === 0 ? <div className="py-14 text-center"><ShoppingBag className="mx-auto text-[#b7864a]" size={32} /><p className="mt-4">سلتك فارغة حالياً.</p><Link href="/#showroom" className="mt-5 inline-block rounded-full bg-[#203b5e] px-5 py-3 text-white">اكتشف المعرض</Link></div> : <div className="mt-5 divide-y divide-[#e6ddcf]">{liveCart.map(item => <article key={item.key} className="flex gap-4 py-5">
-           <img src={item.image || `${ASSET}bed-white.webp`} alt={item.nameAr} className="h-24 w-24 rounded-xl bg-[#e9e2d6] object-cover" /><div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · ${item.thicknessMm} ملم`:''}</p></div><button onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
-          <p className="mt-2 text-xs text-[#766b5c]">{item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p><div className="mt-3 flex items-center justify-between"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-1.5"><button onClick={() => updateQuantity(item.key,Math.max(1,item.quantity-1))} aria-label="تقليل الكمية"><Minus size={14} /></button><span>{item.quantity}</span><button onClick={() => updateQuantity(item.key,Math.min(10,item.quantity+1))} aria-label="زيادة الكمية"><Plus size={14} /></button></div><b>{money(item.price*item.quantity)}</b></div></div>
+            {sameOriginImageUrl(item.image) ? <img src={sameOriginImageUrl(item.image) ?? undefined} alt={item.nameAr} className="h-24 w-24 shrink-0 rounded-xl bg-[#e9e2d6] object-cover" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#e9e2d6] text-xs text-[#766b5c]">لا توجد صورة</div>}<div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · ${item.thicknessMm} ملم`:''}</p></div><button type="button" onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
+           <p className="mt-2 text-xs text-[#766b5c]">القياسات: {item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p><div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-1.5"><button type="button" onClick={() => updateQuantity(item.key,Math.max(1,item.quantity-1))} aria-label="تقليل الكمية"><Minus size={14} /></button><span>{item.quantity}</span><button type="button" onClick={() => updateQuantity(item.key,Math.min(10,item.quantity+1))} aria-label="زيادة الكمية"><Plus size={14} /></button></div><div className="text-left text-sm"><p>سعر القطعة: <b>{money(item.price)}</b></p><p className="mt-1">مجموع القطعة: <b>{money(item.price*item.quantity)}</b></p></div></div>{item.notes?.trim() && <p className="mt-2 text-xs text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
         </article>)}</div>}
       </section>
-      <form onSubmit={complete} className="arabic rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7">
-        <h2 className="text-xl font-semibold">بيانات الطلب</h2><label className="mt-5 block text-sm">الاسم الكامل<input required minLength={6} maxLength={120} value={fullName} onChange={e => setFullName(e.target.value)} placeholder="الاسم الثلاثي" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
-        <label className="mt-4 block text-sm">رقم التواصل<input required type="tel" dir="ltr" minLength={8} maxLength={20} value={phone} onChange={e => setPhone(e.target.value)} placeholder="+962 7X XXX XXXX" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /></label>
-        <fieldset className="mt-5"><legend className="text-sm font-semibold">طريقة الدفع</legend><div className="mt-2 grid grid-cols-2 gap-3">{[['cash','كاش عند الاستلام'],['cliq','كليك']].map(([id,label]) => <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 ${payment===id?'border-[#203b5e] bg-[#eee4d4]':'border-[#d8cdbb]'}`}><input type="radio" name="payment" value={id} checked={payment===id} onChange={() => setPayment(id as 'cash'|'cliq')} />{label}</label>)}</div></fieldset>
-        {payment === 'cliq' && <div className="mt-4 rounded-xl bg-[#eee4d4] p-4 text-sm"><p className="font-semibold">تعليمات كليك</p><p className="mt-2 leading-6">{config?.cliqInstructionsAr || 'لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.'}</p>{config?.cliqAlias && <p className="mt-2">الاسم المستعار: <b dir="ltr">{config.cliqAlias}</b></p>}<label className="mt-3 block">رقم مرجع التحويل<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#cdbfa8] bg-[#fffdf8] px-3" /></label>
-          <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#ad997c] p-3"><Upload size={16} />{receipt?.name || 'إرفاق صورة إيصال كليك'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceipt(e.target.files?.[0] || null)} className="sr-only" /></label></div>}
+      <form noValidate onSubmit={complete} className="arabic rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7">
+        <h2 className="text-xl font-semibold">بيانات الطلب</h2><label className="mt-5 block text-sm">الاسم الثلاثي<input required minLength={6} maxLength={120} value={fullName} onBlur={() => setTouched(current => ({...current,fullName:true}))} onChange={e => { setFullName(e.target.value); setError(''); }} aria-invalid={(submitted||touched.fullName)&&!fullNameValid} aria-describedby={(submitted||touched.fullName)&&!fullNameValid?'checkout-name-error':undefined} placeholder="مثال: محمد أحمد خالد" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
+        {(submitted||touched.fullName)&&!fullNameValid && <p id="checkout-name-error" role="alert" className="mt-2 text-sm text-[#a53932]">{fullNameError}</p>}
+        <label className="mt-4 block text-sm">رقم التواصل<input required type="tel" dir="ltr" minLength={8} maxLength={20} value={phone} onBlur={() => setTouched(current => ({...current,phone:true}))} onChange={e => { setPhone(e.target.value); setError(''); }} aria-invalid={(submitted||touched.phone)&&!phoneValid} aria-describedby={(submitted||touched.phone)&&!phoneValid?'checkout-phone-error':undefined} placeholder="+962 7X XXX XXXX" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /></label>
+        {(submitted||touched.phone)&&!phoneValid && <p id="checkout-phone-error" role="alert" className="mt-2 text-sm text-[#a53932]">{phoneError}</p>}
+        <fieldset className="mt-5"><legend className="text-sm font-semibold">طريقة الدفع</legend><div className="mt-2 grid grid-cols-2 gap-3">{[['cash','كاش عند الاستلام'],['cliq','كليك']].map(([id,label]) => <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 ${payment===id?'border-[#203b5e] bg-[#eee4d4]':'border-[#d8cdbb]'}`}><input type="radio" name="payment" value={id} checked={payment===id} onChange={() => { setPayment(id as 'cash'|'cliq'); setError(''); }} />{label}</label>)}</div></fieldset>
+        {payment === 'cliq' && <div className="mt-4 rounded-xl bg-[#eee4d4] p-4 text-sm"><p className="font-semibold">تعليمات كليك</p><p className="mt-2 leading-6">{config?.cliqInstructionsAr || 'ستؤكد الورشة بيانات التحويل بعد استلام الطلب. لا تحول أي مبلغ قبل التأكيد.'}</p>{config?.cliqAlias && <p className="mt-2">الاسم المستعار: <b dir="ltr">{config.cliqAlias}</b></p>}<label className="mt-3 block">رقم مرجع التحويل (اختياري)<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#cdbfa8] bg-[#fffdf8] px-3" /></label>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#ad997c] p-3"><Upload size={16} />{receipt?.name || 'إرفاق صورة إيصال كليك (اختياري)'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceipt(e.target.files?.[0] || null)} className="sr-only" /></label>
+        </div>}
         {roomDimensions && <div className="mt-4 rounded-xl border border-[#d8cdbb] p-3 text-sm">قياسات الغرفة المرفقة: {roomDimensions.lengthCm} × {roomDimensions.widthCm} × {roomDimensions.heightCm} سم</div>}
         <label className="mt-4 block text-sm">ملاحظات للورشة<textarea maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" placeholder="أي تفاصيل إضافية تساعدنا في تنفيذ طلبك" /></label>
         <div className="mt-6 border-t border-[#e3d9ca] pt-5"><div className="flex justify-between text-sm"><span>المجموع التقديري</span><b className="text-lg">{money(total)}</b></div><p className="mt-2 text-xs leading-5 text-[#766b5c]">السعر النهائي يؤكد بعد مراجعة قياسات وتفاصيل القطعة من الورشة.</p></div>
         {stockProblems&&<p role="alert" className="mt-4 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]">تغيّر توفر قطعة في السلة أو نفدت كميتها. أزل القطعة أو عدّل الكمية قبل إرسال الطلب.</p>}
         {error && <p role="alert" className="mt-4 text-sm text-[#a53932]">{error}</p>}
         <p className="mt-4 text-xs leading-6 text-[#766b5c]">عند التأكيد تُحفظ بياناتك لمعالجة الطلب، ويُفتح واتساب بملخصه لتختار إرساله. أرفق PDF يدوياً؛ لا يمكن للموقع إرساله تلقائياً من حسابك.</p>
-        <button disabled={createOrder.isPending || upload.isPending || !cart.length || stockProblems || !config?.backendReady || (payment === 'cliq' && !config?.cliqAlias)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} {config?.backendReady ? 'أرسل الطلب إلى الورشة' : 'الطلب الإلكتروني قيد الإعداد'}</button>
+        <button disabled={createOrder.isPending || upload.isPending || !cart.length || stockProblems || !formReady} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} {createOrder.isPending || upload.isPending ? 'جارٍ حفظ الطلب…' : 'أرسل الطلب إلى الورشة'}</button>
       </form>
     </div>
   </main></AppShell>;

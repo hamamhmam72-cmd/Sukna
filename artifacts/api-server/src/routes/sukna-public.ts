@@ -206,16 +206,6 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
 
   const fullName = input.fullName.trim().replace(/\s+/g, " ");
   if (fullName.split(" ").length < 3) throw new ShopError(400, "يرجى إدخال الاسم الثلاثي.");
-  if (input.paymentMethod === "cliq" && !input.cliqReference?.trim() && !input.receiptPath) {
-    throw new ShopError(400, "أرفق إيصال كليك أو رقم مرجع التحويل.");
-  }
-  if (input.paymentMethod === "cliq") {
-    const [settings] = await db.select({ cliqAlias: suknaSettings.cliqAlias }).from(suknaSettings)
-      .where(eq(suknaSettings.id, "shop")).limit(1);
-    if (!settings?.cliqAlias.trim()) {
-      throw new ShopError(400, "الدفع بكليك غير متاح حتى تضبط الورشة بيانات التحويل.");
-    }
-  }
   await verifyUpload(input.receiptPath, "receipt");
   await verifyUpload(input.roomPhotoPath, "room-photo");
   const phone = normalizePhone(input.phone);

@@ -1,7 +1,16 @@
 import type { OrderConfirmation, OrderInput } from "@workspace/api-client-react";
 
 type ReceiptItem = { nameAr: string; colorNameAr: string; image: string | null; price: number; quantity: number; dimensions: { lengthCm: number; widthCm: number; heightCm: number }; thicknessMm?: number | null; notes?: string };
-export async function downloadOrderPdf(confirmation: OrderConfirmation, order: Pick<OrderInput, "fullName" | "phone" | "paymentMethod" | "notes">, items: ReceiptItem[]): Promise<void> {
+type ReceiptDetails = Pick<OrderInput, "fullName" | "phone" | "paymentMethod" | "notes" | "cliqReference" | "roomDimensions">;
+function safeLocalImageUrl(image: string): string | null {
+  try {
+    const url = new URL(image, window.location.origin);
+    return url.origin === window.location.origin ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+export async function downloadOrderPdf(confirmation: OrderConfirmation, order: ReceiptDetails, items: ReceiptItem[]): Promise<void> {
   const { jsPDF } = await import("jspdf");
   await document.fonts.ready;
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
@@ -45,7 +54,20 @@ export async function downloadOrderPdf(confirmation: OrderConfirmation, order: P
   line(`رقم الطلب: ${confirmation.orderId}`, true);
   line(`الاسم الثلاثي: ${order.fullName}`); line(`رقم التواصل: ${order.phone}`);
   line(`طريقة الدفع: ${order.paymentMethod === "cliq" ? "كليك" : "كاش"}`);
+  if (order.cliqReference?.trim()) line(`مرجع كليك: ${order.cliqReference.trim()}`);
+  const stageLabel: Record<OrderConfirmation["status"], string> = {
+    received: "تم استلام الطلب",
+    design: "مراجعة القياسات والتصميم",
+    carpentry: "مرحلة القص والنجارة",
+    finishing: "الدهان والتشطيب",
+    ready: "جاهز للتوصيل والتركيب",
+    delivered: "تم التسليم",
+  };
+  line(`مرحلة الطلب: ${stageLabel[confirmation.status]}`);
   line(`التاريخ: ${new Date(confirmation.createdAt).toLocaleDateString("ar-JO")}`);
+  if (order.roomDimensions) {
+    line(`قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`);
+  }
   for (const item of items) {
     y += 18;
     if (y > 1200) { savePage(); newPage(); }
@@ -55,15 +77,18 @@ export async function downloadOrderPdf(confirmation: OrderConfirmation, order: P
     if (item.notes) line(`ملاحظات القطعة: ${item.notes}`);
     if (item.image) {
       try {
-        const url = new URL(item.image, window.location.origin);
-        if (url.origin !== window.location.origin) throw new Error("untrusted image source");
+        const imageUrl = safeLocalImageUrl(item.image);
+        if (!imageUrl) throw new Error("untrusted image source");
         const image = await new Promise<HTMLImageElement>((resolve, reject) => {
           const img = new Image(); const timer = setTimeout(() => reject(new Error("image timeout")), 4000);
           img.crossOrigin = "anonymous";
-          img.onload = () => { clearTimeout(timer); resolve(img); }; img.onerror = () => { clearTimeout(timer); reject(new Error("image unavailable")); }; img.src = url.href;
+          img.onload = () => { clearTimeout(timer); resolve(img); }; img.onerror = () => { clearTimeout(timer); reject(new Error("image unavailable")); }; img.src = imageUrl;
         });
         ctx.drawImage(image, 970, y, 180, 130); y += 150;
-      } catch { line("مرجع الصورة: " + item.image); }
+      } catch {
+        const safeUrl = safeLocalImageUrl(item.image);
+        line(safeUrl ? "رابط صورة المنتج: " + safeUrl : "تعذر تضمين صورة المنتج.");
+      }
     }
   }
   y += 20;
