@@ -39,7 +39,7 @@ import {
   suknaUploads,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, normalizeWhatsappPhone, priceAfterDiscount } from "../lib/sukna-catalog";
+import { categories, defaultSettings, normalizeWhatsappPhone, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
 import { createUploadTarget, getObjectReadUrl, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
 import { logger } from "../lib/logger";
@@ -81,7 +81,7 @@ function mapProduct(
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
     thicknessMm: row.thicknessMm,
-    thicknessOptionsMm: row.thicknessOptionsMm ?? [],
+    thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
     visible: row.visible,
     stockQuantity: row.stockQuantity,
@@ -268,9 +268,7 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           entry.hex.toLowerCase() === item.colorHex.toLowerCase() && entry.nameAr === item.colorNameAr,
         );
         if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
-        const thicknessOptions = product.thicknessOptionsMm.length
-          ? product.thicknessOptionsMm
-          : product.thicknessMm ? [product.thicknessMm] : [];
+        const thicknessOptions = productThicknessOptions(product.thicknessOptionsMm, product.thicknessMm);
         const thicknessMm = item.thicknessMm ?? product.thicknessMm;
         if (thicknessMm !== null && !thicknessOptions.includes(thicknessMm)) {
           throw new ShopError(400, "سماكة الخشب المختارة غير متاحة لهذه القطعة.");

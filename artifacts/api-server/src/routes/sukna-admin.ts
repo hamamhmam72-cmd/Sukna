@@ -44,7 +44,7 @@ import {
   suknaSettings,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { normalizeWhatsappPhone, stages } from "../lib/sukna-catalog";
+import { normalizeWhatsappPhone, productThicknessOptions, stages } from "../lib/sukna-catalog";
 import {
   approvedCatalogProducts,
   partitionApprovedCatalog,
@@ -91,7 +91,7 @@ function productResponse(
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
     thicknessMm: row.thicknessMm,
-    thicknessOptionsMm: row.thicknessOptionsMm ?? [],
+    thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
     visible: row.visible,
     stockQuantity: row.stockQuantity,
@@ -314,8 +314,8 @@ router.post(
           discountPercent: "0.00",
           standardDimensions: product.standardDimensions,
           woodTypeAr: product.woodTypeAr,
-          thicknessMm: 18,
-          thicknessOptionsMm: [18],
+          thicknessMm: product.thicknessOptionsMm[0] ?? 18,
+          thicknessOptionsMm: [...product.thicknessOptionsMm],
           available: true,
           visible: true,
           stockQuantity: null,

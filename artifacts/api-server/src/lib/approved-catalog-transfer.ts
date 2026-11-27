@@ -14,6 +14,7 @@ export type ApprovedCatalogProduct = {
   basePriceJod: number;
   standardDimensions: string;
   woodTypeAr: string;
+  thicknessOptionsMm: readonly number[];
   imagePaths: readonly string[];
   swatches: readonly ApprovedCatalogSwatch[];
   featured: boolean;
@@ -37,6 +38,7 @@ const approvedSwatches: readonly ApprovedCatalogSwatch[] = [
 ];
 
 const uploadedImage = (id: string) => `/objects/uploads/${id}`;
+const standardThicknessOptionsMm = [18, 25] as const;
 
 export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
   {
@@ -48,6 +50,7 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     basePriceJod: 220,
     standardDimensions: "200 × 120 × 110",
     woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
       uploadedImage("242c23f3-c5e7-4c31-bc20-91f600572fc6"),
       uploadedImage("9b7fe7c9-efa3-4f29-a2e1-9e3d36f922c2"),
@@ -65,6 +68,7 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     basePriceJod: 130,
     standardDimensions: "90 × 35 × 100",
     woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
       uploadedImage("11e90949-b31f-4746-a7a2-d3c4d02fe18b"),
       uploadedImage("37528527-297c-42c5-8557-0331a9f3c467"),
@@ -83,6 +87,7 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     basePriceJod: 20,
     standardDimensions: "حسب القياس",
     woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
       uploadedImage("76abe0a4-6203-4a80-8dbc-f5c303d64d43"),
       uploadedImage("3d293a63-5024-4f62-afaa-a27686af7b4f"),

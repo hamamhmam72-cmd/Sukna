@@ -1,5 +1,14 @@
 export const categories = ["beds", "desks", "bedroom-sets", "wardrobes", "shoe-cabinets", "shelves"] as const;
 export const stages = ["received", "design", "carpentry", "finishing", "ready", "delivered"] as const;
+export function productThicknessOptions(
+  configured: readonly number[] | null | undefined,
+  defaultThickness: number | null | undefined,
+): number[] {
+  const existing = configured?.length ? configured : defaultThickness ? [defaultThickness] : [];
+  return [...new Set([...existing, 18, 25])]
+    .filter((value) => Number.isInteger(value) && value > 0 && value <= 100)
+    .sort((a, b) => a - b);
+}
 export function priceAfterDiscount(basePriceJod: number, discountPercent = 0): number {
   return Math.round(basePriceJod * (1 - discountPercent / 100) * 100) / 100;
 }

@@ -6,6 +6,7 @@ import {
 } from "./approved-catalog-transfer.ts";
 
 test("approved product transfer contains only the three requested products", () => {
+  assert.deepEqual(approvedCatalogProducts[0].thicknessOptionsMm, [18, 25]);
   assert.deepEqual(
     approvedCatalogProducts.map(({ id, category, basePriceJod, imagePaths, swatches }) => ({
       id,

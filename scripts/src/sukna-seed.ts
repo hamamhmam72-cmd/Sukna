@@ -70,7 +70,7 @@ const sampleProducts: SeedProduct[] = ([
   images: [...product.images],
   woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
   thicknessMm: 18,
-  thicknessOptionsMm: [18],
+  thicknessOptionsMm: [18, 25],
   available: true,
   visible: true,
   discountPercent: 0,
