@@ -9,6 +9,7 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "test": "node --experimental-strip-types --test src/lib/*.test.mjs src/components/showroom/*.test.mjs",
     "test:browser": "node --experimental-strip-types --test tests/showroom.browser.test.mjs",
+    "test:room-planner": "node --experimental-strip-types --test tests/room-planner.browser.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

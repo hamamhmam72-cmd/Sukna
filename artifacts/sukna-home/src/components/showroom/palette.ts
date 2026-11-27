@@ -45,12 +45,14 @@ export function readShowroomPreferences(productId?: string): StoredShowroomPrefe
   };
 }
 
-function saveShowroomPreferences(preferences: StoredShowroomPreferences) {
+function saveShowroomPreferences(preferences: StoredShowroomPreferences): boolean {
   try {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined') return false;
     window.localStorage.setItem(SHOWROOM_PREFERENCES_KEY, JSON.stringify(preferences));
+    return true;
   } catch {
     // Browser storage can be disabled or full; the showroom remains usable for this visit.
+    return false;
   }
 }
 
@@ -61,9 +63,9 @@ export function saveShowroomFinish(hex: string) {
 }
 
 export function saveShowroomDimensions(productId: string, dimensions: ShowroomDimensions) {
-  if (!productId || !validDimensions(dimensions)) return;
+  if (!productId || !validDimensions(dimensions)) return false;
   const stored = readStoredShowroomPreferences();
-  saveShowroomPreferences({
+  return saveShowroomPreferences({
     ...stored,
     dimensionsByProduct: { ...stored.dimensionsByProduct, [productId]: dimensions },
   });
