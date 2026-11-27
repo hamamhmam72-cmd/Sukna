@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createOrRecoverOrder } from "./order-idempotency.ts";
+import { createOrRecoverOrder, recoverOrderConfirmation } from "./order-idempotency.ts";
 
 function orderStore() {
   const orders = new Map();
@@ -66,4 +66,17 @@ test("a retry after a committed insert with a lost response returns the original
   assert.deepEqual(retry, { value: original, replayed: true });
   assert.equal(store.insertCount, 1);
   assert.equal(store.orders.size, 1);
+});
+
+test("recovery returns the saved confirmation without creating another order", async () => {
+  const confirmation = { orderId: "SK-ORIGINAL", total: 240 };
+  const result = await recoverOrderConfirmation(async () => confirmation);
+
+  assert.deepEqual(result, { confirmation });
+});
+
+test("recovery reports an attempt that has not saved an order", async () => {
+  const result = await recoverOrderConfirmation(async () => null);
+
+  assert.deepEqual(result, { confirmation: null });
 });

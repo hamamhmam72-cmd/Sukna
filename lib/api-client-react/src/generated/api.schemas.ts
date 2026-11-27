@@ -331,6 +331,30 @@ export interface OrderInput {
   items: OrderItemInput[];
 }
 
+export interface CheckoutRecoveryInput {
+  checkoutAttemptKey: string;
+}
+
+export type OrderStage = typeof OrderStage[keyof typeof OrderStage];
+
+
+export const OrderStage = {
+  received: 'received',
+  design: 'design',
+  carpentry: 'carpentry',
+  finishing: 'finishing',
+  ready: 'ready',
+  delivered: 'delivered',
+} as const;
+
+export type OrderConfirmationPaymentMethod = typeof OrderConfirmationPaymentMethod[keyof typeof OrderConfirmationPaymentMethod];
+
+
+export const OrderConfirmationPaymentMethod = {
+  cash: 'cash',
+  cliq: 'cliq',
+} as const;
+
 export type OrderConfirmationItemsItemDimensions = {
   lengthCm: number;
   widthCm: number;
@@ -352,14 +376,6 @@ export type OrderConfirmationItemsItem = {
   imageUrl: string | null;
 };
 
-export type OrderConfirmationPaymentMethod = typeof OrderConfirmationPaymentMethod[keyof typeof OrderConfirmationPaymentMethod];
-
-
-export const OrderConfirmationPaymentMethod = {
-  cash: 'cash',
-  cliq: 'cliq',
-} as const;
-
 /**
  * @nullable
  */
@@ -368,18 +384,6 @@ export type OrderConfirmationRoomDimensions = {
   widthCm: number;
   heightCm: number;
 } | null;
-
-export type OrderStage = typeof OrderStage[keyof typeof OrderStage];
-
-
-export const OrderStage = {
-  received: 'received',
-  design: 'design',
-  carpentry: 'carpentry',
-  finishing: 'finishing',
-  ready: 'ready',
-  delivered: 'delivered',
-} as const;
 
 export interface OrderConfirmation {
   items: OrderConfirmationItemsItem[];
@@ -396,6 +400,10 @@ export interface OrderConfirmation {
   notes: string | null;
   grandTotalJod: number;
   createdAt: string;
+}
+
+export interface CheckoutRecoveryResult {
+  confirmation: OrderConfirmation | null;
 }
 
 export interface OrderTracking {

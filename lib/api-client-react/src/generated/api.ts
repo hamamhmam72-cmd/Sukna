@@ -29,6 +29,8 @@ import type {
   AdminDashboard,
   AdminLoginInput,
   AdminOrder,
+  CheckoutRecoveryInput,
+  CheckoutRecoveryResult,
   CompleteUploadInput,
   CompleteUploadResult,
   HealthStatus,
@@ -676,6 +678,94 @@ export const useCreateOrder = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateOrderMutationOptions(options), queryClient);
+    }
+
+export const getRecoverOrderUrl = () => {
+
+
+
+
+  return `/api/orders/recover`
+}
+
+/**
+ * @summary Recover a saved confirmation using its checkout attempt key
+ */
+export const recoverOrder = async (checkoutRecoveryInput: CheckoutRecoveryInput, options?: Parameters<typeof customFetch>[1]): Promise<CheckoutRecoveryResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CheckoutRecoveryResult>(getRecoverOrderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(checkoutRecoveryInput)
+  }
+);}
+
+
+
+
+
+export const getRecoverOrderMutationKey = () => ['recoverOrder'] as const;
+
+export const getRecoverOrderMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recoverOrder>>, TError,RecoverOrderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recoverOrder>>, TError,RecoverOrderMutationVariables, TContext> => {
+
+const mutationKey = getRecoverOrderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recoverOrder>>, RecoverOrderMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  recoverOrder(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecoverOrderMutationResult = NonNullable<Awaited<ReturnType<typeof recoverOrder>>>
+    export type RecoverOrderMutationBody = BodyType<CheckoutRecoveryInput>
+    export type RecoverOrderMutationError = ErrorType<void>
+    export type RecoverOrderMutationVariables = {data: BodyType<CheckoutRecoveryInput>}
+
+    /**
+ * @summary Recover a saved confirmation using its checkout attempt key
+ */
+export const useRecoverOrder = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recoverOrder>>, TError,RecoverOrderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recoverOrder>>,
+        TError,
+        RecoverOrderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecoverOrderMutationOptions(options), queryClient);
     }
 
 export const getGetOrderTrackingUrl = () => {

@@ -132,6 +132,28 @@ paths:
           description: Invalid order
         "429":
           description: Too many order submissions
+  /orders/recover:
+    post:
+      operationId: recoverOrder
+      tags: [orders]
+      summary: Recover a saved confirmation using its checkout attempt key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutRecoveryInput"
+      responses:
+        "200":
+          description: Existing confirmation or no saved order for this attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutRecoveryResult"
+        "400":
+          description: Invalid checkout attempt key
+        "429":
+          description: Too many recovery attempts
   /orders/tracking:
     post:
       operationId: getOrderTracking
@@ -825,6 +847,21 @@ components:
           items:
             $ref: "#/components/schemas/OrderItemInput"
       required: [checkoutAttemptKey, fullName, phone, paymentMethod, items]
+    CheckoutRecoveryInput:
+      type: object
+      properties:
+        checkoutAttemptKey:
+          type: string
+          format: uuid
+      required: [checkoutAttemptKey]
+    CheckoutRecoveryResult:
+      type: object
+      properties:
+        confirmation:
+          anyOf:
+            - $ref: "#/components/schemas/OrderConfirmation"
+            - type: "null"
+      required: [confirmation]
     OrderConfirmation:
       type: object
       properties:

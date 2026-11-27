@@ -329,6 +329,49 @@ export const CreateOrderResponse = zod.object({
 
 
 /**
+ * @summary Recover a saved confirmation using its checkout attempt key
+ */
+export const RecoverOrderBody = zod.object({
+  "checkoutAttemptKey": zod.uuid()
+})
+
+export const RecoverOrderResponse = zod.object({
+  "confirmation": zod.union([zod.object({
+  "items": zod.array(zod.object({
+  "productNameAr": zod.string(),
+  "colorNameAr": zod.string(),
+  "colorHex": zod.string(),
+  "dimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}),
+  "notes": zod.string(),
+  "woodTypeAr": zod.string(),
+  "thicknessMm": zod.int().nullable(),
+  "priceJod": zod.number(),
+  "quantity": zod.int(),
+  "imageUrl": zod.string().nullable()
+})),
+  "orderId": zod.string(),
+  "status": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "paymentMethod": zod.enum(['cash', 'cliq']),
+  "cliqReference": zod.string().nullable(),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}).nullable(),
+  "notes": zod.string().nullable(),
+  "grandTotalJod": zod.number(),
+  "createdAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
  * @summary Look up public order progress
  */
 export const getOrderTrackingBodyOrderIdMin = 8;

@@ -14,6 +14,8 @@ export * from './adminOrder';
 export * from './adminOrderItemsItem';
 export * from './adminOrderPaymentMethod';
 export * from './adminOrderRoomDimensions';
+export * from './checkoutRecoveryInput';
+export * from './checkoutRecoveryResult';
 export * from './completeUploadInput';
 export * from './completeUploadInputPurpose';
 export * from './completeUploadResult';

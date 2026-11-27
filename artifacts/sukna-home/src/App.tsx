@@ -17,7 +17,7 @@ import {
   getGetAdminDashboardQueryKey, getGetAdminSettingsQueryKey, getGetProductQueryKey,
   getGetPublicConfigQueryKey, getGetShowroomSummaryQueryKey, getHealthCheckQueryKey,
   getListAdminOrdersQueryKey, getListAdminProductsQueryKey, getListProductsQueryKey,
-  useCreateOrder, useCreateProduct, useCreateUploadUrl, useDeleteProduct,
+  useCreateOrder, useCreateProduct, useCreateUploadUrl, useDeleteProduct, useRecoverOrder,
   useGetAdminDashboard, useGetAdminSettings, useGetOrderTracking, useGetProduct,
   useGetPublicConfig, useGetShowroomSummary, useHealthCheck, useListAdminOrders,
   useListAdminProducts, useListProducts, useUpdateAdminSettings, useUpdateOrderStage,
@@ -58,7 +58,15 @@ const sameOriginImageUrl = (image: string | null) => {
   }
 };
 const CHECKOUT_ATTEMPT_STORAGE_KEY = 'sukna-checkout-attempt';
-type CheckoutAttempt = { key: string; fingerprint: string };
+type CheckoutAttempt = { key: string; fingerprint: string | null };
+function loadCheckoutAttemptKey(): string | null {
+  try {
+    const key = localStorage.getItem(CHECKOUT_ATTEMPT_STORAGE_KEY);
+    return key && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key) ? key : null;
+  } catch {
+    return null;
+  }
+}
 async function getCheckoutAttemptKey(
   payload: Omit<OrderInput, 'checkoutAttemptKey'>,
   receipt: File | null,
@@ -72,25 +80,18 @@ async function getCheckoutAttemptKey(
   const fingerprintBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprintInput));
   const fingerprint = Array.from(new Uint8Array(fingerprintBytes), byte => byte.toString(16).padStart(2, '0')).join('');
   if (currentAttempt.current?.fingerprint === fingerprint) return currentAttempt.current.key;
-  try {
-    const stored = JSON.parse(sessionStorage.getItem(CHECKOUT_ATTEMPT_STORAGE_KEY) || 'null') as { key?: string; fingerprint?: string } | null;
-    if (stored?.fingerprint === fingerprint && stored.key) {
-      currentAttempt.current = { key: stored.key, fingerprint };
-      return stored.key;
-    }
-    const key = crypto.randomUUID();
-    sessionStorage.setItem(CHECKOUT_ATTEMPT_STORAGE_KEY, JSON.stringify({ key, fingerprint }));
-    currentAttempt.current = { key, fingerprint };
-    return key;
-  } catch {
-    const key = crypto.randomUUID();
-    currentAttempt.current = { key, fingerprint };
-    return key;
+  if (currentAttempt.current?.fingerprint === null) {
+    currentAttempt.current.fingerprint = fingerprint;
+    return currentAttempt.current.key;
   }
+  const key = crypto.randomUUID();
+  try { localStorage.setItem(CHECKOUT_ATTEMPT_STORAGE_KEY, key); } catch { /* Storage may be unavailable in restricted browsers. */ }
+  currentAttempt.current = { key, fingerprint };
+  return key;
 }
 function clearCheckoutAttemptKey(currentAttempt: { current: CheckoutAttempt | null }) {
   currentAttempt.current = null;
-  try { sessionStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY); } catch { /* Storage may be unavailable in restricted browsers. */ }
+  try { localStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY); } catch { /* Storage may be unavailable in restricted browsers. */ }
 }
 const safeFile = (file: File, purpose: UploadInput['purpose']) =>
   file.size > 0 && file.size <= 10 * 1024 * 1024 &&
@@ -365,7 +366,9 @@ function RoomPlanner() {
 }
 
 function CartPage() {
-  const checkoutAttempt = useRef<CheckoutAttempt | null>(null);
+  const [recoveryAttemptKey,setRecoveryAttemptKey] = useState<string | null>(loadCheckoutAttemptKey);
+  const checkoutAttempt = useRef<CheckoutAttempt | null>(recoveryAttemptKey ? { key: recoveryAttemptKey, fingerprint: null } : null);
+  const recoveryRequested = useRef<string | null>(null);
   const [cart,setCart] = useState<CartItem[]>([]);
   const [fullName,setFullName] = useState(''); const [phone,setPhone] = useState('');
   const [payment,setPayment] = useState<'cash'|'cliq'>('cash'); const [reference,setReference] = useState('');
@@ -375,6 +378,7 @@ function CartPage() {
   const [pdfError,setPdfError] = useState('');
   const [submitted,setSubmitted] = useState(false); const [touched,setTouched] = useState({fullName:false,phone:false});
   const createOrder = useCreateOrder(); const upload = useCreateUploadUrl();
+  const {mutate:recoverPendingOrder,isPending:isRecovering,isError:recoveryFailed,isSuccess:recoveryChecked,reset:resetRecovery} = useRecoverOrder();
   const {data:config} = useGetPublicConfig({query:{queryKey:getGetPublicConfigQueryKey(),refetchInterval:30000,refetchOnWindowFocus:true}});
   const cartProducts = useListProducts(undefined,{query:{refetchInterval:30000,refetchOnWindowFocus:true}});
   const liveCart = useMemo(() => cart.map((item) => {
@@ -395,9 +399,41 @@ function CartPage() {
   useEffect(() => {
     try { setCart(JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]); setRoomDimensions(JSON.parse(localStorage.getItem('sukna-room') || 'null') as RoomData | null); } catch { setCart([]); }
   }, []);
+  useEffect(() => {
+    if (!recoveryAttemptKey || recoveryRequested.current === recoveryAttemptKey) return;
+    recoveryRequested.current = recoveryAttemptKey;
+    recoverPendingOrder({data:{checkoutAttemptKey:recoveryAttemptKey}}, {
+      onSuccess: ({confirmation: recovered}) => {
+        if (!recovered) return;
+        clearCheckoutAttemptKey(checkoutAttempt);
+        setRecoveryAttemptKey(null);
+        setConfirmation(recovered);
+        setReceiptHtml(buildOrderReceiptHtml(recovered));
+        localStorage.removeItem('sukna-cart');
+        window.dispatchEvent(new Event('sukna-cart-change'));
+      },
+    });
+  }, [recoveryAttemptKey,recoverPendingOrder]);
   const sync = (items: CartItem[]) => { setCart(items); localStorage.setItem('sukna-cart',JSON.stringify(items)); window.dispatchEvent(new Event('sukna-cart-change')); };
   const remove = (key: string) => sync(cart.filter(i => i.key !== key));
   const updateQuantity = (key: string, quantity: number) => sync(cart.map(i => i.key === key ? {...i,quantity} : i));
+  const retryRecovery = () => {
+    if (!recoveryAttemptKey) return;
+    resetRecovery();
+    recoveryRequested.current = recoveryAttemptKey;
+    recoverPendingOrder({data:{checkoutAttemptKey:recoveryAttemptKey}}, {
+      onSuccess: ({confirmation: recovered}) => {
+        if (!recovered) return;
+        clearCheckoutAttemptKey(checkoutAttempt);
+        setRecoveryAttemptKey(null);
+        setConfirmation(recovered);
+        setReceiptHtml(buildOrderReceiptHtml(recovered));
+        localStorage.removeItem('sukna-cart');
+        window.dispatchEvent(new Event('sukna-cart-change'));
+      },
+    });
+  };
+  const recoveryBlocked = Boolean(recoveryAttemptKey && (!recoveryChecked || recoveryFailed));
   const complete = async (e: FormEvent) => {
     e.preventDefault(); setSubmitted(true); setError(''); setPdfError('');
     if (!cart.length) { setError('أضف قطعة واحدة على الأقل إلى السلة.'); return; }
@@ -412,26 +448,9 @@ function CartPage() {
       const payload: Omit<OrderInput, 'checkoutAttemptKey'> = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity})) };
       const result = await createOrder.mutateAsync({data:{...payload, checkoutAttemptKey:await getCheckoutAttemptKey(payload,receipt,checkoutAttempt)}});
       clearCheckoutAttemptKey(checkoutAttempt);
-      const confirmedCart = cart.map((item,index) => {
-        const confirmedItem = result.items[index];
-        return {
-          ...item,
-          price: confirmedItem.priceJod,
-          nameAr: confirmedItem.productNameAr,
-          image: confirmedItem.imageUrl,
-          colorNameAr: confirmedItem.colorNameAr,
-          colorHex: confirmedItem.colorHex,
-          dimensions: confirmedItem.dimensions,
-          notes: confirmedItem.notes,
-          woodTypeAr: confirmedItem.woodTypeAr,
-          thicknessMm: confirmedItem.thicknessMm,
-          quantity: confirmedItem.quantity,
-        };
-      });
-      setCart(confirmedCart);
+      setRecoveryAttemptKey(null);
       setConfirmation(result); localStorage.removeItem('sukna-cart'); window.dispatchEvent(new Event('sukna-cart-change'));
-      const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px;justify-content:space-between}img{width:110px;height:90px;object-fit:cover}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش عند الاستلام'}</p>${confirmedCart.map(item=>`<div class="line">${sameOriginImageUrl(item.image)?`<img src="${escapeHtml(sameOriginImageUrl(item.image) || '')}" alt="${escapeHtml(item.nameAr)}">`:''}<span><b>${escapeHtml(item.nameAr)}</b><br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm?`${item.thicknessMm} ملم`:'حسب تحديد الورشة'} · القياسات ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.price)} · مجموع القطعة ${money(item.price*item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes||'—')}</small></span></div>`).join('')}<h2>المجموع الكلي: ${money(result.grandTotalJod)}</h2>${roomDimensions?`<p>قياسات الغرفة: ${roomDimensions.lengthCm} × ${roomDimensions.widthCm} × ${roomDimensions.heightCm} سم</p>`:''}<p>ملاحظات للورشة: ${escapeHtml(notes||'—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
-      setReceiptHtml(receiptHtml);
+      setReceiptHtml(buildOrderReceiptHtml(result));
       let pdfDownloaded = true;
       try {
         await downloadOrderPdf(result);
@@ -457,13 +476,13 @@ function CartPage() {
       <div className="text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#dce6d9] text-[#416247]"><Check size={38} /></div><p className="mt-6 text-sm text-[#a87943]">تم استلام طلبك</p><h1 className="mt-2 text-4xl font-semibold text-[#203b5e]">شكراً لاختيارك سكنى.</h1><p className="mt-4 text-[#70685e]">رقم الطلب <b dir="ltr">{confirmation.orderId}</b></p><p className="mt-2 text-xl font-semibold">{money(confirmation.grandTotalJod)}</p></div>
       <section className="mt-8 rounded-2xl border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7" aria-labelledby="confirmed-order-summary">
         <div className="flex flex-wrap items-start justify-between gap-3"><h2 id="confirmed-order-summary" className="text-xl font-semibold">ملخص الطلب</h2><span className="rounded-full bg-[#e8ddcb] px-3 py-1 text-sm">{stageLabel}</span></div>
-        <p className="mt-3 text-sm text-[#5e594f]">طريقة الدفع: {payment === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}{reference.trim() ? ` · مرجع ${reference.trim()}` : ''}</p>
-        {roomDimensions && <p className="mt-2 text-sm text-[#5e594f]">قياسات الغرفة: {roomDimensions.lengthCm} × {roomDimensions.widthCm} × {roomDimensions.heightCm} سم</p>}
-        <div className="mt-4 divide-y divide-[#e6ddcf]">{cart.map((item) => <article key={item.key} className="flex gap-4 py-4">
-          {sameOriginImageUrl(item.image) ? <img src={sameOriginImageUrl(item.image) ?? undefined} alt={item.nameAr} className="h-24 w-24 shrink-0 rounded-xl bg-[#e9e2d6] object-cover" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#e9e2d6] text-xs text-[#766b5c]">لا توجد صورة</div>}
-          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · القياسات {item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p><p className="mt-2 text-sm">سعر القطعة: {money(item.price)} × {item.quantity} = <b>{money(item.price * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
+        <p className="mt-3 text-sm text-[#5e594f]">طريقة الدفع: {confirmation.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}{confirmation.cliqReference ? ` · مرجع ${confirmation.cliqReference}` : ''}</p>
+        {confirmation.roomDimensions && <p className="mt-2 text-sm text-[#5e594f]">قياسات الغرفة: {confirmation.roomDimensions.lengthCm} × {confirmation.roomDimensions.widthCm} × {confirmation.roomDimensions.heightCm} سم</p>}
+        <div className="mt-4 divide-y divide-[#e6ddcf]">{confirmation.items.map((item,index) => <article key={`${item.productNameAr}-${index}`} className="flex gap-4 py-4">
+          {sameOriginImageUrl(item.imageUrl) ? <img src={sameOriginImageUrl(item.imageUrl) ?? undefined} alt={item.productNameAr} className="h-24 w-24 shrink-0 rounded-xl bg-[#e9e2d6] object-cover" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#e9e2d6] text-xs text-[#766b5c]">لا توجد صورة</div>}
+          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.productNameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · القياسات {item.dimensions.lengthCm} × {item.dimensions.widthCm} × {item.dimensions.heightCm} سم</p><p className="mt-2 text-sm">سعر القطعة: {money(item.priceJod)} × {item.quantity} = <b>{money(item.priceJod * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
         </article>)}</div>
-        <p className="mt-4 border-t border-[#e6ddcf] pt-4 text-sm">ملاحظات للورشة: {notes.trim() || '—'}</p>
+        <p className="mt-4 border-t border-[#e6ddcf] pt-4 text-sm">ملاحظات للورشة: {confirmation.notes?.trim() || '—'}</p>
       </section>
       {pdfError && <p role="alert" className="mt-4 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]">{pdfError}</p>}
         <div className="mt-6 flex flex-wrap justify-center gap-3"><button onClick={printReceipt} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-white"><FileDown size={17} /> تنزيل ملخص الطلب PDF</button><a href={whatsappUrl(config?.whatsappPhone, waText)} target="_blank" rel="noreferrer" className="rounded-full border border-[#c9baa4] px-5 py-3">إكمال الطلب عبر واتساب</a><Link href="/track-order" className="rounded-full border border-[#c9baa4] px-5 py-3">تتبّع الطلب</Link><Link href="/" className="rounded-full border border-[#c9baa4] px-5 py-3">العودة للمعرض</Link></div>
@@ -480,7 +499,11 @@ function CartPage() {
         </article>)}</div>}
       </section>
       <form noValidate onSubmit={complete} className="arabic rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-5 md:p-7">
-        <h2 className="text-xl font-semibold">بيانات الطلب</h2><label className="mt-5 block text-sm">الاسم الثلاثي<input required minLength={6} maxLength={120} value={fullName} onBlur={() => setTouched(current => ({...current,fullName:true}))} onChange={e => { setFullName(e.target.value); setError(''); }} aria-invalid={(submitted||touched.fullName)&&!fullNameValid} aria-describedby={(submitted||touched.fullName)&&!fullNameValid?'checkout-name-error':undefined} placeholder="مثال: محمد أحمد خالد" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
+        <h2 className="text-xl font-semibold">بيانات الطلب</h2>
+        {recoveryAttemptKey && isRecovering && <p role="status" data-testid="status-order-recovery" className="mt-3 rounded-xl bg-[#eee4d4] p-3 text-sm">جارٍ التحقق من وجود طلب محفوظ لاستعادة تأكيده…</p>}
+        {recoveryAttemptKey && recoveryFailed && <div role="alert" className="mt-3 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]"><p>تعذر التحقق من الطلب السابق. أعد المحاولة قبل إرسال طلب جديد.</p><button type="button" data-testid="button-retry-order-recovery" onClick={retryRecovery} className="mt-2 rounded-full border border-[#8e362f] px-4 py-2">إعادة التحقق</button></div>}
+        {recoveryAttemptKey && recoveryChecked && !recoveryFailed && <p role="status" className="mt-3 rounded-xl bg-[#eee4d4] p-3 text-sm">لم يُحفظ طلب لهذه المحاولة بعد. يمكنك إكمال الإرسال، وسيُستخدم المرجع نفسه لتجنب إنشاء طلب مكرر.</p>}
+        <label className="mt-5 block text-sm">الاسم الثلاثي<input required minLength={6} maxLength={120} value={fullName} onBlur={() => setTouched(current => ({...current,fullName:true}))} onChange={e => { setFullName(e.target.value); setError(''); }} aria-invalid={(submitted||touched.fullName)&&!fullNameValid} aria-describedby={(submitted||touched.fullName)&&!fullNameValid?'checkout-name-error':undefined} placeholder="مثال: محمد أحمد خالد" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
         {(submitted||touched.fullName)&&!fullNameValid && <p id="checkout-name-error" role="alert" className="mt-2 text-sm text-[#a53932]">{fullNameError}</p>}
         <label className="mt-4 block text-sm">رقم التواصل<input required type="tel" dir="ltr" minLength={8} maxLength={20} value={phone} onBlur={() => setTouched(current => ({...current,phone:true}))} onChange={e => { setPhone(e.target.value); setError(''); }} aria-invalid={(submitted||touched.phone)&&!phoneValid} aria-describedby={(submitted||touched.phone)&&!phoneValid?'checkout-phone-error':undefined} placeholder="+962 7X XXX XXXX" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /></label>
         {(submitted||touched.phone)&&!phoneValid && <p id="checkout-phone-error" role="alert" className="mt-2 text-sm text-[#a53932]">{phoneError}</p>}
@@ -494,12 +517,15 @@ function CartPage() {
         {stockProblems&&<p role="alert" className="mt-4 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]">تغيّر توفر قطعة في السلة أو نفدت كميتها. أزل القطعة أو عدّل الكمية قبل إرسال الطلب.</p>}
         {error && <p role="alert" className="mt-4 text-sm text-[#a53932]">{error}</p>}
         <p className="mt-4 text-xs leading-6 text-[#766b5c]">عند التأكيد تُحفظ بياناتك لمعالجة الطلب، ويُفتح واتساب بملخصه لتختار إرساله. أرفق PDF يدوياً؛ لا يمكن للموقع إرساله تلقائياً من حسابك.</p>
-        <button disabled={createOrder.isPending || upload.isPending || !cart.length || stockProblems || !formReady} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} {createOrder.isPending || upload.isPending ? 'جارٍ حفظ الطلب…' : 'أرسل الطلب إلى الورشة'}</button>
+        <button disabled={createOrder.isPending || upload.isPending || recoveryBlocked || !cart.length || stockProblems || !formReady} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-4 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-50">{createOrder.isPending || upload.isPending || isRecovering ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />} {recoveryBlocked ? 'جارٍ التحقق من الطلب السابق…' : createOrder.isPending || upload.isPending ? 'جارٍ حفظ الطلب…' : 'أرسل الطلب إلى الورشة'}</button>
       </form>
     </div>
   </main></AppShell>;
 }
 function escapeHtml(value: string) { return value.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch] || ch)); }
+function buildOrderReceiptHtml(order: OrderConfirmation) {
+  return `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(order.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px;justify-content:space-between}img{width:110px;height:90px;object-fit:cover}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(order.fullName)}</p><p>رقم التواصل: ${escapeHtml(order.phone)}</p><p>طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}</p>${order.items.map(item => `<div class="line">${sameOriginImageUrl(item.imageUrl) ? `<img src="${escapeHtml(sameOriginImageUrl(item.imageUrl) || '')}" alt="${escapeHtml(item.productNameAr)}">` : ''}<span><b>${escapeHtml(item.productNameAr)}</b><br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm ? `${item.thicknessMm} ملم` : 'حسب تحديد الورشة'} · القياسات ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.priceJod)} · مجموع القطعة ${money(item.priceJod * item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes || '—')}</small></span></div>`).join('')}<h2>المجموع الكلي: ${money(order.grandTotalJod)}</h2>${order.roomDimensions ? `<p>قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم</p>` : ''}<p>ملاحظات للورشة: ${escapeHtml(order.notes || '—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
+}
 
 function TrackingPage() {
   const mutation = useGetOrderTracking();

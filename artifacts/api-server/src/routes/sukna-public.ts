@@ -24,6 +24,8 @@ import {
   GetShowroomSummaryResponse,
   ListProductsQueryParams,
   ListProductsResponse,
+  RecoverOrderBody,
+  RecoverOrderResponse,
 } from "@workspace/api-zod";
 import {
   db,
@@ -41,6 +43,7 @@ import { categories, defaultSettings, normalizeWhatsappPhone, priceAfterDiscount
 import { createUploadTarget, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
 import { mapOrderConfirmation } from "../lib/order-confirmation";
+import { recoverOrderConfirmation } from "../lib/order-idempotency";
 import {
   databaseError,
   normalizePhone,
@@ -182,6 +185,13 @@ router.get("/showroom/summary", async (_req, res): Promise<void> => {
     })),
     featuredProducts: list.filter((product) => product.featured).slice(0, 6),
   }));
+});
+
+router.post("/orders/recover", rateLimit("order-recovery", 10, 10 * 60 * 1000), async (req, res): Promise<void> => {
+  const parsed = RecoverOrderBody.safeParse(req.body);
+  if (!parsed.success) throw new ShopError(400, "مرجع محاولة الطلب غير صالح.");
+  const result = await recoverOrderConfirmation(() => confirmationForAttempt(parsed.data.checkoutAttemptKey));
+  res.set("Cache-Control", "no-store").json(RecoverOrderResponse.parse(result));
 });
 
 router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res): Promise<void> => {
