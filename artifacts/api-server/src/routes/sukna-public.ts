@@ -37,7 +37,7 @@ import {
   suknaUploads,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, priceAfterDiscount } from "../lib/sukna-catalog";
+import { categories, defaultSettings, normalizeWhatsappPhone, priceAfterDiscount } from "../lib/sukna-catalog";
 import { createUploadTarget, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
 import {
@@ -114,7 +114,7 @@ async function loadProducts(options: { includeHidden?: boolean; category?: strin
   ));
 }
 
-async function orderConfirmation(orderId: string, stage?: string) {
+async function orderConfirmation(orderId: string) {
   const [order] = await db.select().from(suknaOrders).where(eq(suknaOrders.id, orderId)).limit(1);
   if (!order) return null;
   const lineItems = await db
@@ -124,11 +124,23 @@ async function orderConfirmation(orderId: string, stage?: string) {
     .orderBy(asc(suknaOrderItems.id));
   return CreateOrderResponse.parse({
     orderId: order.id,
-    status: stage ?? order.stage,
+    status: order.stage,
+    fullName: order.fullName,
+    phone: order.phone,
+    paymentMethod: order.paymentMethod,
+    cliqReference: order.cliqReference,
+    roomDimensions: order.roomDimensions,
+    notes: order.notes,
     grandTotalJod: Number(order.grandTotalJod),
     createdAt: order.createdAt.toISOString(),
     items: lineItems.map((item) => ({
       productNameAr: item.productNameAr,
+      colorNameAr: item.colorNameAr,
+      colorHex: item.colorHex,
+      dimensions: item.dimensions,
+      notes: item.notes,
+      woodTypeAr: item.woodTypeAr,
+      thicknessMm: item.thicknessMm,
       priceJod: Number(item.priceJod),
       quantity: item.quantity,
       imageUrl: publicImageUrl(item.imageUrl),
@@ -149,13 +161,13 @@ router.get("/public/config", async (_req, res): Promise<void> => {
   const [row] = await db.select().from(suknaSettings).where(eq(suknaSettings.id, "shop")).limit(1);
   const settings = row
     ? {
+      whatsappPhone: normalizeWhatsappPhone(row.whatsappPhone),
       cliqAlias: row.cliqAlias,
       cliqInstructionsAr: row.cliqInstructionsAr,
       deliveryLeadTimeAr: row.deliveryLeadTimeAr,
     }
     : defaultSettings;
   res.set("Cache-Control", "no-store").json(GetPublicConfigResponse.parse({
-    whatsappPhone: "962798857367",
     backendReady: true,
     catalogPreview: false,
     setupMessage: "",
@@ -217,7 +229,7 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
   const orderId = `SK-${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
   const now = new Date();
   try {
-    const confirmation = await db.transaction(async (tx) => {
+    const createdOrderId = await db.transaction(async (tx) => {
       const productIds = [...productQuantities.keys()];
       const productRows = await tx
         .select()
@@ -317,19 +329,10 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
             .where(eq(suknaProducts.id, productId));
         }
       }
-      return CreateOrderResponse.parse({
-        orderId,
-        status: "received",
-        grandTotalJod: total,
-        createdAt: now.toISOString(),
-        items: items.map((item) => ({
-          productNameAr: item.productNameAr,
-          priceJod: item.priceJod,
-          quantity: item.quantity,
-          imageUrl: publicImageUrl(item.imageUrl),
-        })),
-      });
+      return orderId;
     });
+    const confirmation = await orderConfirmation(createdOrderId);
+    if (!confirmation) throw new ShopError(500, "تعذر تجهيز تأكيد الطلب.");
     req.log.info({ orderId }, "Furniture order persisted");
     res.status(201).json(confirmation);
   } catch (error) {

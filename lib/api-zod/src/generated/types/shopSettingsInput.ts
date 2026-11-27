@@ -7,6 +7,12 @@
  */
 
 export interface ShopSettingsInput {
+  /**
+     * @minLength 8
+     * @maxLength 20
+     * @pattern ^\+?[0-9][0-9 ()-]{7,18}$
+     */
+  whatsappPhone: string;
   /** @maxLength 100 */
   cliqAlias: string;
   /** @maxLength 1000 */

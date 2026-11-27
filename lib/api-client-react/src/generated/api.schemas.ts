@@ -331,13 +331,43 @@ export interface OrderInput {
   items: OrderItemInput[];
 }
 
+export type OrderConfirmationItemsItemDimensions = {
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+};
+
 export type OrderConfirmationItemsItem = {
   productNameAr: string;
+  colorNameAr: string;
+  colorHex: string;
+  dimensions: OrderConfirmationItemsItemDimensions;
+  notes: string;
+  woodTypeAr: string;
+  /** @nullable */
+  thicknessMm: number | null;
   priceJod: number;
   quantity: number;
   /** @nullable */
   imageUrl: string | null;
 };
+
+export type OrderConfirmationPaymentMethod = typeof OrderConfirmationPaymentMethod[keyof typeof OrderConfirmationPaymentMethod];
+
+
+export const OrderConfirmationPaymentMethod = {
+  cash: 'cash',
+  cliq: 'cliq',
+} as const;
+
+/**
+ * @nullable
+ */
+export type OrderConfirmationRoomDimensions = {
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+} | null;
 
 export type OrderStage = typeof OrderStage[keyof typeof OrderStage];
 
@@ -352,9 +382,18 @@ export const OrderStage = {
 } as const;
 
 export interface OrderConfirmation {
-  items?: OrderConfirmationItemsItem[];
+  items: OrderConfirmationItemsItem[];
   orderId: string;
   status: OrderStage;
+  fullName: string;
+  phone: string;
+  paymentMethod: OrderConfirmationPaymentMethod;
+  /** @nullable */
+  cliqReference: string | null;
+  /** @nullable */
+  roomDimensions: OrderConfirmationRoomDimensions;
+  /** @nullable */
+  notes: string | null;
   grandTotalJod: number;
   createdAt: string;
 }
@@ -439,6 +478,11 @@ export interface CompleteUploadResult {
 }
 
 export interface PublicConfig {
+  /**
+     * @minLength 8
+     * @maxLength 15
+     * @pattern ^[1-9][0-9]{7,14}$
+     */
   whatsappPhone: string;
   backendReady: boolean;
   catalogPreview: boolean;
@@ -532,12 +576,24 @@ export interface OrderStageInput {
 }
 
 export interface ShopSettings {
+  /**
+     * @minLength 8
+     * @maxLength 15
+     * @pattern ^[1-9][0-9]{7,14}$
+     */
+  whatsappPhone: string;
   cliqAlias: string;
   cliqInstructionsAr: string;
   deliveryLeadTimeAr: string;
 }
 
 export interface ShopSettingsInput {
+  /**
+     * @minLength 8
+     * @maxLength 20
+     * @pattern ^\+?[0-9][0-9 ()-]{7,18}$
+     */
+  whatsappPhone: string;
   /** @maxLength 100 */
   cliqAlias: string;
   /** @maxLength 1000 */

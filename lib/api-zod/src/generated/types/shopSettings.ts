@@ -7,6 +7,12 @@
  */
 
 export interface ShopSettings {
+  /**
+     * @minLength 8
+     * @maxLength 15
+     * @pattern ^[1-9][0-9]{7,14}$
+     */
+  whatsappPhone: string;
   cliqAlias: string;
   cliqInstructionsAr: string;
   deliveryLeadTimeAr: string;

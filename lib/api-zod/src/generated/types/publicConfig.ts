@@ -7,6 +7,11 @@
  */
 
 export interface PublicConfig {
+  /**
+     * @minLength 8
+     * @maxLength 15
+     * @pattern ^[1-9][0-9]{7,14}$
+     */
   whatsappPhone: string;
   backendReady: boolean;
   catalogPreview: boolean;

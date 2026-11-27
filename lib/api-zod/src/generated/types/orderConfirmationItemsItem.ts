@@ -5,9 +5,17 @@
  * Sukna Home product, order, tracking, and workshop API
  * OpenAPI spec version: 0.1.0
  */
+import type { OrderConfirmationItemsItemDimensions } from './orderConfirmationItemsItemDimensions';
 
 export type OrderConfirmationItemsItem = {
   productNameAr: string;
+  colorNameAr: string;
+  colorHex: string;
+  dimensions: OrderConfirmationItemsItemDimensions;
+  notes: string;
+  woodTypeAr: string;
+  /** @nullable */
+  thicknessMm: number | null;
   priceJod: number;
   quantity: number;
   /** @nullable */

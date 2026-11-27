@@ -835,24 +835,64 @@ components:
             properties:
               productNameAr:
                 type: string
+              colorNameAr:
+                type: string
+              colorHex:
+                type: string
+              dimensions:
+                type: object
+                properties:
+                  lengthCm:
+                    type: number
+                  widthCm:
+                    type: number
+                  heightCm:
+                    type: number
+                required: [lengthCm, widthCm, heightCm]
+              notes:
+                type: string
+              woodTypeAr:
+                type: string
+              thicknessMm:
+                type: ["integer", "null"]
               priceJod:
                 type: number
               quantity:
                 type: integer
               imageUrl:
-                type: string
-                nullable: true
-            required: [productNameAr, priceJod, quantity, imageUrl]
+                type: ["string", "null"]
+            required: [productNameAr, colorNameAr, colorHex, dimensions, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
         orderId:
           type: string
         status:
           $ref: "#/components/schemas/OrderStage"
+        fullName:
+          type: string
+        phone:
+          type: string
+        paymentMethod:
+          type: string
+          enum: [cash, cliq]
+        cliqReference:
+          type: ["string", "null"]
+        roomDimensions:
+          type: ["object", "null"]
+          properties:
+            lengthCm:
+              type: number
+            widthCm:
+              type: number
+            heightCm:
+              type: number
+          required: [lengthCm, widthCm, heightCm]
+        notes:
+          type: ["string", "null"]
         grandTotalJod:
           type: number
         createdAt:
           type: string
           format: date-time
-      required: [orderId, status, grandTotalJod, createdAt]
+      required: [orderId, status, fullName, phone, paymentMethod, cliqReference, roomDimensions, notes, grandTotalJod, createdAt, items]
     OrderStage:
       type: string
       enum: [received, design, carpentry, finishing, ready, delivered]
@@ -930,6 +970,9 @@ components:
       properties:
         whatsappPhone:
           type: string
+          minLength: 8
+          maxLength: 15
+          pattern: "^[1-9][0-9]{7,14}$"
         backendReady:
           type: boolean
         catalogPreview:
@@ -1068,16 +1111,26 @@ components:
     ShopSettings:
       type: object
       properties:
+        whatsappPhone:
+          type: string
+          minLength: 8
+          maxLength: 15
+          pattern: "^[1-9][0-9]{7,14}$"
         cliqAlias:
           type: string
         cliqInstructionsAr:
           type: string
         deliveryLeadTimeAr:
           type: string
-      required: [cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
     ShopSettingsInput:
       type: object
       properties:
+        whatsappPhone:
+          type: string
+          minLength: 8
+          maxLength: 20
+          pattern: "^\\+?[0-9][0-9 ()-]{7,18}$"
         cliqAlias:
           type: string
           maxLength: 100
@@ -1087,5 +1140,5 @@ components:
         deliveryLeadTimeAr:
           type: string
           maxLength: 300
-      required: [cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
 

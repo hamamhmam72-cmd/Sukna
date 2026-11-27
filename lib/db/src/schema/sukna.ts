@@ -190,6 +190,7 @@ export const suknaOrderStageHistory = pgTable(
 
 export const suknaSettings = pgTable("sukna_settings", {
   id: text("id").primaryKey(),
+  whatsappPhone: text("whatsapp_phone").notNull().default("962798857367"),
   cliqAlias: text("cliq_alias").notNull().default(""),
   cliqInstructionsAr: text("cliq_instructions_ar").notNull(),
   deliveryLeadTimeAr: text("delivery_lead_time_ar").notNull(),

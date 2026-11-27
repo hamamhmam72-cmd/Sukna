@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { ClearanceCheck } from '@/components/clearance-check';
 import { downloadOrderPdf } from '@/lib/order-pdf';
+import { DEFAULT_WHATSAPP_PHONE, formatOrderWhatsAppMessage, whatsappUrl } from '@/lib/order-whatsapp';
 import { ShowroomGuard } from '@/components/showroom/ShowroomGuard';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import {
@@ -30,8 +31,6 @@ import type {
 const queryClient = new QueryClient();
 const Showroom3D = lazy(() => import('@/components/showroom'));
 const ASSET = `${import.meta.env.BASE_URL}assets/`;
-const DEFAULT_WHATSAPP_PHONE = '962798857367';
-const whatsappPhone = (phone?: string | null) => phone?.replace(/\D/g, '') || DEFAULT_WHATSAPP_PHONE;
 const categories: { id: ProductCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'كل القطع' }, { id: 'beds', label: 'تخوت' }, { id: 'desks', label: 'مكاتب' },
   { id: 'bedroom-sets', label: 'غرف نوم' }, { id: 'wardrobes', label: 'خزائن ملابس' },
@@ -58,44 +57,6 @@ const sameOriginImageUrl = (image: string | null) => {
     return null;
   }
 };
-type OrderReceiptDetails = Pick<OrderInput, 'fullName' | 'phone' | 'paymentMethod' | 'notes' | 'cliqReference' | 'roomDimensions'>;
-function formatOrderWhatsAppMessage(
-  confirmation: OrderConfirmation,
-  order: OrderReceiptDetails,
-  items: CartItem[],
-  pdfDownloaded = true,
-) {
-  const stageLabel = stages.find((stage) => stage.id === confirmation.status)?.label ?? 'تم استلام الطلب';
-  const itemLines = items.map((item) => {
-    const imageUrl = sameOriginImageUrl(item.image);
-    return [
-      `• ${item.nameAr}`,
-      `الصورة: ${imageUrl ?? 'غير متوفرة في الكتالوج'}`,
-      `القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
-      `اللون: ${item.colorNameAr}${item.thicknessMm ? ` · السماكة ${item.thicknessMm} ملم` : ''}`,
-      `سعر القطعة: ${money(item.price)} × ${item.quantity} = ${money(item.price * item.quantity)}`,
-      `ملاحظات القطعة: ${item.notes?.trim() || '—'}`,
-    ].join('\n');
-  });
-  return [
-    `طلب سكنى هوم ${confirmation.orderId}`,
-    `مرحلة الطلب: ${stageLabel}`,
-    `الاسم الثلاثي: ${order.fullName}`,
-    `رقم التواصل: ${order.phone}`,
-    `طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}`,
-    ...(order.cliqReference?.trim() ? [`مرجع كليك: ${order.cliqReference.trim()}`] : []),
-    ...(order.roomDimensions ? [`قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`] : []),
-    '',
-    'تفاصيل المنتجات:',
-    ...itemLines,
-    `المجموع الكلي: ${money(confirmation.grandTotalJod)}`,
-    `ملاحظات للورشة: ${order.notes?.trim() || '—'}`,
-    '',
-    pdfDownloaded
-      ? 'تم تنزيل ملخص الطلب بصيغة PDF. يرجى إرفاق الملف يدوياً قبل إرسال هذه الرسالة.'
-      : 'تعذر تنزيل PDF تلقائياً. يرجى تنزيله من زر الملخص وإرفاقه قبل إرسال هذه الرسالة.',
-  ].join('\n');
-}
 const CHECKOUT_ATTEMPT_STORAGE_KEY = 'sukna-checkout-attempt';
 type CheckoutAttempt = { key: string; fingerprint: string };
 async function getCheckoutAttemptKey(
@@ -189,14 +150,13 @@ function Footer() {
       <div className="arabic"><h2 className="font-semibold">نحن هنا لمساعدتك</h2><p className="mt-3 text-sm text-[#d8d0c1]">عمّان، الأردن</p><a className="mt-2 inline-block text-sm text-[#e8bc7d] underline underline-offset-4" href="tel:+962798857367">0798857367</a></div>
       <div className="arabic"><h2 className="font-semibold">من الورشة إلى بيتك</h2><p className="mt-3 text-sm leading-7 text-[#d8d0c1]">كل قطعة تبدأ بفكرة، ثم قياس مضبوط، ثم يد حرفي تعرف الخشب.</p></div>
     </div>
-    <div className="border-t border-white/15 px-5 py-4 text-center text-xs text-[#d8d0c1]">Developer: Hammam Alhawamdeh | 0781764789 | جميع الحقوق محفوظة © 2026</div>
+     <div className="border-t border-white/15 px-5 py-4 text-center text-xs text-[#d8d0c1]">Developer: Hammam Alhawamdeh | 0781764789 | جميع الحقوق محفوظة © 2026.</div>
   </footer>;
 }
 
 function WhatsApp() {
   const { data } = useGetPublicConfig({ query: { queryKey: getGetPublicConfigQueryKey() } });
-  const phone = whatsappPhone(data?.whatsappPhone);
-  return <a href={`https://wa.me/${phone}?text=${encodeURIComponent('مرحباً سكنى هوم، أود الاستفسار عن تفصيل الأثاث.')}`} target="_blank" rel="noreferrer" aria-label="تواصل معنا عبر واتساب" className="fixed bottom-5 left-5 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-[#d9cbb5] bg-[#f7f0e4] text-[#203b5e] shadow-lg transition-transform hover:-translate-y-1"><Armchair size={24} /></a>;
+  return <a href={whatsappUrl(data?.whatsappPhone, 'مرحباً سكنى هوم، أود الاستفسار عن تفصيل الأثاث.')} target="_blank" rel="noreferrer" aria-label="تواصل معنا عبر واتساب" className="fixed bottom-5 left-5 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-[#d9cbb5] bg-[#f7f0e4] text-[#203b5e] shadow-lg transition-transform hover:-translate-y-1"><Armchair size={24} /></a>;
 }
 
 function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Product) => void }) {
@@ -452,56 +412,42 @@ function CartPage() {
       const payload: Omit<OrderInput, 'checkoutAttemptKey'> = { fullName: fullName.trim().slice(0,120), phone: phone.trim(), paymentMethod: payment, cliqReference: reference.trim() || null, receiptPath: path || null, roomPhotoPath: roomDimensions?.photoPath || null, roomDimensions: roomDimensions ? { lengthCm: roomDimensions.lengthCm,widthCm: roomDimensions.widthCm,heightCm: roomDimensions.heightCm } : null, notes: notes.trim().slice(0,2000), items: cart.map(({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity}) => ({productId,colorNameAr,colorHex,thicknessMm,dimensions,notes,quantity})) };
       const result = await createOrder.mutateAsync({data:{...payload, checkoutAttemptKey:await getCheckoutAttemptKey(payload,receipt,checkoutAttempt)}});
       clearCheckoutAttemptKey(checkoutAttempt);
-      const confirmedCart = cart.map((item,index) => ({
-        ...item, price:result.items?.[index]?.priceJod ?? item.price,
-        nameAr:result.items?.[index]?.productNameAr ?? item.nameAr,
-        image:result.items?.[index]?.imageUrl ?? item.image,
-      }));
+      const confirmedCart = cart.map((item,index) => {
+        const confirmedItem = result.items[index];
+        return {
+          ...item,
+          price: confirmedItem.priceJod,
+          nameAr: confirmedItem.productNameAr,
+          image: confirmedItem.imageUrl,
+          colorNameAr: confirmedItem.colorNameAr,
+          colorHex: confirmedItem.colorHex,
+          dimensions: confirmedItem.dimensions,
+          notes: confirmedItem.notes,
+          woodTypeAr: confirmedItem.woodTypeAr,
+          thicknessMm: confirmedItem.thicknessMm,
+          quantity: confirmedItem.quantity,
+        };
+      });
       setCart(confirmedCart);
       setConfirmation(result); localStorage.removeItem('sukna-cart'); window.dispatchEvent(new Event('sukna-cart-change'));
-      const orderDetails: OrderReceiptDetails = {
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        paymentMethod: payment,
-        cliqReference: reference.trim() || null,
-        roomDimensions: roomDimensions ? {
-          lengthCm: roomDimensions.lengthCm,
-          widthCm: roomDimensions.widthCm,
-          heightCm: roomDimensions.heightCm,
-        } : null,
-        notes: notes.trim(),
-      };
       const receiptHtml = `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(result.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px;justify-content:space-between}img{width:110px;height:90px;object-fit:cover}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(result.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(fullName)}</p><p>رقم التواصل: ${escapeHtml(phone)}</p><p>طريقة الدفع: ${payment==='cliq'?'كليك':'كاش عند الاستلام'}</p>${confirmedCart.map(item=>`<div class="line">${sameOriginImageUrl(item.image)?`<img src="${escapeHtml(sameOriginImageUrl(item.image) || '')}" alt="${escapeHtml(item.nameAr)}">`:''}<span><b>${escapeHtml(item.nameAr)}</b><br><small>${escapeHtml(item.colorNameAr)} · سماكة ${item.thicknessMm?`${item.thicknessMm} ملم`:'حسب تحديد الورشة'} · القياسات ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.price)} · مجموع القطعة ${money(item.price*item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes||'—')}</small></span></div>`).join('')}<h2>المجموع الكلي: ${money(result.grandTotalJod)}</h2>${roomDimensions?`<p>قياسات الغرفة: ${roomDimensions.lengthCm} × ${roomDimensions.widthCm} × ${roomDimensions.heightCm} سم</p>`:''}<p>ملاحظات للورشة: ${escapeHtml(notes||'—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
       setReceiptHtml(receiptHtml);
       let pdfDownloaded = true;
       try {
-        await downloadOrderPdf(result, orderDetails, confirmedCart);
+        await downloadOrderPdf(result);
       } catch {
         pdfDownloaded = false;
         setPdfError('تم حفظ الطلب، لكن تعذر تنزيل PDF تلقائياً. استخدم زر تنزيل الملخص أدناه.');
       }
-      const message = formatOrderWhatsAppMessage(result, orderDetails, confirmedCart, pdfDownloaded);
-      if (dispatchWindow) dispatchWindow.location.replace(`https://wa.me/${whatsappPhone(config?.whatsappPhone)}?text=${encodeURIComponent(message)}`);
+      const message = formatOrderWhatsAppMessage(result, pdfDownloaded);
+      if (dispatchWindow) dispatchWindow.location.replace(whatsappUrl(config?.whatsappPhone, message));
     } catch(err) { dispatchWindow?.close(); setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب. حاول مرة أخرى.'); }
   };
   if (confirmation) {
-    const wa = whatsappPhone(config?.whatsappPhone);
-    const orderDetails: OrderReceiptDetails = {
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      paymentMethod: payment,
-      cliqReference: reference.trim() || null,
-      roomDimensions: roomDimensions ? {
-        lengthCm: roomDimensions.lengthCm,
-        widthCm: roomDimensions.widthCm,
-        heightCm: roomDimensions.heightCm,
-      } : null,
-      notes: notes.trim(),
-    };
-    const waText = formatOrderWhatsAppMessage(confirmation, orderDetails, cart, !pdfError);
+    const waText = formatOrderWhatsAppMessage(confirmation, !pdfError);
     const stageLabel = stages.find((stage) => stage.id === confirmation.status)?.label ?? 'تم استلام الطلب';
     const printReceipt = () => {
-      void downloadOrderPdf(confirmation, orderDetails, cart).then(() => setPdfError('')).catch(() => {
+      void downloadOrderPdf(confirmation).then(() => setPdfError('')).catch(() => {
         setPdfError('تعذر تنزيل PDF تلقائياً. يمكنك المحاولة مرة أخرى أو طباعة نسخة بديلة.');
         const win = window.open('','_blank');
         if(win){win.document.write(receiptHtml);win.document.close();}
@@ -520,7 +466,7 @@ function CartPage() {
         <p className="mt-4 border-t border-[#e6ddcf] pt-4 text-sm">ملاحظات للورشة: {notes.trim() || '—'}</p>
       </section>
       {pdfError && <p role="alert" className="mt-4 rounded-xl bg-[#f5e4df] p-3 text-sm text-[#8e362f]">{pdfError}</p>}
-      <div className="mt-6 flex flex-wrap justify-center gap-3"><button onClick={printReceipt} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-white"><FileDown size={17} /> تنزيل ملخص الطلب PDF</button>{wa&&<a href={`https://wa.me/${wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer" className="rounded-full border border-[#c9baa4] px-5 py-3">إكمال الطلب عبر واتساب</a>}<Link href="/track-order" className="rounded-full border border-[#c9baa4] px-5 py-3">تتبّع الطلب</Link><Link href="/" className="rounded-full border border-[#c9baa4] px-5 py-3">العودة للمعرض</Link></div>
+        <div className="mt-6 flex flex-wrap justify-center gap-3"><button onClick={printReceipt} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-white"><FileDown size={17} /> تنزيل ملخص الطلب PDF</button><a href={whatsappUrl(config?.whatsappPhone, waText)} target="_blank" rel="noreferrer" className="rounded-full border border-[#c9baa4] px-5 py-3">إكمال الطلب عبر واتساب</a><Link href="/track-order" className="rounded-full border border-[#c9baa4] px-5 py-3">تتبّع الطلب</Link><Link href="/" className="rounded-full border border-[#c9baa4] px-5 py-3">العودة للمعرض</Link></div>
       <p className="mt-5 text-center text-xs text-[#766b5c]">إذا لم يبدأ تنزيل PDF، استخدم زر تنزيل الملخص. أرفق الملف يدوياً في واتساب قبل الإرسال.</p>
     </main></AppShell>;
   }
@@ -643,7 +589,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   const [form,setForm] = useState<ProductInput>({
     slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18],available:true,visible:true,featured:false,swatches:[],
   });
-  const [shopForm,setShopForm] = useState<ShopSettingsInput>({cliqAlias:'',cliqInstructionsAr:'',deliveryLeadTimeAr:''});
+  const [shopForm,setShopForm] = useState<ShopSettingsInput>({whatsappPhone:DEFAULT_WHATSAPP_PHONE,cliqAlias:'',cliqInstructionsAr:'',deliveryLeadTimeAr:''});
   useEffect(()=>{if(settings.data) setShopForm(settings.data);},[settings.data]);
   const orderParams = useMemo(()=>stageFilter?{stage:stageFilter as OrderStage}:undefined,[stageFilter]);
    const filteredOrders = useListAdminOrders(orderParams,{query:{enabled:authenticated,queryKey:getListAdminOrdersQueryKey(orderParams),refetchInterval:20000}});
@@ -658,7 +604,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   const removeProduct = async (p:Product) => { if(!window.confirm(`حذف ${p.nameAr} من المعرض؟`)) return; try { await deleteProduct.mutateAsync({productId:p.id}); invalidateProducts(); setNotice('تم حذف القطعة.'); } catch { setNotice('تعذر حذف القطعة.'); } };
   const toggleVisibility = async (p:Product) => { try { await updateProduct.mutateAsync({productId:p.id,data:{visible:!p.visible}}); invalidateProducts(); setNotice(p.visible?'تم إخفاء القطعة من المعرض.':'تم إظهار القطعة في المعرض.'); } catch { setNotice('تعذر تحديث ظهور القطعة.'); } };
   const setStage = async(orderId:string,stage:OrderStage) => { try { await updateStage.mutateAsync({orderId,data:{stage}}); void qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}); void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}); setNotice('تم تحديث مرحلة الطلب.'); } catch { setNotice('تعذر تحديث المرحلة.'); } };
-  const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:shopForm});void qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()});setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
+  const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:shopForm});void qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()});void qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
   const pending = createProduct.isPending||updateProduct.isPending||deleteProduct.isPending||updateSettings.isPending||updateStage.isPending;
   return <main className="mx-auto max-w-[1480px] px-4 py-7 md:px-8 md:py-10">
     <div className="arabic flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-semibold tracking-widest text-[#a87943]">إدارة العمليات</p><h1 className="mt-2 text-3xl font-semibold text-[#203b5e] md:text-4xl">صباح الخير، أهل الورشة.</h1><p className="mt-2 text-xs text-[#766b5c]">حالة الاتصال: {health.isLoading?'جارٍ الفحص':health.isError?'غير متصل':'متصل'} · تحديث تلقائي كل 20 ثانية</p></div><button onClick={()=>{setEditing(null);setForm({slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18],available:true,visible:true,featured:false,swatches:[]});setShowForm(true);}} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-sm text-white"><Plus size={17}/> قطعة جديدة</button></div>
@@ -675,7 +621,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
          <div className="hidden overflow-x-auto rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] md:block"><table className="arabic w-full min-w-[850px] text-right text-sm"><thead className="bg-[#e8ddcb]"><tr>{['القطعة','الفئة','السعر','التوفر والمخزون','الظهور','إجراءات'].map(x=><th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{products.data?.map(p=><tr key={p.id} className="border-t border-[#e5dccf]"><td className="p-4 font-semibold">{p.nameAr}<small className="mt-1 block font-normal text-[#766b5c]">{p.slug}</small></td><td className="p-4">{categories.find(c=>c.id===p.category)?.label}</td><td className="p-4"><b>{money(discountedPrice(p))}</b>{(p.discountPercent??0)>0&&<small className="mt-1 block text-[#9a463b]">خصم {p.discountPercent}% · قبل الخصم {money(p.basePriceJod)}</small>}</td><td className="p-4">{p.available?'متاح للطلب':'موقوف'}<small className="mt-1 block text-[#766b5c]">{p.stockQuantity===null?'حسب الطلب':`المخزون ${p.stockQuantity}`}</small></td><td className="p-4">{p.visible?'ظاهر':'مخفي'}</td><td className="p-4"><div className="flex flex-wrap gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void toggleVisibility(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2" aria-pressed={p.visible}>{p.visible?'إخفاء':'إظهار'}</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></td></tr>)}</tbody></table></div>
        </>}
     </section>}
-    {tab==='settings'&&<form onSubmit={saveSettings} className="arabic mt-6 max-w-3xl rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-6"><h2 className="text-xl font-semibold">إعدادات المتجر</h2><label className="mt-5 block text-sm">اسم كليك المستعار<input maxLength={100} required value={shopForm.cliqAlias} onChange={e=>setShopForm({...shopForm,cliqAlias:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><label className="mt-4 block text-sm">تعليمات الدفع<textarea maxLength={1000} required value={shopForm.cliqInstructionsAr} onChange={e=>setShopForm({...shopForm,cliqInstructionsAr:e.target.value})} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" /></label><label className="mt-4 block text-sm">مدة التجهيز المتوقعة<input maxLength={300} required value={shopForm.deliveryLeadTimeAr} onChange={e=>setShopForm({...shopForm,deliveryLeadTimeAr:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><button disabled={updateSettings.isPending} className="mt-5 rounded-full bg-[#203b5e] px-6 py-3 text-white">حفظ الإعدادات</button></form>}
+    {tab==='settings'&&<form onSubmit={saveSettings} className="arabic mt-6 max-w-3xl rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-6"><h2 className="text-xl font-semibold">إعدادات المتجر</h2><label className="mt-5 block text-sm">رقم واتساب المتجر<input type="tel" dir="ltr" maxLength={20} required pattern="^\+?[0-9][0-9 ()-]{7,18}$" title="أدخل رقم واتساب مع رمز الدولة أو رقم أردنياً محلياً." placeholder="+962 79 885 7367" value={shopForm.whatsappPhone} onChange={e=>setShopForm({...shopForm,whatsappPhone:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /><small className="mt-1 block text-[#766b5c]">يُستخدم هذا الرقم في تأكيد الطلب وزر التواصل السريع.</small></label><label className="mt-5 block text-sm">اسم كليك المستعار<input maxLength={100} required value={shopForm.cliqAlias} onChange={e=>setShopForm({...shopForm,cliqAlias:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><label className="mt-4 block text-sm">تعليمات الدفع<textarea maxLength={1000} required value={shopForm.cliqInstructionsAr} onChange={e=>setShopForm({...shopForm,cliqInstructionsAr:e.target.value})} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" /></label><label className="mt-4 block text-sm">مدة التجهيز المتوقعة<input maxLength={300} required value={shopForm.deliveryLeadTimeAr} onChange={e=>setShopForm({...shopForm,deliveryLeadTimeAr:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><button disabled={updateSettings.isPending} className="mt-5 rounded-full bg-[#203b5e] px-6 py-3 text-white">حفظ الإعدادات</button></form>}
      {showForm&&<ProductFormModal form={form} setForm={setForm} editing={!!editing} onClose={()=>setShowForm(false)} onSubmit={saveProduct} busy={pending}/>}
   </main>;
 }

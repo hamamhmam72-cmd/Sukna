@@ -41,7 +41,7 @@ import {
   suknaSettings,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { stages } from "../lib/sukna-catalog";
+import { normalizeWhatsappPhone, stages } from "../lib/sukna-catalog";
 import {
   authenticateAdmin,
   clearAdminSessionCookie,
@@ -360,6 +360,7 @@ router.get("/admin/settings", async (_req, res): Promise<void> => {
   const [settings] = await db.select().from(suknaSettings).where(eq(suknaSettings.id, "shop")).limit(1);
   if (!settings) throw new ShopError(503, "إعدادات الورشة غير جاهزة.");
   res.json(GetAdminSettingsResponse.parse({
+    whatsappPhone: settings.whatsappPhone,
     cliqAlias: settings.cliqAlias,
     cliqInstructionsAr: settings.cliqInstructionsAr,
     deliveryLeadTimeAr: settings.deliveryLeadTimeAr,
@@ -369,15 +370,23 @@ router.get("/admin/settings", async (_req, res): Promise<void> => {
 router.put("/admin/settings", async (req, res): Promise<void> => {
   const parsed = UpdateAdminSettingsBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "بيانات الإعدادات غير صالحة.");
+  let whatsappPhone: string;
+  try {
+    whatsappPhone = normalizeWhatsappPhone(parsed.data.whatsappPhone);
+  } catch {
+    throw new ShopError(400, "أدخل رقم واتساب دولياً صحيحاً من 8 إلى 15 رقماً.");
+  }
   const [settings] = await db.insert(suknaSettings).values({
     id: "shop",
     ...parsed.data,
+    whatsappPhone,
     updatedAt: new Date(),
   }).onConflictDoUpdate({
     target: suknaSettings.id,
-    set: { ...parsed.data, updatedAt: new Date() },
+    set: { ...parsed.data, whatsappPhone, updatedAt: new Date() },
   }).returning();
   res.json(UpdateAdminSettingsResponse.parse({
+    whatsappPhone: settings.whatsappPhone,
     cliqAlias: settings.cliqAlias,
     cliqInstructionsAr: settings.cliqInstructionsAr,
     deliveryLeadTimeAr: settings.deliveryLeadTimeAr,

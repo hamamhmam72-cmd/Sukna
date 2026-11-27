@@ -6,12 +6,23 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderConfirmationItemsItem } from './orderConfirmationItemsItem';
+import type { OrderConfirmationPaymentMethod } from './orderConfirmationPaymentMethod';
+import type { OrderConfirmationRoomDimensions } from './orderConfirmationRoomDimensions';
 import type { OrderStage } from './orderStage';
 
 export interface OrderConfirmation {
-  items?: OrderConfirmationItemsItem[];
+  items: OrderConfirmationItemsItem[];
   orderId: string;
   status: OrderStage;
+  fullName: string;
+  phone: string;
+  paymentMethod: OrderConfirmationPaymentMethod;
+  /** @nullable */
+  cliqReference: string | null;
+  /** @nullable */
+  roomDimensions: OrderConfirmationRoomDimensions;
+  /** @nullable */
+  notes: string | null;
   grandTotalJod: number;
   createdAt: Date;
 }

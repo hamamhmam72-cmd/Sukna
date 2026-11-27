@@ -20,8 +20,15 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary Get safe public storefront configuration
  */
+export const getPublicConfigResponseWhatsappPhoneMin = 8;
+export const getPublicConfigResponseWhatsappPhoneMax = 15;
+
+
+export const getPublicConfigResponseWhatsappPhoneRegExp = new RegExp('^[1-9][0-9]{7,14}$');
+
+
 export const GetPublicConfigResponse = zod.object({
-  "whatsappPhone": zod.string(),
+  "whatsappPhone": zod.string().min(getPublicConfigResponseWhatsappPhoneMin).max(getPublicConfigResponseWhatsappPhoneMax).regex(getPublicConfigResponseWhatsappPhoneRegExp),
   "backendReady": zod.boolean(),
   "catalogPreview": zod.boolean(),
   "setupMessage": zod.string(),
@@ -290,12 +297,32 @@ export const CreateOrderBody = zod.object({
 export const CreateOrderResponse = zod.object({
   "items": zod.array(zod.object({
   "productNameAr": zod.string(),
+  "colorNameAr": zod.string(),
+  "colorHex": zod.string(),
+  "dimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}),
+  "notes": zod.string(),
+  "woodTypeAr": zod.string(),
+  "thicknessMm": zod.int().nullable(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable()
-})).optional(),
+})),
   "orderId": zod.string(),
   "status": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "paymentMethod": zod.enum(['cash', 'cliq']),
+  "cliqReference": zod.string().nullable(),
+  "roomDimensions": zod.object({
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
+}).nullable(),
+  "notes": zod.string().nullable(),
   "grandTotalJod": zod.number(),
   "createdAt": zod.coerce.date()
 })
@@ -846,7 +873,15 @@ export const DeleteProductResponse = zod.void()
 /**
  * @summary Read payment and delivery settings
  */
+export const getAdminSettingsResponseWhatsappPhoneMin = 8;
+export const getAdminSettingsResponseWhatsappPhoneMax = 15;
+
+
+export const getAdminSettingsResponseWhatsappPhoneRegExp = new RegExp('^[1-9][0-9]{7,14}$');
+
+
 export const GetAdminSettingsResponse = zod.object({
+  "whatsappPhone": zod.string().min(getAdminSettingsResponseWhatsappPhoneMin).max(getAdminSettingsResponseWhatsappPhoneMax).regex(getAdminSettingsResponseWhatsappPhoneRegExp),
   "cliqAlias": zod.string(),
   "cliqInstructionsAr": zod.string(),
   "deliveryLeadTimeAr": zod.string()
@@ -856,6 +891,11 @@ export const GetAdminSettingsResponse = zod.object({
 /**
  * @summary Update payment and delivery settings
  */
+export const updateAdminSettingsBodyWhatsappPhoneMin = 8;
+export const updateAdminSettingsBodyWhatsappPhoneMax = 20;
+
+
+export const updateAdminSettingsBodyWhatsappPhoneRegExp = new RegExp('^\\+?[0-9][0-9 ()-]{7,18}$');
 export const updateAdminSettingsBodyCliqAliasMax = 100;
 
 export const updateAdminSettingsBodyCliqInstructionsArMax = 1000;
@@ -865,12 +905,21 @@ export const updateAdminSettingsBodyDeliveryLeadTimeArMax = 300;
 
 
 export const UpdateAdminSettingsBody = zod.object({
+  "whatsappPhone": zod.string().min(updateAdminSettingsBodyWhatsappPhoneMin).max(updateAdminSettingsBodyWhatsappPhoneMax).regex(updateAdminSettingsBodyWhatsappPhoneRegExp),
   "cliqAlias": zod.string().max(updateAdminSettingsBodyCliqAliasMax),
   "cliqInstructionsAr": zod.string().max(updateAdminSettingsBodyCliqInstructionsArMax),
   "deliveryLeadTimeAr": zod.string().max(updateAdminSettingsBodyDeliveryLeadTimeArMax)
 })
 
+export const updateAdminSettingsResponseWhatsappPhoneMin = 8;
+export const updateAdminSettingsResponseWhatsappPhoneMax = 15;
+
+
+export const updateAdminSettingsResponseWhatsappPhoneRegExp = new RegExp('^[1-9][0-9]{7,14}$');
+
+
 export const UpdateAdminSettingsResponse = zod.object({
+  "whatsappPhone": zod.string().min(updateAdminSettingsResponseWhatsappPhoneMin).max(updateAdminSettingsResponseWhatsappPhoneMax).regex(updateAdminSettingsResponseWhatsappPhoneRegExp),
   "cliqAlias": zod.string(),
   "cliqInstructionsAr": zod.string(),
   "deliveryLeadTimeAr": zod.string()
