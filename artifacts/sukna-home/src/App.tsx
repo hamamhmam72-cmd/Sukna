@@ -140,16 +140,16 @@ function AppShell({ children }: { children: ReactNode }) {
     </header>
     {config?.setupMessage && <div role="status" data-testid="setup-notice" className="arabic border-b border-[#d8cbb7] bg-[#f3dfba] px-5 py-3 text-center text-sm leading-7 text-[#49351d]">{config.setupMessage}</div>}
     {children}
-    <Footer />
+    <Footer whatsappPhone={config?.whatsappPhone} />
     <WhatsApp />
   </div>;
 }
 
-function Footer() {
+function Footer({ whatsappPhone }: { whatsappPhone?: string }) {
   return <footer className="mt-20 bg-[#203b5e] text-[#f4eddf]">
     <div className="mx-auto grid max-w-[1440px] gap-8 px-5 py-12 md:grid-cols-[1.2fr_1fr_1fr] md:px-10">
       <div><p className="text-xl font-semibold tracking-widest">SUKNA HOME</p><p className="arabic mt-3 max-w-sm text-sm leading-7 text-[#d8d0c1]">أثاث يُفصّل على احتياجك، ويُصنع في ورشتنا بعناية.</p></div>
-      <div className="arabic"><h2 className="font-semibold">نحن هنا لمساعدتك</h2><p className="mt-3 text-sm text-[#d8d0c1]">عمّان، الأردن</p><a className="mt-2 inline-block text-sm text-[#e8bc7d] underline underline-offset-4" href="tel:+962798857367">0798857367</a></div>
+      <div className="arabic"><h2 className="font-semibold">نحن هنا لمساعدتك</h2><p className="mt-3 text-sm text-[#d8d0c1]">عمّان، الأردن</p>{whatsappPhone && <a data-testid="link-shop-phone" aria-label="اتصل بالمتجر" className="mt-2 inline-block text-sm text-[#e8bc7d] underline underline-offset-4" href={`tel:+${whatsappPhone}`}>+{whatsappPhone}</a>}</div>
       <div className="arabic"><h2 className="font-semibold">من الورشة إلى بيتك</h2><p className="mt-3 text-sm leading-7 text-[#d8d0c1]">كل قطعة تبدأ بفكرة، ثم قياس مضبوط، ثم يد حرفي تعرف الخشب.</p></div>
     </div>
      <div className="border-t border-white/15 px-5 py-4 text-center text-xs text-[#d8d0c1]">Developer: Hammam Alhawamdeh | 0781764789 | جميع الحقوق محفوظة © 2026.</div>
@@ -637,7 +637,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   const removeProduct = async (p:Product) => { if(!window.confirm(`حذف ${p.nameAr} من المعرض؟`)) return; try { await deleteProduct.mutateAsync({productId:p.id}); invalidateProducts(); setNotice('تم حذف القطعة.'); } catch { setNotice('تعذر حذف القطعة.'); } };
   const toggleVisibility = async (p:Product) => { try { await updateProduct.mutateAsync({productId:p.id,data:{visible:!p.visible}}); invalidateProducts(); setNotice(p.visible?'تم إخفاء القطعة من المعرض.':'تم إظهار القطعة في المعرض.'); } catch { setNotice('تعذر تحديث ظهور القطعة.'); } };
   const setStage = async(orderId:string,stage:OrderStage) => { try { await updateStage.mutateAsync({orderId,data:{stage}}); void qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}); void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}); setNotice('تم تحديث مرحلة الطلب.'); } catch { setNotice('تعذر تحديث المرحلة.'); } };
-  const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:shopForm});void qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()});void qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
+  const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:shopForm});await Promise.all([qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()}),qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()})]);setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
   const pending = createProduct.isPending||updateProduct.isPending||deleteProduct.isPending||updateSettings.isPending||updateStage.isPending;
   return <main className="mx-auto max-w-[1480px] px-4 py-7 md:px-8 md:py-10">
     <div className="arabic flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-semibold tracking-widest text-[#a87943]">إدارة العمليات</p><h1 className="mt-2 text-3xl font-semibold text-[#203b5e] md:text-4xl">صباح الخير، أهل الورشة.</h1><p className="mt-2 text-xs text-[#766b5c]">حالة الاتصال: {health.isLoading?'جارٍ الفحص':health.isError?'غير متصل':'متصل'} · تحديث تلقائي كل 20 ثانية</p></div><button onClick={()=>{setEditing(null);setForm({slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18],available:true,visible:true,featured:false,swatches:[]});setShowForm(true);}} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-sm text-white"><Plus size={17}/> قطعة جديدة</button></div>
