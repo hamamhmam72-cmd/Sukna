@@ -24,6 +24,7 @@ import {
   getGetPublicConfigQueryKey, getGetShowroomSummaryQueryKey, getHealthCheckQueryKey,
   getListAdminOrdersQueryKey, getListAdminProductsQueryKey, getListProductsQueryKey,
   useCreateOrder, useCreateProduct, useCreateUploadUrl, useDeleteProduct, useRecoverOrder,
+  useTransferApprovedCatalog,
   useGetAdminDashboard, useGetAdminSettings, useGetOrderTracking, useGetProduct,
   useGetPublicConfig, useGetShowroomSummary, useHealthCheck, useListAdminOrders,
   useListAdminProducts, useListProducts, useUpdateAdminSettings, useUpdateOrderStage,
@@ -1081,6 +1082,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   const settings = useGetAdminSettings({query:{enabled:authenticated,queryKey:getGetAdminSettingsQueryKey(),refetchInterval:30000}});
   const updateStage = useUpdateOrderStage();
   const createProduct = useCreateProduct(); const updateProduct = useUpdateProduct(); const deleteProduct = useDeleteProduct();
+  const transferCatalogMutation = useTransferApprovedCatalog();
   const updateSettings = useUpdateAdminSettings();
   const [editing,setEditing] = useState<Product | null>(null); const [showForm,setShowForm] = useState(false);
   const [notice,setNotice] = useState(''); const [stageFilter,setStageFilter] = useState('');
@@ -1101,9 +1103,22 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   };
   const removeProduct = async (p:Product) => { if(!window.confirm(`حذف ${p.nameAr} من المعرض؟`)) return; try { await deleteProduct.mutateAsync({productId:p.id}); invalidateProducts(); setNotice('تم حذف القطعة.'); } catch { setNotice('تعذر حذف القطعة.'); } };
   const toggleVisibility = async (p:Product) => { try { await updateProduct.mutateAsync({productId:p.id,data:{visible:!p.visible}}); invalidateProducts(); setNotice(p.visible?'تم إخفاء القطعة من المعرض.':'تم إظهار القطعة في المعرض.'); } catch { setNotice('تعذر تحديث ظهور القطعة.'); } };
+  const transferApprovedCatalog = async () => {
+    if (!window.confirm('سيضيف هذا الإجراء المنتجات الثلاثة وصورها وألوانها الناقصة فقط، ولن يحذف أو يستبدل أي منتج موجود. متابعة؟')) return;
+    setNotice('');
+    try {
+      const result = await transferCatalogMutation.mutateAsync({ data: { confirm: true } });
+      invalidateProducts();
+      setNotice(result.insertedProducts.length
+        ? `تمت إضافة ${result.insertedProducts.length} منتجات. المنتجات الموجودة مسبقاً: ${result.skippedProductIds.length}.`
+        : 'المنتجات الثلاثة موجودة مسبقاً؛ لم يتم استبدال أي بيانات.');
+    } catch {
+      setNotice('تعذر نقل المنتجات. لم تُستبدل بيانات الكتالوج؛ تحقق من مساحة الصور وحاول مجدداً.');
+    }
+  };
   const setStage = async(orderId:string,stage:OrderStage) => { try { await updateStage.mutateAsync({orderId,data:{stage}}); void qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}); void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}); setNotice('تم تحديث مرحلة الطلب.'); } catch { setNotice('تعذر تحديث المرحلة.'); } };
   const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:shopForm});await Promise.all([qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()}),qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()})]);setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
-  const pending = createProduct.isPending||updateProduct.isPending||deleteProduct.isPending||updateSettings.isPending||updateStage.isPending;
+  const pending = createProduct.isPending||updateProduct.isPending||deleteProduct.isPending||updateSettings.isPending||updateStage.isPending||transferCatalogMutation.isPending;
   return <main className="mx-auto max-w-[1480px] px-4 py-7 md:px-8 md:py-10">
     <div className="arabic flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-semibold tracking-widest text-[#a87943]">إدارة العمليات</p><h1 className="mt-2 text-3xl font-semibold text-[#203b5e] md:text-4xl">صباح الخير، أهل الورشة.</h1><p className="mt-2 text-xs text-[#766b5c]">حالة الاتصال: {health.isLoading?'جارٍ الفحص':health.isError?'غير متصل':'متصل'} · تحديث تلقائي كل 20 ثانية</p></div><button onClick={()=>{setEditing(null);setForm({slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18],available:true,visible:true,featured:false,swatches:[]});setShowForm(true);}} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-sm text-white"><Plus size={17}/> قطعة جديدة</button></div>
     {notice&&<p role="status" className="arabic mt-5 rounded-xl bg-[#e2eadf] p-3 text-sm text-[#416247]">{notice}</p>}
@@ -1113,7 +1128,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
       <div className="arabic mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">طلبات الورشة</h2><label className="text-sm">تصفية المرحلة <select value={stageFilter} onChange={e=>setStageFilter(e.target.value)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fbf8f1] p-2"><option value="">كل المراحل</option>{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
       {(orders.isLoading||filteredOrders.isLoading)?<AdminSkeleton/>:filteredOrders.isError?<Retry onRetry={()=>void filteredOrders.refetch()}/>:!filteredOrders.data?.length?<div className="arabic rounded-2xl border border-dashed border-[#c9baa4] p-10 text-center text-[#766b5c]">لا توجد طلبات في هذه المرحلة.</div>:<div className="grid gap-4">{filteredOrders.data.map(order=><AdminOrderCard key={order.orderId} order={order} onStage={setStage}/>)}</div>}
     </section>}
-    {tab==='products'&&<section className="mt-6"><div className="arabic mb-4 flex items-center justify-between"><h2 className="text-xl font-semibold">كتالوج المنتجات</h2><span className="text-sm text-[#766b5c]">{products.data?.length||0} قطعة</span></div>
+    {tab==='products'&&<section className="mt-6"><div className="arabic mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">كتالوج المنتجات</h2><div className="flex flex-wrap items-center gap-3"><span className="text-sm text-[#766b5c]">{products.data?.length||0} قطعة</span><button type="button" onClick={()=>void transferApprovedCatalog()} disabled={pending} className="rounded-full border border-[#b9986d] bg-[#f8f4eb] px-4 py-2.5 text-sm text-[#203b5e] hover:bg-[#eee4d4] disabled:opacity-50">{transferCatalogMutation.isPending?'جارٍ نقل المنتجات…':'نقل منتجات المعاينة'}</button></div></div>
        {products.isLoading?<AdminSkeleton/>:products.isError?<Retry onRetry={()=>void products.refetch()}/>:<>
          <div className="arabic grid gap-3 md:hidden">{products.data?.map(p=><article key={p.id} className="rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{p.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{categories.find(c=>c.id===p.category)?.label}</p></div><span className={`rounded-full px-3 py-1 text-xs ${p.visible?'bg-[#e2eadf] text-[#416247]':'bg-[#eee8dd] text-[#766b5c]'}`}>{p.visible?'ظاهر':'مخفي'}</span></div><div className="mt-3 flex flex-wrap items-baseline gap-2"><b>{money(discountedPrice(p))}</b>{(p.discountPercent??0)>0&&<><del className="text-xs text-[#766b5c]">{money(p.basePriceJod)}</del><span className="text-xs text-[#9a463b]">خصم {p.discountPercent}%</span></>}</div><p className="mt-2 text-xs text-[#766b5c]">{p.available?'متاح للطلب':'موقوف'} · {p.stockQuantity===null?'حسب الطلب':`المخزون ${p.stockQuantity}`}</p><div className="mt-4 flex flex-wrap gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void toggleVisibility(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2" aria-pressed={p.visible}>{p.visible?'إخفاء':'إظهار'}</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></article>)}</div>
          <div className="hidden overflow-x-auto rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] md:block"><table className="arabic w-full min-w-[850px] text-right text-sm"><thead className="bg-[#e8ddcb]"><tr>{['القطعة','الفئة','السعر','التوفر والمخزون','الظهور','إجراءات'].map(x=><th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{products.data?.map(p=><tr key={p.id} className="border-t border-[#e5dccf]"><td className="p-4 font-semibold">{p.nameAr}<small className="mt-1 block font-normal text-[#766b5c]">{p.slug}</small></td><td className="p-4">{categories.find(c=>c.id===p.category)?.label}</td><td className="p-4"><b>{money(discountedPrice(p))}</b>{(p.discountPercent??0)>0&&<small className="mt-1 block text-[#9a463b]">خصم {p.discountPercent}% · قبل الخصم {money(p.basePriceJod)}</small>}</td><td className="p-4">{p.available?'متاح للطلب':'موقوف'}<small className="mt-1 block text-[#766b5c]">{p.stockQuantity===null?'حسب الطلب':`المخزون ${p.stockQuantity}`}</small></td><td className="p-4">{p.visible?'ظاهر':'مخفي'}</td><td className="p-4"><div className="flex flex-wrap gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void toggleVisibility(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2" aria-pressed={p.visible}>{p.visible?'إخفاء':'إظهار'}</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></td></tr>)}</tbody></table></div>

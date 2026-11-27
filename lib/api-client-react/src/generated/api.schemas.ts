@@ -147,6 +147,22 @@ export interface ProductInput {
   swatches: ProductSwatch[];
 }
 
+export interface ApprovedCatalogTransferInput {
+  confirm: true;
+}
+
+export interface ApprovedCatalogTransferProduct {
+  id: string;
+  nameAr: string;
+  /** @minimum 1 */
+  imageCount: number;
+}
+
+export interface ApprovedCatalogTransferResult {
+  insertedProducts: ApprovedCatalogTransferProduct[];
+  skippedProductIds: string[];
+}
+
 export interface ProductUpdate {
   /**
      * @minLength 2

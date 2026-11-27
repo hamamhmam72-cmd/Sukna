@@ -438,6 +438,34 @@ paths:
           description: Admin sign-in required
         "404":
           description: Product not found
+  /admin/catalog/transfer-approved:
+    post:
+      operationId: transferApprovedCatalog
+      tags: [admin]
+      summary: Add the approved sample products to this environment
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovedCatalogTransferInput"
+      responses:
+        "200":
+          description: Products inserted without replacing existing catalog entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovedCatalogTransferResult"
+        "400":
+          description: Explicit confirmation is required
+        "401":
+          description: Admin sign-in required
+        "429":
+          description: Transfer rate limit exceeded
+        "503":
+          description: Product images are not available in this storage environment
   /admin/settings:
     get:
       operationId: getAdminSettings
@@ -668,6 +696,36 @@ components:
         - featured
         - swatches
         - thicknessOptionsMm
+    ApprovedCatalogTransferInput:
+      type: object
+      properties:
+        confirm:
+          type: boolean
+          enum: [true]
+      required: [confirm]
+    ApprovedCatalogTransferProduct:
+      type: object
+      properties:
+        id:
+          type: string
+        nameAr:
+          type: string
+        imageCount:
+          type: integer
+          minimum: 1
+      required: [id, nameAr, imageCount]
+    ApprovedCatalogTransferResult:
+      type: object
+      properties:
+        insertedProducts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApprovedCatalogTransferProduct"
+        skippedProductIds:
+          type: array
+          items:
+            type: string
+      required: [insertedProducts, skippedProductIds]
     ProductUpdate:
       type: object
       properties:

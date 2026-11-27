@@ -1,0 +1,113 @@
+export type ApprovedCatalogSwatch = {
+  id: string;
+  nameAr: string;
+  hex: string;
+  finish: string;
+};
+
+export type ApprovedCatalogProduct = {
+  id: string;
+  slug: string;
+  nameAr: string;
+  category: "beds" | "shoe-cabinets" | "shelves";
+  descriptionAr: string;
+  basePriceJod: number;
+  standardDimensions: string;
+  woodTypeAr: string;
+  imagePaths: readonly string[];
+  swatches: readonly ApprovedCatalogSwatch[];
+  featured: boolean;
+};
+
+const approvedSwatches: readonly ApprovedCatalogSwatch[] = [
+  { id: "smoked", nameAr: "البني المحروق", hex: "#3B281C", finish: "smoked" },
+  { id: "black", nameAr: "الأسود", hex: "#191919", finish: "wood" },
+  { id: "white", nameAr: "الأبيض", hex: "#F4F2EC", finish: "lacquer" },
+  { id: "grey", nameAr: "السكني", hex: "#999183", finish: "ash" },
+  { id: "oak", nameAr: "الخشابي", hex: "#BB9364", finish: "oak" },
+  { id: "walnut", nameAr: "العسلي الجوزي", hex: "#784420", finish: "walnut" },
+  { id: "beige", nameAr: "البيج", hex: "#CBC0AC", finish: "matte" },
+  { id: "cream", nameAr: "أوف وايت كريمي", hex: "#E8DFCE", finish: "matte" },
+  { id: "greige", nameAr: "بيج رمادي دافئ (جريج)", hex: "#AA9B84", finish: "matte" },
+  { id: "medium-grey", nameAr: "رمادي متوسط", hex: "#777771", finish: "matte" },
+  { id: "taupe", nameAr: "رمادي بني غامق (تاوب)", hex: "#62594F", finish: "matte" },
+  { id: "striped", nameAr: "المخطط الرمادي", hex: "#73736C", finish: "ash" },
+  { id: "deep-black", nameAr: "أسود غامق", hex: "#101112", finish: "matte" },
+  { id: "rustic", nameAr: "العفني", hex: "#8B633B", finish: "rustic" },
+];
+
+const uploadedImage = (id: string) => `/objects/uploads/${id}`;
+
+export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
+  {
+    id: "shelf-bed",
+    slug: "shelf-bed",
+    nameAr: "سرير سكنى بالرفوف",
+    category: "beds",
+    descriptionAr: "تصميم مرجعي لسرير عملي بلوح خلفي ورفوف مدمجة. السعر استرشادي ويؤكد بعد مراجعة الورشة.",
+    basePriceJod: 220,
+    standardDimensions: "200 × 120 × 110",
+    woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    imagePaths: [
+      uploadedImage("242c23f3-c5e7-4c31-bc20-91f600572fc6"),
+      uploadedImage("9b7fe7c9-efa3-4f29-a2e1-9e3d36f922c2"),
+      uploadedImage("4929ad17-8424-44cf-9649-610656336653"),
+    ],
+    swatches: approvedSwatches,
+    featured: true,
+  },
+  {
+    id: "shoe-cabinet",
+    slug: "shoe-cabinet",
+    nameAr: "خزانة مدخل وأحذية",
+    category: "shoe-cabinets",
+    descriptionAr: "تصميم مرجعي لخزانة أحذية بواجهة هادئة تناسب المدخل. السعر استرشادي.",
+    basePriceJod: 130,
+    standardDimensions: "90 × 35 × 100",
+    woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    imagePaths: [
+      uploadedImage("11e90949-b31f-4746-a7a2-d3c4d02fe18b"),
+      uploadedImage("37528527-297c-42c5-8557-0331a9f3c467"),
+      uploadedImage("e606dcca-f3bc-44c1-86f5-0cd0e7683240"),
+      uploadedImage("8cd74519-b34b-48d8-99b5-b03fbaf2287f"),
+    ],
+    swatches: approvedSwatches,
+    featured: false,
+  },
+  {
+    id: "display-shelves",
+    slug: "display-shelves",
+    nameAr: "رفوف عرض متعددة",
+    category: "shelves",
+    descriptionAr: "وحدة رفوف عرض عمودية متعددة الطبقات، تتوفر بألوان وتشطيبات الكتالوج وتنفذ حسب القياس.",
+    basePriceJod: 20,
+    standardDimensions: "حسب القياس",
+    woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    imagePaths: [
+      uploadedImage("76abe0a4-6203-4a80-8dbc-f5c303d64d43"),
+      uploadedImage("3d293a63-5024-4f62-afaa-a27686af7b4f"),
+      uploadedImage("9dacb975-698a-46be-a569-c0fa49696d7e"),
+    ],
+    swatches: approvedSwatches,
+    featured: false,
+  },
+];
+
+export function partitionApprovedCatalog(
+  existing: readonly { id: string; slug: string }[],
+) {
+  const existingIds = new Set(existing.map((product) => product.id));
+  const existingSlugs = new Set(existing.map((product) => product.slug));
+  const pending = [];
+  const skippedProductIds = [];
+
+  for (const product of approvedCatalogProducts) {
+    if (existingIds.has(product.id) || existingSlugs.has(product.slug)) {
+      skippedProductIds.push(product.id);
+    } else {
+      pending.push(product);
+    }
+  }
+
+  return { pending, skippedProductIds };
+}

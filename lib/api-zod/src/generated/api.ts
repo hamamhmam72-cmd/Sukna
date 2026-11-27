@@ -981,6 +981,26 @@ export const DeleteProductResponse = zod.void()
 
 
 /**
+ * @summary Add the approved sample products to this environment
+ */
+export const TransferApprovedCatalogBody = zod.object({
+  "confirm": zod.literal(true)
+})
+
+
+
+
+export const TransferApprovedCatalogResponse = zod.object({
+  "insertedProducts": zod.array(zod.object({
+  "id": zod.string(),
+  "nameAr": zod.string(),
+  "imageCount": zod.int().min(1)
+})),
+  "skippedProductIds": zod.array(zod.string())
+})
+
+
+/**
  * @summary Read payment and delivery settings
  */
 export const getAdminSettingsResponseWhatsappPhoneMin = 8;

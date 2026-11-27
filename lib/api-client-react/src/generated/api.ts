@@ -29,6 +29,8 @@ import type {
   AdminDashboard,
   AdminLoginInput,
   AdminOrder,
+  ApprovedCatalogTransferInput,
+  ApprovedCatalogTransferResult,
   CheckoutRecoveryInput,
   CheckoutRecoveryResult,
   CompleteUploadInput,
@@ -1943,6 +1945,94 @@ export const useDeleteProduct = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getDeleteProductMutationOptions(options), queryClient);
+    }
+
+export const getTransferApprovedCatalogUrl = () => {
+
+
+
+
+  return `/api/admin/catalog/transfer-approved`
+}
+
+/**
+ * @summary Add the approved sample products to this environment
+ */
+export const transferApprovedCatalog = async (approvedCatalogTransferInput: ApprovedCatalogTransferInput, options?: Parameters<typeof customFetch>[1]): Promise<ApprovedCatalogTransferResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ApprovedCatalogTransferResult>(getTransferApprovedCatalogUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(approvedCatalogTransferInput)
+  }
+);}
+
+
+
+
+
+export const getTransferApprovedCatalogMutationKey = () => ['transferApprovedCatalog'] as const;
+
+export const getTransferApprovedCatalogMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transferApprovedCatalog>>, TError,TransferApprovedCatalogMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof transferApprovedCatalog>>, TError,TransferApprovedCatalogMutationVariables, TContext> => {
+
+const mutationKey = getTransferApprovedCatalogMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof transferApprovedCatalog>>, TransferApprovedCatalogMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  transferApprovedCatalog(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TransferApprovedCatalogMutationResult = NonNullable<Awaited<ReturnType<typeof transferApprovedCatalog>>>
+    export type TransferApprovedCatalogMutationBody = BodyType<ApprovedCatalogTransferInput>
+    export type TransferApprovedCatalogMutationError = ErrorType<void>
+    export type TransferApprovedCatalogMutationVariables = {data: BodyType<ApprovedCatalogTransferInput>}
+
+    /**
+ * @summary Add the approved sample products to this environment
+ */
+export const useTransferApprovedCatalog = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transferApprovedCatalog>>, TError,TransferApprovedCatalogMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof transferApprovedCatalog>>,
+        TError,
+        TransferApprovedCatalogMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTransferApprovedCatalogMutationOptions(options), queryClient);
     }
 
 export const getGetAdminSettingsUrl = () => {

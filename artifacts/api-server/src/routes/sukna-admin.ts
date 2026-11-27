@@ -6,6 +6,7 @@ import {
   eq,
   inArray,
   isNull,
+  or,
 } from "drizzle-orm";
 import { Router, type IRouter, type Request } from "express";
 import {
@@ -29,6 +30,8 @@ import {
   UpdateProductBody,
   UpdateProductParams,
   UpdateProductResponse,
+  TransferApprovedCatalogBody,
+  TransferApprovedCatalogResponse,
 } from "@workspace/api-zod";
 import {
   db,
@@ -42,6 +45,11 @@ import {
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
 import { normalizeWhatsappPhone, stages } from "../lib/sukna-catalog";
+import {
+  approvedCatalogProducts,
+  partitionApprovedCatalog,
+} from "../lib/approved-catalog-transfer";
+import { inspectStoredObject } from "../lib/app-storage";
 import {
   authenticateAdmin,
   clearAdminSessionCookie,
@@ -252,6 +260,104 @@ router.patch("/admin/orders/:orderId/stage", async (req, res): Promise<void> => 
 router.get("/admin/products", async (_req, res): Promise<void> => {
   res.set("Cache-Control", "no-store").json(ListAdminProductsResponse.parse(await adminProducts()));
 });
+
+router.post(
+  "/admin/catalog/transfer-approved",
+  rateLimit("approved-catalog-transfer", 3),
+  async (req, res): Promise<void> => {
+    const parsed = TransferApprovedCatalogBody.safeParse(req.body);
+    if (!parsed.success || parsed.data.confirm !== true) {
+      throw new ShopError(400, "أكّد نقل المنتجات قبل المتابعة.");
+    }
+
+    const ids = approvedCatalogProducts.map((product) => product.id);
+    const slugs = approvedCatalogProducts.map((product) => product.slug);
+    const existing = await db.select({
+      id: suknaProducts.id,
+      slug: suknaProducts.slug,
+    }).from(suknaProducts).where(or(
+      inArray(suknaProducts.id, ids),
+      inArray(suknaProducts.slug, slugs),
+    ));
+    const { pending, skippedProductIds } = partitionApprovedCatalog(existing);
+
+    if (pending.length) {
+      const imagesToVerify = pending.flatMap((product) => product.imagePaths);
+      const metadata = await Promise.all(imagesToVerify.map(async (path) => {
+        if (safeImagePath(path) !== path) {
+          throw new ShopError(503, "مسارات صور المنتجات غير صالحة في إعداد النقل.");
+        }
+        return { path, metadata: await inspectStoredObject(path) };
+      }));
+      const invalidImage = metadata.find(({ metadata: image }) =>
+        !image
+        || image.sizeBytes > 10 * 1024 * 1024
+        || !["image/jpeg", "image/png", "image/webp"].includes(image.contentType));
+      if (invalidImage) {
+        throw new ShopError(503, "صور المنتجات غير متاحة في مساحة التخزين الحالية؛ لم تُضف أي قطعة.");
+      }
+    }
+
+    const insertedProducts: Array<{ id: string; nameAr: string; imageCount: number }> = [];
+    const skippedDuringInsert: string[] = [];
+    await db.transaction(async (tx) => {
+      for (const product of pending) {
+        const now = new Date();
+        const [row] = await tx.insert(suknaProducts).values({
+          id: product.id,
+          slug: product.slug,
+          nameAr: product.nameAr,
+          category: product.category,
+          descriptionAr: product.descriptionAr,
+          imageUrl: product.imagePaths[0],
+          basePriceJod: product.basePriceJod.toFixed(2),
+          discountPercent: "0.00",
+          standardDimensions: product.standardDimensions,
+          woodTypeAr: product.woodTypeAr,
+          thicknessMm: 18,
+          thicknessOptionsMm: [18],
+          available: true,
+          visible: true,
+          stockQuantity: null,
+          featured: product.featured,
+          createdAt: now,
+          updatedAt: now,
+        }).onConflictDoNothing().returning();
+
+        if (!row) {
+          skippedDuringInsert.push(product.id);
+          continue;
+        }
+
+        await tx.insert(suknaProductSwatches).values(product.swatches.map((swatch) => ({
+          ...swatch,
+          productId: product.id,
+          createdAt: now,
+        })));
+        await tx.insert(suknaProductImages).values(product.imagePaths.map((objectPath, sortOrder) => ({
+          productId: product.id,
+          objectPath,
+          sortOrder,
+        })));
+        insertedProducts.push({
+          id: product.id,
+          nameAr: product.nameAr,
+          imageCount: product.imagePaths.length,
+        });
+      }
+    });
+
+    const result = TransferApprovedCatalogResponse.parse({
+      insertedProducts,
+      skippedProductIds: [...new Set([...skippedProductIds, ...skippedDuringInsert])],
+    });
+    req.log.info({
+      insertedCount: result.insertedProducts.length,
+      skippedCount: result.skippedProductIds.length,
+    }, "Approved product catalog transferred");
+    res.set("Cache-Control", "no-store").json(result);
+  },
+);
 
 router.post("/admin/products", async (req, res): Promise<void> => {
   const parsed = CreateProductBody.safeParse(req.body);
