@@ -9,7 +9,10 @@ const port = 44500 + Math.floor(Math.random() * 500);
 const baseUrl = `http://127.0.0.1:${port}`;
 const executablePath = process.env.CHROMIUM_PATH ??
   (process.platform === "linux" ? "/repl/tools/bin/chromium" : execFileSync("which", ["chromium"], { encoding: "utf8" }).trim());
-const swatches = [{ id: "white", nameAr: "الأبيض", hex: "#F4F2EC", finish: "lacquer" }];
+const swatches = [
+  { id: "white", nameAr: "الأبيض", hex: "#F4F2EC", finish: "مطفي" },
+  { id: "walnut", nameAr: "العسلي الجوزي", hex: "#784420", finish: "ملمس خشبي" },
+];
 const products = [
   {
     id: "shelf-bed",
@@ -58,6 +61,7 @@ const products = [
 let server;
 let browser;
 let page;
+let cliqAvailable = true;
 
 async function waitForServer() {
   const deadline = Date.now() + 30_000;
@@ -88,7 +92,7 @@ before(async () => {
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/api/public/config")) {
-      await route.fulfill({ json: { backendReady: true, whatsappPhone: "962798857367", cliqInstructionsAr: "تواصل مع الورشة لتأكيد الدفع." } });
+      await route.fulfill({ json: { backendReady: true, whatsappPhone: "962798857367", cliqInstructionsAr: cliqAvailable ? "تواصل مع الورشة لتأكيد الدفع." : "", cliqAlias: cliqAvailable ? "SUKNA" : "", cliqAvailable } });
       return;
     }
     if (url.pathname.endsWith("/api/showroom/summary")) {
@@ -130,6 +134,9 @@ test("storefront category shortcuts filter products and keep the page within mob
 test("product detail keeps square photos, both thicknesses, and selected finish in cart", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
+  const productCard = page.getByTestId("card-product-shelf-bed");
+  await productCard.getByRole("button", { name: "عرض اللون العسلي الجوزي" }).click();
+  assert.equal(await productCard.getByText("تصور لوني تقريبي · ليس صورة للملمس").count(), 1);
   await page.getByRole("button", { name: "خصص القطعة", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   await dialog.waitFor();
@@ -137,12 +144,41 @@ test("product detail keeps square photos, both thicknesses, and selected finish 
   const photoBox = await dialog.locator(".aspect-square").first().boundingBox();
   assert.ok(photoBox && Math.abs(photoBox.width - photoBox.height) <= 1);
   assert.equal(await mainPhoto.evaluate((image) => getComputedStyle(image).objectFit), "contain");
+  await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
   await dialog.getByRole("button", { name: "25 ملم", exact: true }).click();
   await dialog.getByRole("button", { name: "أضف إلى السلة", exact: true }).click();
 
   const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]"));
   assert.equal(cart.length, 1);
   assert.equal(cart[0].thicknessMm, 25);
+  assert.equal(cart[0].colorNameAr, "العسلي الجوزي");
   assert.deepEqual([cart[0].dimensions.lengthCm, cart[0].dimensions.widthCm, cart[0].dimensions.heightCm], [200, 120, 110]);
   assert.equal(await page.locator("canvas").count(), 0);
+});
+
+test("checkout disables CliQ when the workshop has not configured payment details", async () => {
+  cliqAvailable = false;
+  await page.goto(baseUrl);
+  await page.evaluate(() => localStorage.setItem("sukna-cart", JSON.stringify([{
+    key: "bed-checkout",
+    productId: "shelf-bed",
+    nameAr: "سرير سكنى بالرفوف",
+    price: 220,
+    image: "/assets/bed-white.webp",
+    woodTypeAr: "MDF مغلف",
+    colorNameAr: "الأبيض",
+    colorHex: "#F4F2EC",
+    thicknessMm: 18,
+    dimensions: { lengthCm: 200, widthCm: 120, heightCm: 110 },
+    roomDimensions: null,
+    roomPhotoPath: null,
+    notes: "",
+    quantity: 1,
+  }])));
+  await page.goto(`${baseUrl}/cart`);
+  const cliqOption = page.getByRole("radio", { name: "كليك" });
+  await cliqOption.waitFor();
+  assert.equal(await cliqOption.isDisabled(), true);
+  assert.match(await page.getByText("خيار كليك غير متاح حالياً حتى تُكمل الورشة بيانات الدفع.").textContent(), /غير متاح/);
+  cliqAvailable = true;
 });

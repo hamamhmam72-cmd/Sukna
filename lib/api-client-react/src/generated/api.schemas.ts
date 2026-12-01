@@ -474,7 +474,7 @@ export interface OrderTracking {
 
 export interface TrackingLookupInput {
   /**
-     * @minLength 8
+     * @minLength 3
      * @maxLength 48
      */
   orderId: string;
@@ -557,6 +557,7 @@ export interface PublicConfig {
   setupMessage: string;
   cliqAlias: string;
   cliqInstructionsAr: string;
+  cliqAvailable: boolean;
   deliveryLeadTimeAr: string;
 }
 
@@ -634,6 +635,7 @@ export type AdminOrderItemsItem = {
 
 export interface AdminOrder {
   orderId: string;
+  internalOrderId: string;
   fullName: string;
   phone: string;
   paymentMethod: AdminOrderPaymentMethod;
@@ -690,6 +692,63 @@ export interface ShopSettingsInput {
   cliqInstructionsAr: string;
   /** @maxLength 300 */
   deliveryLeadTimeAr: string;
+}
+
+export interface OrderCycleStageCount {
+  stage: OrderStage;
+  /** @minimum 0 */
+  count: number;
+}
+
+export interface CurrentOrderCycle {
+  cycleId: string;
+  startedAt: string;
+  /** @minimum 0 */
+  orderCount: number;
+  /** @minimum 0 */
+  grossTotalJod: number;
+  /** @minimum 0 */
+  deliveredCount: number;
+  /** @minimum 0 */
+  pendingCount: number;
+  stageCounts: OrderCycleStageCount[];
+  /** @minimum 0 */
+  monthOrderCount: number;
+  /** @minimum 0 */
+  monthTotalJod: number;
+  monthStartAt: string;
+  monthEndAt: string;
+}
+
+export type OrderCycleArchivePreview = CurrentOrderCycle & {
+  /** @pattern ^[0-9a-f]{64}$ */
+  snapshotToken: string;
+  previewedAt: string;
+};
+
+export interface OrderCycleArchiveInput {
+  cycleId: string;
+  /** @pattern ^[0-9a-f]{64}$ */
+  snapshotToken: string;
+  confirm: true;
+}
+
+export interface OrderCycleArchive {
+  id: string;
+  cycleId: string;
+  /** @minimum 0 */
+  orderCount: number;
+  /** @minimum 0 */
+  deliveredCount: number;
+  /** @minimum 0 */
+  pendingCount: number;
+  /** @minimum 0 */
+  grossTotalJod: number;
+  periodStart: string;
+  periodEnd: string;
+  archivedAt: string;
+  downloadUrl: string;
+  nextCycleId?: string;
 }
 
 export type ListProductsParams = {

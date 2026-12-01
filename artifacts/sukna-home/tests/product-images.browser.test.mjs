@@ -109,3 +109,18 @@ test('browser: source size limit rejects files above 15 MB before decoding', asy
 
   assert.equal(errorMessage, 'يجب ألا يتجاوز حجم الصورة الأصلية 15 ميغابايت.');
 });
+
+test('browser: common decodable formats are accepted and SVG is excluded', async () => {
+  const validation = await page.evaluate(async () => {
+    const { validateProductImage } = await import('/src/lib/product-image.ts');
+    const formats = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/bmp'];
+    return {
+      accepted: formats.map((type) => validateProductImage(new File([new Uint8Array([1])], `photo.${type.split('/')[1]}`, { type }))),
+      svg: validateProductImage(new File(['<svg/>'], 'image.svg', { type: 'image/svg+xml' })),
+      inferred: validateProductImage(new File([new Uint8Array([1])], 'photo.png')),
+    };
+  });
+  assert.deepEqual(validation.accepted, [null, null, null, null, null, null]);
+  assert.match(validation.svg ?? '', /JPG أو PNG/);
+  assert.equal(validation.inferred, null);
+});

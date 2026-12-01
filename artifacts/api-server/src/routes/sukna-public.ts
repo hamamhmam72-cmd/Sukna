@@ -30,6 +30,7 @@ import {
 import {
   db,
   suknaOrderItems,
+  suknaOrderCycles,
   suknaOrderStageHistory,
   suknaOrders,
   suknaProductImages,
@@ -39,12 +40,19 @@ import {
   suknaUploads,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, normalizeWhatsappPhone, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
+import { categories, defaultSettings, isCliqConfigured, normalizeWhatsappPhone, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
 import { createUploadTarget, getObjectReadUrl, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
 import { logger } from "../lib/logger";
 import { mapOrderConfirmation } from "../lib/order-confirmation";
 import { recoverOrderConfirmation } from "../lib/order-idempotency";
+import {
+  allocateDisplayOrderNumber,
+  ensureActiveOrderCycle,
+  formatDisplayOrderCode,
+  lockOrderCycle,
+  parseDisplayOrderCode,
+} from "../lib/order-cycles";
 import {
   databaseError,
   normalizePhone,
@@ -106,7 +114,10 @@ async function loadProducts(options: { includeHidden?: boolean; category?: strin
   const ids = rows.map((row) => row.id);
   const [swatches, images] = await Promise.all([
     db.select().from(suknaProductSwatches).where(inArray(suknaProductSwatches.productId, ids)).orderBy(asc(suknaProductSwatches.createdAt)),
-    db.select().from(suknaProductImages).where(inArray(suknaProductImages.productId, ids)).orderBy(asc(suknaProductImages.sortOrder)),
+    db.select().from(suknaProductImages).where(and(
+      inArray(suknaProductImages.productId, ids),
+      eq(suknaProductImages.active, true),
+    )).orderBy(asc(suknaProductImages.sortOrder)),
   ]);
   const swatchesByProduct = new Map<string, Array<typeof suknaProductSwatches.$inferSelect>>();
   const imagesByProduct = new Map<string, Array<typeof suknaProductImages.$inferSelect>>();
@@ -162,6 +173,7 @@ router.get("/public/config", async (_req, res): Promise<void> => {
       whatsappPhone: normalizeWhatsappPhone(row.whatsappPhone),
       cliqAlias: row.cliqAlias,
       cliqInstructionsAr: row.cliqInstructionsAr,
+      cliqAvailable: isCliqConfigured(row.cliqAlias, row.cliqInstructionsAr),
       deliveryLeadTimeAr: row.deliveryLeadTimeAr,
     }
     : defaultSettings;
@@ -170,6 +182,7 @@ router.get("/public/config", async (_req, res): Promise<void> => {
     catalogPreview: false,
     setupMessage: "",
     ...settings,
+    cliqAvailable: isCliqConfigured(settings.cliqAlias, settings.cliqInstructionsAr),
   }));
 });
 
@@ -219,6 +232,15 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
   if (existing) {
     res.set("Cache-Control", "no-store").status(200).json(existing);
     return;
+  }
+  if (input.paymentMethod === "cliq") {
+    const [settings] = await db.select({
+      cliqAlias: suknaSettings.cliqAlias,
+      cliqInstructionsAr: suknaSettings.cliqInstructionsAr,
+    }).from(suknaSettings).where(eq(suknaSettings.id, "shop")).limit(1);
+    if (!isCliqConfigured(settings?.cliqAlias, settings?.cliqInstructionsAr)) {
+      throw new ShopError(409, "الدفع عبر كليك غير متاح حالياً. اختر الدفع عند الاستلام.");
+    }
   }
 
   const fullName = input.fullName.trim().replace(/\s+/g, " ");
@@ -291,8 +313,11 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         };
       });
       const total = Math.round(items.reduce((sum, item) => sum + item.priceJod * item.quantity, 0) * 100) / 100;
+      const { cycleId, displayNumber } = await allocateDisplayOrderNumber(tx, now);
       await tx.insert(suknaOrders).values({
         id: orderId,
+        cycleId,
+        displayNumber,
         checkoutAttemptKey: input.checkoutAttemptKey,
         fullName,
         phone,
@@ -361,17 +386,28 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
 router.post("/orders/tracking", rateLimit("tracking", 30, 10 * 60 * 1000), async (req, res): Promise<void> => {
   const parsed = GetOrderTrackingBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "أدخل رقم الطلب ورقم الهاتف الصحيحين.");
+  const cycle = await db.transaction(async (tx) => {
+    await lockOrderCycle(tx);
+    return ensureActiveOrderCycle(tx);
+  });
+  const normalizedPhone = normalizePhone(parsed.data.phone);
+  const displayNumber = parseDisplayOrderCode(parsed.data.orderId);
+  const match = and(
+    eq(suknaOrders.cycleId, cycle.id),
+    eq(suknaOrders.phone, normalizedPhone),
+    displayNumber === null
+      ? eq(suknaOrders.id, parsed.data.orderId.trim().toUpperCase())
+      : eq(suknaOrders.displayNumber, displayNumber),
+  );
   const [order] = await db
-    .select({ id: suknaOrders.id, stage: suknaOrders.stage, updatedAt: suknaOrders.updatedAt })
+    .select({ id: suknaOrders.id, displayNumber: suknaOrders.displayNumber, stage: suknaOrders.stage, updatedAt: suknaOrders.updatedAt })
     .from(suknaOrders)
-    .where(and(
-      eq(suknaOrders.id, parsed.data.orderId.toUpperCase()),
-      eq(suknaOrders.phone, normalizePhone(parsed.data.phone)),
-    ))
+    .innerJoin(suknaOrderCycles, eq(suknaOrders.cycleId, suknaOrderCycles.id))
+    .where(and(match, eq(suknaOrderCycles.active, true)))
     .limit(1);
   if (!order) throw new ShopError(404, "لم نعثر على طلب مطابق.");
   res.set("Cache-Control", "no-store").json(GetOrderTrackingResponse.parse({
-    orderId: order.id,
+    orderId: formatDisplayOrderCode(order.displayNumber, order.id),
     currentStage: order.stage,
     updatedAt: order.updatedAt.toISOString(),
   }));

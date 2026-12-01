@@ -4,8 +4,10 @@ import {
   count,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
+  lt,
   or,
 } from "drizzle-orm";
 import { Router, type IRouter, type Request } from "express";
@@ -19,6 +21,10 @@ import {
   ListAdminOrdersQueryParams,
   ListAdminOrdersResponse,
   ListAdminProductsResponse,
+  ArchiveOrderCycleBody,
+  ArchiveOrderCycleResponse,
+  GetCurrentOrderCycleResponse,
+  ListAdminOrderArchivesResponse,
   LoginAdminBody,
   LoginAdminResponse,
   LogoutAdminResponse,
@@ -32,9 +38,12 @@ import {
   UpdateProductResponse,
   TransferApprovedCatalogBody,
   TransferApprovedCatalogResponse,
+  PreviewOrderCycleArchiveResponse,
 } from "@workspace/api-zod";
 import {
   db,
+  suknaOrderArchives,
+  suknaOrderCycles,
   suknaOrderItems,
   suknaOrderStageHistory,
   suknaOrders,
@@ -49,7 +58,22 @@ import {
   approvedCatalogProducts,
   partitionApprovedCatalog,
 } from "../lib/approved-catalog-transfer";
-import { inspectStoredObject } from "../lib/app-storage";
+import {
+  createUploadTarget,
+  deleteStoredObject,
+  getObjectReadUrl,
+  inspectStoredObject,
+} from "../lib/app-storage";
+import {
+  buildCycleArchiveCsv,
+  cycleSnapshotToken,
+  ensureActiveOrderCycle,
+  formatDisplayOrderCode,
+  getAmmanMonthRange,
+  lockOrderCycle,
+  readCycleSnapshot,
+  storeReportBeforeCycleCommit,
+} from "../lib/order-cycles";
 import {
   authenticateAdmin,
   clearAdminSessionCookie,
@@ -110,7 +134,10 @@ async function adminProducts() {
   const ids = rows.map((row) => row.id);
   const [swatches, images] = await Promise.all([
     db.select().from(suknaProductSwatches).where(inArray(suknaProductSwatches.productId, ids)),
-    db.select().from(suknaProductImages).where(inArray(suknaProductImages.productId, ids)).orderBy(asc(suknaProductImages.sortOrder)),
+    db.select().from(suknaProductImages).where(and(
+      inArray(suknaProductImages.productId, ids),
+      eq(suknaProductImages.active, true),
+    )).orderBy(asc(suknaProductImages.sortOrder)),
   ]);
   const swatchesByProduct = new Map<string, Array<typeof suknaProductSwatches.$inferSelect>>();
   const imagesByProduct = new Map<string, Array<typeof suknaProductImages.$inferSelect>>();
@@ -132,7 +159,8 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
   const itemsByOrder = new Map<string, Array<typeof suknaOrderItems.$inferSelect>>();
   for (const item of items) itemsByOrder.set(item.orderId, [...(itemsByOrder.get(item.orderId) ?? []), item]);
   return orders.map((order) => ({
-    orderId: order.id,
+    orderId: formatDisplayOrderCode(order.displayNumber, order.id),
+    internalOrderId: order.id,
     fullName: order.fullName,
     phone: order.phone,
     paymentMethod: order.paymentMethod,
@@ -164,10 +192,15 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
 }
 
 async function loadAdminOrders(stage?: string, limit = 200) {
-  const orders = stage
-    ? await db.select().from(suknaOrders).where(eq(suknaOrders.stage, stage as typeof suknaOrders.stage.enumValues[number]))
-      .orderBy(desc(suknaOrders.createdAt)).limit(limit)
-    : await db.select().from(suknaOrders).orderBy(desc(suknaOrders.createdAt)).limit(limit);
+  const cycle = await db.transaction(async (tx) => {
+    await lockOrderCycle(tx);
+    return ensureActiveOrderCycle(tx);
+  });
+  const filter = stage
+    ? and(eq(suknaOrders.cycleId, cycle.id), eq(suknaOrders.stage, stage as typeof suknaOrders.stage.enumValues[number]))
+    : eq(suknaOrders.cycleId, cycle.id);
+  const orders = await db.select().from(suknaOrders).where(filter)
+    .orderBy(desc(suknaOrders.createdAt)).limit(limit);
   return mapAdminOrders(orders);
 }
 
@@ -203,6 +236,273 @@ router.post("/admin/logout", async (req, res): Promise<void> => {
 
 router.use("/admin", rateLimit("admin", 180), requireAdmin);
 
+async function loadCycleSnapshot(cycleId: string) {
+  try {
+    return await db.transaction(async (tx) => readCycleSnapshot(tx, cycleId));
+  } catch (error) {
+    if (error instanceof Error && error.message === "cycle report order limit exceeded") {
+      throw new ShopError(413, "تجاوزت الدورة الحد المدعوم لملخص الأرشيف.");
+    }
+    throw error;
+  }
+}
+
+function cycleSummary(orders: Awaited<ReturnType<typeof loadCycleSnapshot>>) {
+  const total = orders.reduce((sum, order) => sum + Number(order.grandTotalJod), 0);
+  const deliveredCount = orders.filter((order) => order.stage === "delivered").length;
+  return {
+    orderCount: orders.length,
+    grossTotalJod: Math.round(total * 100) / 100,
+    deliveredCount,
+    pendingCount: orders.length - deliveredCount,
+    stageCounts: stages.map((stage) => ({
+      stage,
+      count: orders.filter((order) => order.stage === stage).length,
+    })),
+  };
+}
+
+async function readResponseWithinLimit(response: Response, maxBytes: number): Promise<Buffer> {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new ShopError(413, "ملف التقرير يتجاوز الحد المسموح.");
+  }
+  if (!response.body) throw new ShopError(503, "تعذر تحميل تقرير الأرشيف حالياً.");
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new ShopError(413, "ملف التقرير يتجاوز الحد المسموح.");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } catch (error) {
+    if (error instanceof ShopError) throw error;
+    throw new ShopError(503, "تعذر تحميل تقرير الأرشيف حالياً.");
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) throw new ShopError(503, "تعذر تحميل تقرير الأرشيف حالياً.");
+  return Buffer.concat(chunks, total);
+}
+
+router.get("/admin/order-cycles/current", async (_req, res): Promise<void> => {
+  const now = new Date();
+  const cycle = await db.transaction(async (tx) => {
+    await lockOrderCycle(tx);
+    return ensureActiveOrderCycle(tx, now);
+  });
+  const orders = await loadCycleSnapshot(cycle.id);
+  const monthRange = getAmmanMonthRange(now);
+  const monthOrders = await db.select({
+    grandTotalJod: suknaOrders.grandTotalJod,
+  }).from(suknaOrders).where(and(
+    gte(suknaOrders.createdAt, monthRange.start),
+    lt(suknaOrders.createdAt, monthRange.end),
+  ));
+  res.set("Cache-Control", "no-store").json(GetCurrentOrderCycleResponse.parse({
+    cycleId: cycle.id,
+    startedAt: cycle.startedAt.toISOString(),
+    ...cycleSummary(orders),
+    monthOrderCount: monthOrders.length,
+    monthTotalJod: Math.round(monthOrders.reduce((sum, order) => sum + Number(order.grandTotalJod), 0) * 100) / 100,
+    monthStartAt: monthRange.start.toISOString(),
+    monthEndAt: monthRange.end.toISOString(),
+  }));
+});
+
+router.post("/admin/order-cycles/preview", async (_req, res): Promise<void> => {
+  const now = new Date();
+  const cycle = await db.transaction(async (tx) => {
+    await lockOrderCycle(tx);
+    return ensureActiveOrderCycle(tx, now);
+  });
+  const orders = await loadCycleSnapshot(cycle.id);
+  res.set("Cache-Control", "no-store").json(PreviewOrderCycleArchiveResponse.parse({
+    cycleId: cycle.id,
+    snapshotToken: cycleSnapshotToken(orders),
+    startedAt: cycle.startedAt.toISOString(),
+    previewedAt: now.toISOString(),
+    ...cycleSummary(orders),
+  }));
+});
+
+router.get("/admin/order-cycles/archives", async (_req, res): Promise<void> => {
+  const archives = await db.select().from(suknaOrderArchives)
+    .orderBy(desc(suknaOrderArchives.createdAt))
+    .limit(100);
+  res.set("Cache-Control", "no-store").json(ListAdminOrderArchivesResponse.parse(archives.map((archive) => ({
+    id: archive.id,
+    cycleId: archive.cycleId,
+    orderCount: archive.orderCount,
+    deliveredCount: archive.deliveredCount,
+    pendingCount: archive.pendingCount,
+    grossTotalJod: Number(archive.grossTotalJod),
+    periodStart: archive.periodStart.toISOString(),
+    periodEnd: archive.periodEnd.toISOString(),
+    archivedAt: archive.createdAt.toISOString(),
+    downloadUrl: `/api/admin/order-cycles/archives/${archive.id}/download`,
+  }))));
+});
+
+router.post(
+  "/admin/order-cycles/archive",
+  rateLimit("order-cycle-archive", 3, 60 * 60 * 1000),
+  async (req, res): Promise<void> => {
+    const parsed = ArchiveOrderCycleBody.safeParse(req.body);
+    if (!parsed.success || parsed.data.confirm !== true) {
+      throw new ShopError(400, "أكّد أرشفة الدورة بعد مراجعة ملخصها.");
+    }
+    const { cycleId, snapshotToken } = parsed.data;
+    const [requestedCycle] = await db.select({ startedAt: suknaOrderCycles.startedAt })
+      .from(suknaOrderCycles)
+      .where(and(eq(suknaOrderCycles.id, cycleId), eq(suknaOrderCycles.active, true)))
+      .limit(1);
+    if (!requestedCycle) throw new ShopError(409, "هذه الدورة لم تعد نشطة. حدّث المعاينة.");
+    const snapshot = await loadCycleSnapshot(cycleId);
+    if (snapshot.length > 5000) throw new ShopError(413, "عدد الطلبات أكبر من الحد الآمن لإنشاء التقرير.");
+    if (cycleSnapshotToken(snapshot) !== snapshotToken) {
+      throw new ShopError(409, "تغيّرت طلبات الدورة منذ المعاينة. راجع الملخص وحدّثه قبل الأرشفة.");
+    }
+
+    const now = new Date();
+    const summary = cycleSummary(snapshot);
+    const monthRange = getAmmanMonthRange(now);
+    const monthOrders = await db.select({
+      grandTotalJod: suknaOrders.grandTotalJod,
+    }).from(suknaOrders).where(and(
+      gte(suknaOrders.createdAt, monthRange.start),
+      lt(suknaOrders.createdAt, monthRange.end),
+    ));
+    const reportContents = buildCycleArchiveCsv(snapshot, {
+      cycleStartedAt: requestedCycle.startedAt.toISOString(),
+      archivedAt: now.toISOString(),
+      cycle: summary,
+      month: {
+        startAt: monthRange.start.toISOString(),
+        endAt: monthRange.end.toISOString(),
+        orderCount: monthOrders.length,
+        totalJod: Math.round(monthOrders.reduce((sum, order) => sum + Number(order.grandTotalJod), 0) * 100) / 100,
+      },
+    });
+    if (Buffer.byteLength(reportContents, "utf8") > 10 * 1024 * 1024) {
+      throw new ShopError(413, "حجم تقرير الأرشيف تجاوز الحد الآمن. لم تتغير الدورة.");
+    }
+    const target = await createUploadTarget();
+    const archived = await storeReportBeforeCycleCommit({
+      storeReport: async () => {
+      let uploadResponse: Response;
+      try {
+        uploadResponse = await fetch(target.signedUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "text/csv; charset=utf-8" },
+          body: reportContents,
+          signal: AbortSignal.timeout(20_000),
+        });
+      } catch {
+        throw new ShopError(503, "تعذر حفظ تقرير الأرشيف في مساحة الملفات. لم تتغير الدورة.");
+      }
+      if (!uploadResponse.ok) throw new ShopError(503, "تعذر حفظ تقرير الأرشيف في مساحة الملفات. لم تتغير الدورة.");
+      const metadata = await inspectStoredObject(target.objectPath);
+      if (!metadata || !metadata.contentType.startsWith("text/csv") || metadata.sizeBytes > 10 * 1024 * 1024) {
+        throw new ShopError(503, "تعذر التحقق من ملف التقرير. لم تتغير الدورة.");
+      }
+      },
+      commitCycle: async () => {
+        const result = await db.transaction(async (tx) => {
+        await lockOrderCycle(tx);
+        const [cycle] = await tx.select().from(suknaOrderCycles)
+          .where(and(eq(suknaOrderCycles.id, cycleId), eq(suknaOrderCycles.active, true)))
+          .for("update")
+          .limit(1);
+        if (!cycle) return null;
+        const currentSnapshot = await readCycleSnapshot(tx, cycle.id);
+        if (cycleSnapshotToken(currentSnapshot) !== snapshotToken) return null;
+        const [archive] = await tx.insert(suknaOrderArchives).values({
+          cycleId: cycle.id,
+          objectPath: target.objectPath,
+          orderCount: summary.orderCount,
+          deliveredCount: summary.deliveredCount,
+          pendingCount: summary.pendingCount,
+          grossTotalJod: summary.grossTotalJod.toFixed(2),
+          periodStart: cycle.startedAt,
+          periodEnd: now,
+          createdAt: now,
+        }).returning();
+        await tx.update(suknaOrderCycles)
+          .set({ active: false, archivedAt: now })
+          .where(eq(suknaOrderCycles.id, cycle.id));
+        const [nextCycle] = await tx.insert(suknaOrderCycles).values({
+          active: true,
+          nextOrderNumber: 1,
+          startedAt: now,
+          archivedAt: null,
+        }).returning();
+        return { archive, nextCycle };
+      });
+        if (!result) {
+          throw new ShopError(409, "تغيّرت الطلبات أثناء تجهيز التقرير. لم تُؤرشف الدورة؛ أعد المعاينة.");
+        }
+        return result;
+      },
+      discardReport: async () => {
+        try {
+          await deleteStoredObject(target.objectPath);
+        } catch (cleanupError) {
+          req.log.warn({ errorType: cleanupError instanceof Error ? cleanupError.name : "UnknownError" }, "Unreferenced cycle report cleanup failed");
+          throw cleanupError;
+        }
+      },
+    });
+    req.log.info({ cycleId, orderCount: summary.orderCount }, "Sukna order cycle archived");
+    res.set("Cache-Control", "no-store").json(ArchiveOrderCycleResponse.parse({
+      id: archived.archive.id,
+      cycleId: archived.archive.cycleId,
+      orderCount: archived.archive.orderCount,
+      deliveredCount: archived.archive.deliveredCount,
+      pendingCount: archived.archive.pendingCount,
+      grossTotalJod: Number(archived.archive.grossTotalJod),
+      periodStart: archived.archive.periodStart.toISOString(),
+      periodEnd: archived.archive.periodEnd.toISOString(),
+      archivedAt: archived.archive.createdAt.toISOString(),
+      downloadUrl: `/api/admin/order-cycles/archives/${archived.archive.id}/download`,
+      nextCycleId: archived.nextCycle.id,
+    }));
+  },
+);
+
+router.get("/admin/order-cycles/archives/:archiveId/download", async (req, res): Promise<void> => {
+  const archiveId = Array.isArray(req.params.archiveId) ? req.params.archiveId[0] : req.params.archiveId;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(archiveId)) {
+    throw new ShopError(404, "التقرير غير موجود.");
+  }
+  const [archive] = await db.select().from(suknaOrderArchives)
+    .where(eq(suknaOrderArchives.id, archiveId))
+    .limit(1);
+  if (!archive) throw new ShopError(404, "التقرير غير موجود.");
+  const signedUrl = await getObjectReadUrl(archive.objectPath, 60);
+  let report: Response;
+  try {
+    report = await fetch(signedUrl, { signal: AbortSignal.timeout(10_000) });
+  } catch {
+    throw new ShopError(503, "تعذر تحميل تقرير الأرشيف حالياً.");
+  }
+  if (!report.ok) throw new ShopError(503, "تعذر تحميل تقرير الأرشيف حالياً.");
+  const bytes = await readResponseWithinLimit(report, 10 * 1024 * 1024);
+  res.status(200)
+    .set("Content-Type", "text/csv; charset=utf-8")
+    .set("Content-Disposition", `attachment; filename="sukna-cycle-${archive.id}.csv"`)
+    .set("X-Content-Type-Options", "nosniff")
+    .set("Cache-Control", "private, no-store")
+    .send(bytes);
+});
+
 router.get("/admin/orders", async (req: Request, res): Promise<void> => {
   const parsed = ListAdminOrdersQueryParams.safeParse(req.query);
   if (!parsed.success) throw new ShopError(400, "مرحلة غير صالحة.");
@@ -210,10 +510,15 @@ router.get("/admin/orders", async (req: Request, res): Promise<void> => {
 });
 
 router.get("/admin/dashboard", async (_req, res): Promise<void> => {
+  const cycle = await db.transaction(async (tx) => {
+    await lockOrderCycle(tx);
+    return ensureActiveOrderCycle(tx);
+  });
   const [[orderCount], [productCount], stageRows, recentOrders] = await Promise.all([
-    db.select({ value: count() }).from(suknaOrders),
+    db.select({ value: count() }).from(suknaOrders).where(eq(suknaOrders.cycleId, cycle.id)),
     db.select({ value: count() }).from(suknaProducts).where(isNull(suknaProducts.deletedAt)),
-    db.select({ stage: suknaOrders.stage, value: count() }).from(suknaOrders).groupBy(suknaOrders.stage),
+    db.select({ stage: suknaOrders.stage, value: count() }).from(suknaOrders)
+      .where(eq(suknaOrders.cycleId, cycle.id)).groupBy(suknaOrders.stage),
     loadAdminOrders(undefined, 5),
   ]);
   const byStage = new Map(stageRows.map((row) => [row.stage, row.value]));
@@ -232,9 +537,11 @@ router.patch("/admin/orders/:orderId/stage", async (req, res): Promise<void> => 
   if (!params.success || !body.success) throw new ShopError(400, "مرحلة أو رقم طلب غير صالح.");
   const now = new Date();
   const updated = await db.transaction(async (tx) => {
+    await lockOrderCycle(tx);
+    const cycle = await ensureActiveOrderCycle(tx);
     const [order] = await tx.select({ id: suknaOrders.id })
       .from(suknaOrders)
-      .where(eq(suknaOrders.id, params.data.orderId))
+      .where(and(eq(suknaOrders.id, params.data.orderId), eq(suknaOrders.cycleId, cycle.id)))
       .for("update")
       .limit(1);
     if (!order) return false;
@@ -391,7 +698,7 @@ router.post("/admin/products", async (req, res): Promise<void> => {
     }).returning();
     if (input.swatches.length) await tx.insert(suknaProductSwatches).values(input.swatches.map((swatch) => ({ ...swatch, productId })));
     if (images.length) await tx.insert(suknaProductImages).values(images.map((objectPath, sortOrder) => ({ productId, objectPath, sortOrder })));
-    return { row, swatches: input.swatches.map((swatch) => ({ ...swatch, productId, createdAt: now })), images: images.map((objectPath, sortOrder) => ({ id: randomUUID(), productId, objectPath, sortOrder, createdAt: now })) };
+    return { row, swatches: input.swatches.map((swatch) => ({ ...swatch, productId, createdAt: now })), images: images.map((objectPath, sortOrder) => ({ id: randomUUID(), productId, objectPath, sortOrder, active: true, createdAt: now })) };
   });
   res.status(201).json(CreateProductResponse.parse(productResponse(product.row, product.swatches, product.images)));
 });
@@ -412,7 +719,10 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
       ? await tx.select().from(suknaProductSwatches).where(eq(suknaProductSwatches.productId, current.id))
       : update.swatches.map((swatch) => ({ ...swatch, productId: current.id, createdAt: now }));
     const currentImages = update.images === undefined
-      ? await tx.select().from(suknaProductImages).where(eq(suknaProductImages.productId, current.id)).orderBy(asc(suknaProductImages.sortOrder))
+      ? await tx.select().from(suknaProductImages).where(and(
+        eq(suknaProductImages.productId, current.id),
+        eq(suknaProductImages.active, true),
+      )).orderBy(asc(suknaProductImages.sortOrder))
       : [];
     const safeImages = update.images === undefined
       ? currentImages.map((image) => image.objectPath)
@@ -443,13 +753,27 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
       if (update.swatches.length) await tx.insert(suknaProductSwatches).values(update.swatches.map((swatch) => ({ ...swatch, productId: current.id })));
     }
     if (update.images !== undefined || update.imageUrl !== undefined) {
-      await tx.delete(suknaProductImages).where(eq(suknaProductImages.productId, current.id));
-      if (images.length) await tx.insert(suknaProductImages).values(images.map((objectPath, sortOrder) => ({ productId: current.id, objectPath, sortOrder })));
+      await tx.update(suknaProductImages)
+        .set({ active: false })
+        .where(and(eq(suknaProductImages.productId, current.id), eq(suknaProductImages.active, true)));
+      if (images.length) {
+        for (const [sortOrder, objectPath] of images.entries()) {
+          await tx.insert(suknaProductImages).values({
+            productId: current.id,
+            objectPath,
+            sortOrder,
+            active: true,
+          }).onConflictDoUpdate({
+            target: [suknaProductImages.productId, suknaProductImages.objectPath],
+            set: { sortOrder, active: true },
+          });
+        }
+      }
     }
     const swatches = update.swatches === undefined ? currentSwatches : update.swatches.map((swatch) => ({ ...swatch, productId: current.id, createdAt: now }));
     const mappedImages = update.images === undefined && update.imageUrl === undefined
       ? currentImages
-      : images.map((objectPath, sortOrder) => ({ id: randomUUID(), productId: current.id, objectPath, sortOrder, createdAt: now }));
+      : images.map((objectPath, sortOrder) => ({ id: randomUUID(), productId: current.id, objectPath, sortOrder, active: true, createdAt: now }));
     return { row, swatches, images: mappedImages };
   });
   if (!result) throw new ShopError(404, "القطعة غير موجودة.");

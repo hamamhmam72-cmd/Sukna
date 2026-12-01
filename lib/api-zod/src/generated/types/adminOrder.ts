@@ -12,6 +12,7 @@ import type { OrderStage } from './orderStage';
 
 export interface AdminOrder {
   orderId: string;
+  internalOrderId: string;
   fullName: string;
   phone: string;
   paymentMethod: AdminOrderPaymentMethod;

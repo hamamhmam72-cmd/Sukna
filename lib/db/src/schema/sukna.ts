@@ -110,6 +110,7 @@ export const suknaProductImages = pgTable(
       .references(() => suknaProducts.id, { onDelete: "cascade" }),
     objectPath: text("object_path").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -118,10 +119,53 @@ export const suknaProductImages = pgTable(
   ],
 );
 
+export const suknaOrderCycles = pgTable(
+  "sukna_order_cycles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    active: boolean("active").notNull().default(true),
+    nextOrderNumber: integer("next_order_number").notNull().default(1),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("sukna_order_cycles_one_active_unique").on(table.active).where(sql`${table.active}`),
+    index("sukna_order_cycles_started_idx").on(table.startedAt),
+    check("sukna_order_cycles_next_number_positive", sql`${table.nextOrderNumber} >= 1`),
+    check(
+      "sukna_order_cycles_archive_state_consistent",
+      sql`(${table.active} AND ${table.archivedAt} IS NULL) OR (NOT ${table.active} AND ${table.archivedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const suknaOrderArchives = pgTable(
+  "sukna_order_archives",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cycleId: uuid("cycle_id").notNull().unique().references(() => suknaOrderCycles.id, { onDelete: "restrict" }),
+    objectPath: text("object_path").notNull().unique(),
+    orderCount: integer("order_count").notNull(),
+    deliveredCount: integer("delivered_count").notNull(),
+    pendingCount: integer("pending_count").notNull(),
+    grossTotalJod: numeric("gross_total_jod", { precision: 12, scale: 2 }).notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sukna_order_archives_created_idx").on(table.createdAt),
+    check("sukna_order_archives_count_nonnegative", sql`${table.orderCount} >= 0 AND ${table.deliveredCount} >= 0 AND ${table.pendingCount} >= 0`),
+    check("sukna_order_archives_total_nonnegative", sql`${table.grossTotalJod} >= 0`),
+  ],
+);
+
 export const suknaOrders = pgTable(
   "sukna_orders",
   {
     id: text("id").primaryKey(),
+    cycleId: uuid("cycle_id").references(() => suknaOrderCycles.id, { onDelete: "restrict" }),
+    displayNumber: integer("display_number"),
     checkoutAttemptKey: uuid("checkout_attempt_key").notNull(),
     fullName: text("full_name").notNull(),
     phone: text("phone").notNull(),
@@ -138,6 +182,8 @@ export const suknaOrders = pgTable(
   },
   (table) => [
     uniqueIndex("sukna_orders_checkout_attempt_unique").on(table.checkoutAttemptKey),
+    uniqueIndex("sukna_orders_cycle_display_unique").on(table.cycleId, table.displayNumber),
+    index("sukna_orders_cycle_created_idx").on(table.cycleId, table.createdAt),
     index("sukna_orders_phone_id_idx").on(table.phone, table.id),
     index("sukna_orders_stage_created_idx").on(table.stage, table.createdAt),
   ],

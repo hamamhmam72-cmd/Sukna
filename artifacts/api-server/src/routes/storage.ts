@@ -30,13 +30,23 @@ router.get(
   rateLimit("product-images", 300),
   async (req, res): Promise<void> => {
     const objectPath = pathFromWildcard(req.params.path);
-    const [productImage] = await db
+    const [activeProductImage] = await db
       .select({ id: suknaProductImages.id })
       .from(suknaProductImages)
       .innerJoin(suknaProducts, eq(suknaProductImages.productId, suknaProducts.id))
-      .where(eq(suknaProductImages.objectPath, objectPath))
+      .where(and(eq(suknaProductImages.objectPath, objectPath), eq(suknaProductImages.active, true)))
       .limit(1);
-    if (!productImage) throw new ShopError(404, "الملف غير موجود.");
+    if (!activeProductImage) {
+      const [historicOrderImage] = await db.select({ id: suknaOrderItems.id })
+        .from(suknaOrderItems)
+        .where(eq(suknaOrderItems.imageUrl, objectPath))
+        .limit(1);
+      const [currentProductImage] = await db.select({ id: suknaProducts.id })
+        .from(suknaProducts)
+        .where(eq(suknaProducts.imageUrl, objectPath))
+        .limit(1);
+      if (!historicOrderImage && !currentProductImage) throw new ShopError(404, "الملف غير موجود.");
+    }
     const signedUrl = await getObjectReadUrl(objectPath);
     let upstream: Response;
     try {

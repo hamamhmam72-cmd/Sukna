@@ -2,11 +2,35 @@ export const MAX_PRODUCT_IMAGE_SOURCE_BYTES = 15 * 1024 * 1024;
 export const MAX_PRODUCT_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const MAX_PRODUCT_IMAGE_EDGE_PX = 1400;
 
-const supportedProductImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const supportedProductImageTypes = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+  "image/gif",
+  "image/bmp",
+]);
+const imageTypesByExtension: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  avif: "image/avif",
+  gif: "image/gif",
+  bmp: "image/bmp",
+};
+
+function normalizedImageFile(file: File): File {
+  if (file.type) return file;
+  const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
+  const type = imageTypesByExtension[extension];
+  return type ? new File([file], file.name, { type, lastModified: file.lastModified }) : file;
+}
 
 export function validateProductImage(file: File): string | null {
-  if (!supportedProductImageTypes.has(file.type.toLowerCase())) {
-    return "اختر صورة بصيغة JPG أو PNG أو WebP.";
+  const normalized = normalizedImageFile(file);
+  if (!supportedProductImageTypes.has(normalized.type.toLowerCase())) {
+    return "اختر صورة JPG أو PNG أو WebP أو AVIF أو GIF أو BMP يستطيع المتصفح فتحها.";
   }
   if (file.size <= 0 || file.size > MAX_PRODUCT_IMAGE_SOURCE_BYTES) {
     return "يجب ألا يتجاوز حجم الصورة الأصلية 15 ميغابايت.";
@@ -79,7 +103,7 @@ export async function optimizeProductImage(file: File): Promise<File> {
   const validationError = validateProductImage(file);
   if (validationError) throw new Error(validationError);
 
-  const decoded = await decodeImage(file);
+  const decoded = await decodeImage(normalizedImageFile(file));
   try {
     const longestEdge = Math.max(decoded.width, decoded.height);
     const scale = Math.min(1, MAX_PRODUCT_IMAGE_EDGE_PX / longestEdge);

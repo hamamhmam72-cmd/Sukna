@@ -18,5 +18,6 @@ export interface PublicConfig {
   setupMessage: string;
   cliqAlias: string;
   cliqInstructionsAr: string;
+  cliqAvailable: boolean;
   deliveryLeadTimeAr: string;
 }

@@ -1,4 +1,5 @@
 import type { suknaOrderItems, suknaOrders } from "@workspace/db";
+import { formatDisplayOrderCode } from "./order-cycle-utils.mjs";
 
 export function mapOrderConfirmation(
   order: typeof suknaOrders.$inferSelect,
@@ -7,7 +8,7 @@ export function mapOrderConfirmation(
   mapRoomPhotoUrl: (path: string | null | undefined) => string | null = () => null,
 ) {
   return {
-    orderId: order.id,
+    orderId: formatDisplayOrderCode(order.displayNumber, order.id),
     status: order.stage,
     fullName: order.fullName,
     phone: order.phone,

@@ -19,6 +19,10 @@ export const defaultSettings = {
   deliveryLeadTimeAr: "تحدد مدة التجهيز بعد مراجعة القياسات والتصميم.",
 };
 
+export function isCliqConfigured(alias: string | null | undefined, instructions: string | null | undefined): boolean {
+  return Boolean(alias?.trim() && instructions?.trim());
+}
+
 export function normalizeWhatsappPhone(value: string): string {
   let digits = value.trim().replace(/[\s()+-]/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);

@@ -34,6 +34,7 @@ export const GetPublicConfigResponse = zod.object({
   "setupMessage": zod.string(),
   "cliqAlias": zod.string(),
   "cliqInstructionsAr": zod.string(),
+  "cliqAvailable": zod.boolean(),
   "deliveryLeadTimeAr": zod.string()
 })
 
@@ -402,7 +403,7 @@ export const RecoverOrderResponse = zod.object({
 /**
  * @summary Look up public order progress
  */
-export const getOrderTrackingBodyOrderIdMin = 8;
+export const getOrderTrackingBodyOrderIdMin = 3;
 export const getOrderTrackingBodyOrderIdMax = 48;
 
 export const getOrderTrackingBodyPhoneMin = 8;
@@ -512,6 +513,7 @@ export const GetAdminDashboardResponse = zod.object({
 })),
   "recentOrders": zod.array(zod.object({
   "orderId": zod.string(),
+  "internalOrderId": zod.string(),
   "fullName": zod.string(),
   "phone": zod.string(),
   "paymentMethod": zod.enum(['cash', 'cliq']),
@@ -564,6 +566,7 @@ export const ListAdminOrdersQueryParams = zod.object({
 
 export const ListAdminOrdersResponseItem = zod.object({
   "orderId": zod.string(),
+  "internalOrderId": zod.string(),
   "fullName": zod.string(),
   "phone": zod.string(),
   "paymentMethod": zod.enum(['cash', 'cliq']),
@@ -608,6 +611,160 @@ export const ListAdminOrdersResponse = zod.array(ListAdminOrdersResponseItem)
 
 
 /**
+ * @summary Read current order-cycle and Amman-month statistics
+ */
+export const getCurrentOrderCycleResponseOrderCountMin = 0;
+
+export const getCurrentOrderCycleResponseGrossTotalJodMin = 0;
+
+export const getCurrentOrderCycleResponseDeliveredCountMin = 0;
+
+export const getCurrentOrderCycleResponsePendingCountMin = 0;
+
+export const getCurrentOrderCycleResponseStageCountsItemCountMin = 0;
+
+export const getCurrentOrderCycleResponseMonthOrderCountMin = 0;
+
+export const getCurrentOrderCycleResponseMonthTotalJodMin = 0;
+
+
+
+export const GetCurrentOrderCycleResponse = zod.object({
+  "cycleId": zod.uuid(),
+  "startedAt": zod.coerce.date(),
+  "orderCount": zod.int().min(getCurrentOrderCycleResponseOrderCountMin),
+  "grossTotalJod": zod.number().min(getCurrentOrderCycleResponseGrossTotalJodMin),
+  "deliveredCount": zod.int().min(getCurrentOrderCycleResponseDeliveredCountMin),
+  "pendingCount": zod.int().min(getCurrentOrderCycleResponsePendingCountMin),
+  "stageCounts": zod.array(zod.object({
+  "stage": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
+  "count": zod.int().min(getCurrentOrderCycleResponseStageCountsItemCountMin)
+})),
+  "monthOrderCount": zod.int().min(getCurrentOrderCycleResponseMonthOrderCountMin),
+  "monthTotalJod": zod.number().min(getCurrentOrderCycleResponseMonthTotalJodMin),
+  "monthStartAt": zod.coerce.date(),
+  "monthEndAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Preview totals and order states before archiving a cycle
+ */
+export const previewOrderCycleArchiveResponseOneOrderCountMin = 0;
+
+export const previewOrderCycleArchiveResponseOneGrossTotalJodMin = 0;
+
+export const previewOrderCycleArchiveResponseOneDeliveredCountMin = 0;
+
+export const previewOrderCycleArchiveResponseOnePendingCountMin = 0;
+
+export const previewOrderCycleArchiveResponseOneStageCountsItemCountMin = 0;
+
+export const previewOrderCycleArchiveResponseOneMonthOrderCountMin = 0;
+
+export const previewOrderCycleArchiveResponseOneMonthTotalJodMin = 0;
+
+export const previewOrderCycleArchiveResponseTwoSnapshotTokenRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const PreviewOrderCycleArchiveResponse = zod.object({
+  "cycleId": zod.uuid(),
+  "startedAt": zod.coerce.date(),
+  "orderCount": zod.int().min(previewOrderCycleArchiveResponseOneOrderCountMin),
+  "grossTotalJod": zod.number().min(previewOrderCycleArchiveResponseOneGrossTotalJodMin),
+  "deliveredCount": zod.int().min(previewOrderCycleArchiveResponseOneDeliveredCountMin),
+  "pendingCount": zod.int().min(previewOrderCycleArchiveResponseOnePendingCountMin),
+  "stageCounts": zod.array(zod.object({
+  "stage": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
+  "count": zod.int().min(previewOrderCycleArchiveResponseOneStageCountsItemCountMin)
+})),
+  "monthOrderCount": zod.int().min(previewOrderCycleArchiveResponseOneMonthOrderCountMin),
+  "monthTotalJod": zod.number().min(previewOrderCycleArchiveResponseOneMonthTotalJodMin),
+  "monthStartAt": zod.coerce.date(),
+  "monthEndAt": zod.coerce.date()
+}).and(zod.object({
+  "snapshotToken": zod.string().regex(previewOrderCycleArchiveResponseTwoSnapshotTokenRegExp),
+  "previewedAt": zod.coerce.date()
+}))
+
+
+/**
+ * @summary Save a private cycle report and start a new order cycle
+ */
+export const archiveOrderCycleBodySnapshotTokenRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const ArchiveOrderCycleBody = zod.object({
+  "cycleId": zod.uuid(),
+  "snapshotToken": zod.string().regex(archiveOrderCycleBodySnapshotTokenRegExp),
+  "confirm": zod.literal(true)
+})
+
+export const archiveOrderCycleResponseOrderCountMin = 0;
+
+export const archiveOrderCycleResponseDeliveredCountMin = 0;
+
+export const archiveOrderCycleResponsePendingCountMin = 0;
+
+export const archiveOrderCycleResponseGrossTotalJodMin = 0;
+
+
+
+export const ArchiveOrderCycleResponse = zod.object({
+  "id": zod.uuid(),
+  "cycleId": zod.uuid(),
+  "orderCount": zod.int().min(archiveOrderCycleResponseOrderCountMin),
+  "deliveredCount": zod.int().min(archiveOrderCycleResponseDeliveredCountMin),
+  "pendingCount": zod.int().min(archiveOrderCycleResponsePendingCountMin),
+  "grossTotalJod": zod.number().min(archiveOrderCycleResponseGrossTotalJodMin),
+  "periodStart": zod.coerce.date(),
+  "periodEnd": zod.coerce.date(),
+  "archivedAt": zod.coerce.date(),
+  "downloadUrl": zod.string(),
+  "nextCycleId": zod.uuid().optional()
+})
+
+
+/**
+ * @summary List private archived order-cycle reports
+ */
+export const listAdminOrderArchivesResponseOrderCountMin = 0;
+
+export const listAdminOrderArchivesResponseDeliveredCountMin = 0;
+
+export const listAdminOrderArchivesResponsePendingCountMin = 0;
+
+export const listAdminOrderArchivesResponseGrossTotalJodMin = 0;
+
+
+
+export const ListAdminOrderArchivesResponseItem = zod.object({
+  "id": zod.uuid(),
+  "cycleId": zod.uuid(),
+  "orderCount": zod.int().min(listAdminOrderArchivesResponseOrderCountMin),
+  "deliveredCount": zod.int().min(listAdminOrderArchivesResponseDeliveredCountMin),
+  "pendingCount": zod.int().min(listAdminOrderArchivesResponsePendingCountMin),
+  "grossTotalJod": zod.number().min(listAdminOrderArchivesResponseGrossTotalJodMin),
+  "periodStart": zod.coerce.date(),
+  "periodEnd": zod.coerce.date(),
+  "archivedAt": zod.coerce.date(),
+  "downloadUrl": zod.string(),
+  "nextCycleId": zod.uuid().optional()
+})
+export const ListAdminOrderArchivesResponse = zod.array(ListAdminOrderArchivesResponseItem)
+
+
+/**
+ * @summary Download a private cycle report
+ */
+export const DownloadAdminOrderArchiveParams = zod.object({
+  "archiveId": zod.uuid()
+})
+
+export const DownloadAdminOrderArchiveResponse = zod.unknown()
+
+
+/**
  * @summary Advance or change an order stage
  */
 export const updateOrderStagePathOrderIdMin = 8;
@@ -625,6 +782,7 @@ export const UpdateOrderStageBody = zod.object({
 
 export const UpdateOrderStageResponse = zod.object({
   "orderId": zod.string(),
+  "internalOrderId": zod.string(),
   "fullName": zod.string(),
   "phone": zod.string(),
   "paymentMethod": zod.enum(['cash', 'cliq']),

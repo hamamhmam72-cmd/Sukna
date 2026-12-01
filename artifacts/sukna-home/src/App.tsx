@@ -12,17 +12,18 @@ import { MAX_PRODUCT_IMAGE_SOURCE_BYTES, MAX_PRODUCT_IMAGE_UPLOAD_BYTES, optimiz
 import { isSafeRoomThumbnail, safeTemporaryRoomPhotoUrl } from '@/lib/room-photo';
 import { clearProductSpaceThumbnails, readProductSpaceTest, saveProductSpaceTest } from '@/lib/room-space-preferences';
 import { DEFAULT_WHATSAPP_PHONE, formatOrderWhatsAppMessage, whatsappUrl } from '@/lib/order-whatsapp';
-import { readShowroomPreferences, saveShowroomDimensions, saveShowroomFinish } from '@/components/showroom/palette';
+import { FINISHES, readShowroomPreferences, saveShowroomDimensions, saveShowroomFinish } from '@/components/showroom/palette';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import {
   ArrowLeft, Armchair, Check, FileDown, ImagePlus, LoaderCircle, LockKeyhole, Menu, MessageCircle,
   Minus, Plus, Ruler, Search, ShoppingBag, Sparkles, Trash2, Upload, X,
 } from 'lucide-react';
 import {
-  getGetAdminDashboardQueryKey, getGetAdminSettingsQueryKey, getGetProductQueryKey,
+  getGetAdminDashboardQueryKey, getGetAdminSettingsQueryKey, getGetCurrentOrderCycleQueryKey, getGetProductQueryKey,
   getGetPublicConfigQueryKey, getGetShowroomSummaryQueryKey, getHealthCheckQueryKey,
-  getListAdminOrdersQueryKey, getListAdminProductsQueryKey, getListProductsQueryKey,
+  getListAdminOrderArchivesQueryKey, getListAdminOrdersQueryKey, getListAdminProductsQueryKey, getListProductsQueryKey,
   useCreateOrder, useCreateProduct, useCreateUploadUrl, useDeleteProduct, useRecoverOrder,
+  useArchiveOrderCycle, useGetCurrentOrderCycle, useListAdminOrderArchives, usePreviewOrderCycleArchive,
   useTransferApprovedCatalog,
   useGetAdminDashboard, useGetAdminSettings, useGetOrderTracking, useGetProduct,
   useGetPublicConfig, useGetShowroomSummary, useHealthCheck, useListAdminOrders,
@@ -31,7 +32,7 @@ import {
 } from '@workspace/api-client-react';
 import type {
   AdminOrder, OrderConfirmation, OrderInput, OrderItemInput, OrderStage, Product,
-  ProductCategory, ProductInput, ShopSettingsInput, UploadInput,
+  OrderCycleArchivePreview, ProductCategory, ProductInput, ShopSettingsInput, UploadInput,
 } from '@workspace/api-client-react';
 
 const queryClient = new QueryClient();
@@ -264,6 +265,7 @@ function WhatsApp() {
 }
 
 function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Product) => void }) {
+  const [selectedSwatch, setSelectedSwatch] = useState(product.swatches[0] ?? null);
   const image = product.imageUrl || product.images?.[0];
   const price = discountedPrice(product);
   const soldOut = !product.available || product.stockQuantity === 0;
@@ -276,9 +278,10 @@ function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Pr
        <div className="flex items-start justify-between gap-4"><div><p className="arabic text-lg font-semibold">{product.nameAr}</p><p className="arabic mt-1 text-xs text-[#756b5e]">{product.standardDimensions} · {product.woodTypeAr}</p></div><div className="shrink-0 text-left">{(product.discountPercent ?? 0) > 0 && <p className="text-[11px] text-[#8c7761] line-through">{money(product.basePriceJod)}</p>}<p className="text-sm font-semibold text-[#203b5e]">{money(price)}</p>{(product.discountPercent ?? 0) > 0 && <p className="text-[10px] text-[#9a463b]">خصم {product.discountPercent}%</p>}</div></div>
       <p className="arabic mt-3 line-clamp-2 min-h-12 text-sm leading-6 text-[#6c665e]">{product.descriptionAr}</p>
       <div className="mt-4 flex items-center justify-between border-t border-[#e8dfd2] pt-4">
-        <div className="flex -space-x-2 space-x-reverse" aria-label="خيارات الألوان">{product.swatches.slice(0, 4).map(s => <span key={s.id} title={`${s.nameAr} — ${s.finish}`} className="h-5 w-5 rounded-full border-2 border-[#fbf8f1] shadow-sm" style={{ background: s.hex }} />)}</div>
+        <div className="flex -space-x-2 space-x-reverse" role="group" aria-label={`اختر لون ${product.nameAr}`}>{product.swatches.slice(0, 5).map(s => <button key={s.id} type="button" title={`${s.nameAr} — ${s.finish}`} aria-label={`عرض اللون ${s.nameAr}`} aria-pressed={selectedSwatch?.id === s.id} onClick={() => setSelectedSwatch(s)} className={`h-6 w-6 rounded-full border-2 border-[#fbf8f1] shadow-sm transition-all hover:scale-110 hover:shadow-md ${selectedSwatch?.id === s.id ? 'ring-2 ring-[#203b5e] ring-offset-1' : ''}`} style={{ background: s.hex }} />)}</div>
         <button onClick={() => onSelect(product)} className="arabic inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-4 py-2.5 text-sm text-white hover:bg-[#2d5078]">خصص القطعة <ArrowLeft size={15} /></button>
       </div>
+      {selectedSwatch && <div aria-live="polite" className="mt-3 flex items-center gap-2 rounded-lg border border-[#e8dfd2] bg-white/70 px-3 py-2 text-xs text-[#625c52]"><span className="h-4 w-4 shrink-0 rounded-full border border-black/10" style={{ background: selectedSwatch.hex }} /><b>{selectedSwatch.nameAr}</b><span className="mr-auto text-[10px]">تصور لوني تقريبي · ليس صورة للملمس</span></div>}
     </div>
   </article>;
 }
@@ -437,6 +440,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
           <div className="aspect-square overflow-hidden rounded-2xl border border-[#ece7df] bg-white shadow-[0_4px_18px_rgba(43,51,62,.06)]">
             {activeImage ? <img src={activeImage} alt={currentProduct.nameAr} className="h-full w-full object-contain" /> : <div className="grid h-full place-items-center text-[#766b5c]"><Armchair size={56} strokeWidth={1} /><span className="sr-only">صورة المنتج غير متوفرة</span></div>}
           </div>
+          {swatch && <div aria-live="polite" className="mt-3 flex items-center gap-3 rounded-xl border border-[#e4dbce] bg-white p-3 text-sm"><span className="h-9 w-9 shrink-0 rounded-full border border-black/10 shadow-sm" style={{ background: swatch.hex }} /><div><b>{swatch.nameAr}</b><p className="text-xs text-[#766b5c]">معاينة تشطيب تقريبية؛ الصورة لا تمثل لوناً مصوراً خاصاً</p></div></div>}
           {productImages.length > 1 && <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5" aria-label="صور المنتج">
             {productImages.map((image, index) => <button key={image} type="button" onClick={() => setActiveImage(image)} aria-label={`عرض الصورة ${index + 1}`} aria-pressed={activeImage === image} className={`aspect-square overflow-hidden rounded-lg border bg-white shadow-sm transition-all hover:-translate-y-px hover:shadow-md active:translate-y-0 ${activeImage === image ? 'border-[#203b5e] ring-2 ring-[#c09258]' : 'border-[#e4dbce]'}`}><img src={image} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /></button>)}
           </div>}
@@ -811,7 +815,11 @@ function CartPage() {
   const phoneValid = isValidPhone(phone);
   const fullNameError = !fullName.trim() ? 'الاسم الثلاثي مطلوب.' : 'أدخل الاسم الثلاثي بثلاثة أسماء على الأقل.';
   const phoneError = !phone.trim() ? 'رقم التواصل مطلوب.' : 'أدخل رقم هاتف صحيحاً مع رمز الدولة عند الحاجة.';
-  const formReady = fullNameValid && phoneValid && (payment === 'cash' || payment === 'cliq');
+  const cliqAvailable = config?.cliqAvailable === true;
+  const formReady = fullNameValid && phoneValid && (payment === 'cash' || (payment === 'cliq' && cliqAvailable));
+  useEffect(() => {
+    if (payment === 'cliq' && config && !config.cliqAvailable) setPayment('cash');
+  }, [payment, config?.cliqAvailable]);
   useEffect(() => {
     setCart(readCartItemsFromStorage());
     setRoomDimensions(readStoredRoomData());
@@ -999,7 +1007,7 @@ function CartPage() {
         {(submitted||touched.fullName)&&!fullNameValid && <p id="checkout-name-error" role="alert" className="mt-2 text-sm text-[#a53932]">{fullNameError}</p>}
         <label className="mt-4 block text-sm">رقم التواصل<input required type="tel" dir="ltr" minLength={8} maxLength={20} value={phone} onBlur={() => setTouched(current => ({...current,phone:true}))} onChange={e => { setPhone(e.target.value); setError(''); }} aria-invalid={(submitted||touched.phone)&&!phoneValid} aria-describedby={(submitted||touched.phone)&&!phoneValid?'checkout-phone-error':undefined} placeholder="+962 7X XXX XXXX" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /></label>
         {(submitted||touched.phone)&&!phoneValid && <p id="checkout-phone-error" role="alert" className="mt-2 text-sm text-[#a53932]">{phoneError}</p>}
-        <fieldset className="mt-5"><legend className="text-sm font-semibold">طريقة الدفع</legend><div className="mt-2 grid grid-cols-2 gap-3">{[['cash','كاش عند الاستلام'],['cliq','كليك']].map(([id,label]) => <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 ${payment===id?'border-[#203b5e] bg-[#eee4d4]':'border-[#d8cdbb]'}`}><input type="radio" name="payment" value={id} checked={payment===id} onChange={() => { setPayment(id as 'cash'|'cliq'); setError(''); }} />{label}</label>)}</div></fieldset>
+        <fieldset className="mt-5"><legend className="text-sm font-semibold">طريقة الدفع</legend><div className="mt-2 grid grid-cols-2 gap-3">{[['cash','كاش عند الاستلام'],['cliq','كليك']].map(([id,label]) => <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 ${payment===id?'border-[#203b5e] bg-[#eee4d4]':'border-[#d8cdbb]'} ${id==='cliq'&&!cliqAvailable?'cursor-not-allowed opacity-50':''}`}><input type="radio" name="payment" value={id} checked={payment===id} disabled={id==='cliq'&&!cliqAvailable} onChange={() => { setPayment(id as 'cash'|'cliq'); setError(''); }} />{label}</label>)}</div>{!cliqAvailable&&<p className="mt-2 text-xs text-[#766b5c]">خيار كليك غير متاح حالياً حتى تُكمل الورشة بيانات الدفع.</p>}</fieldset>
         {payment === 'cliq' && <div className="mt-4 rounded-xl bg-[#eee4d4] p-4 text-sm"><p className="font-semibold">تعليمات كليك</p><p className="mt-2 leading-6">{config?.cliqInstructionsAr || 'ستؤكد الورشة بيانات التحويل بعد استلام الطلب. لا تحول أي مبلغ قبل التأكيد.'}</p>{config?.cliqAlias && <p className="mt-2">الاسم المستعار: <b dir="ltr">{config.cliqAlias}</b></p>}<label className="mt-3 block">رقم مرجع التحويل (اختياري)<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#cdbfa8] bg-[#fffdf8] px-3" /></label>
           <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#ad997c] p-3"><Upload size={16} />{receipt?.name || 'إرفاق صورة إيصال كليك (اختياري)'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceipt(e.target.files?.[0] || null)} className="sr-only" /></label>
         </div>}
@@ -1031,7 +1039,7 @@ function TrackingPage() {
   const [submitted,setSubmitted] = useState<{orderId:string;phone:string}|null>(null);
   const [orderId,setOrderId] = useState(''); const [phone,setPhone] = useState('');
   const [formError,setFormError] = useState('');
-  const lookup = (e: FormEvent) => { e.preventDefault(); setFormError(''); if(orderId.trim().length<8 || !/^\+?[0-9][0-9 ()-]{7,18}$/.test(phone.trim())) { setFormError('تحقق من رقم الطلب ورقم الهاتف.'); return; } const data={orderId:orderId.trim().slice(0,48),phone:phone.trim()}; setSubmitted(data); mutation.mutate({data}); };
+  const lookup = (e: FormEvent) => { e.preventDefault(); setFormError(''); if(!/^(SK[1-9]\d{0,8}|SK-[A-F0-9]{20})$/i.test(orderId.trim()) || !/^\+?[0-9][0-9 ()-]{7,18}$/.test(phone.trim())) { setFormError('أدخل رقم الطلب مثل SK1 ورقم الهاتف الصحيح.'); return; } const data={orderId:orderId.trim().slice(0,48),phone:phone.trim()}; setSubmitted(data); mutation.mutate({data}); };
   const {mutate:refreshTracking} = mutation;
   useEffect(() => {
     if (!submitted) return;
@@ -1042,7 +1050,7 @@ function TrackingPage() {
   return <AppShell><main className="arabic mx-auto min-h-[65vh] max-w-4xl px-5 py-14 md:px-10 md:py-20">
     <p className="text-xs font-semibold tracking-widest text-[#a87943]">رحلة قطعتك</p><h1 className="mt-3 text-4xl font-semibold text-[#203b5e]">من الورشة إلى بابك.</h1><p className="mt-3 leading-8 text-[#72695e]">أدخل رقم الطلب ورقم الهاتف المستخدم عند الشراء لمتابعة آخر تحديث. يتجدد التتبع تلقائياً كل 30 ثانية.</p>
     <form onSubmit={lookup} className="mt-8 grid gap-4 rounded-[1.7rem] border border-[#ded4c3] bg-[#fbf8f1] p-6 md:grid-cols-[1fr_1fr_auto] md:items-end md:p-8">
-      <label className="text-sm">رقم الطلب<input required minLength={8} maxLength={48} value={orderId} onChange={e=>setOrderId(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
+      <label className="text-sm">رقم الطلب<input required minLength={3} maxLength={48} value={orderId} onChange={e=>setOrderId(e.target.value)} placeholder="SK1" className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label>
       <label className="text-sm">رقم الهاتف<input required type="tel" dir="ltr" minLength={8} maxLength={20} value={phone} onChange={e=>setPhone(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /></label>
       <button disabled={mutation.isPending} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#203b5e] px-6 text-white disabled:opacity-50">{mutation.isPending?<LoaderCircle className="animate-spin" size={17}/>:<Search size={17}/>} تتبّع</button>
     </form>
@@ -1103,15 +1111,20 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   const qc = useQueryClient();
   const health = useHealthCheck({query:{queryKey:getHealthCheckQueryKey(),refetchInterval:60000}});
   const dashboard = useGetAdminDashboard({query:{enabled:authenticated,queryKey:getGetAdminDashboardQueryKey(),refetchInterval:30000}});
+  const currentCycle = useGetCurrentOrderCycle({query:{enabled:authenticated,queryKey:getGetCurrentOrderCycleQueryKey(),refetchInterval:30000}});
+  const archiveList = useListAdminOrderArchives({query:{enabled:authenticated,queryKey:getListAdminOrderArchivesQueryKey()}});
   const orders = useListAdminOrders(undefined,{query:{enabled:authenticated,queryKey:getListAdminOrdersQueryKey(),refetchInterval:20000}});
   const products = useListAdminProducts({query:{enabled:authenticated,queryKey:getListAdminProductsQueryKey(),refetchInterval:20000}});
   const settings = useGetAdminSettings({query:{enabled:authenticated,queryKey:getGetAdminSettingsQueryKey(),refetchInterval:30000}});
   const updateStage = useUpdateOrderStage();
   const createProduct = useCreateProduct(); const updateProduct = useUpdateProduct(); const deleteProduct = useDeleteProduct();
   const transferCatalogMutation = useTransferApprovedCatalog();
+  const previewCycleArchive = usePreviewOrderCycleArchive();
+  const archiveCycle = useArchiveOrderCycle();
   const updateSettings = useUpdateAdminSettings();
   const [editing,setEditing] = useState<Product | null>(null); const [showForm,setShowForm] = useState(false);
   const [notice,setNotice] = useState(''); const [stageFilter,setStageFilter] = useState('');
+  const [archivePreview,setArchivePreview] = useState<OrderCycleArchivePreview|null>(null);
   const [form,setForm] = useState<ProductInput>({
     slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18,25],available:true,visible:true,featured:false,swatches:[],
   });
@@ -1142,15 +1155,73 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
       setNotice('تعذر نقل المنتجات. لم تُستبدل بيانات الكتالوج؛ تحقق من مساحة الصور وحاول مجدداً.');
     }
   };
-  const setStage = async(orderId:string,stage:OrderStage) => { try { await updateStage.mutateAsync({orderId,data:{stage}}); void qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}); void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}); setNotice('تم تحديث مرحلة الطلب.'); } catch { setNotice('تعذر تحديث المرحلة.'); } };
-  const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:shopForm});await Promise.all([qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()}),qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()})]);setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
-  const pending = createProduct.isPending||updateProduct.isPending||deleteProduct.isPending||updateSettings.isPending||updateStage.isPending||transferCatalogMutation.isPending;
+  const setStage = async(orderId:string,stage:OrderStage) => { try { await updateStage.mutateAsync({orderId,data:{stage}}); void qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}); void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}); void qc.invalidateQueries({queryKey:getGetCurrentOrderCycleQueryKey()}); setNotice('تم تحديث مرحلة الطلب.'); } catch { setNotice('تعذر تحديث المرحلة.'); } };
+  const saveSettings = async(e:FormEvent) => {e.preventDefault();try{await updateSettings.mutateAsync({data:{...shopForm,cliqAlias:shopForm.cliqAlias.trim(),cliqInstructionsAr:shopForm.cliqInstructionsAr.trim()}});await Promise.all([qc.invalidateQueries({queryKey:getGetAdminSettingsQueryKey()}),qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()})]);setNotice('تم حفظ إعدادات الورشة.');}catch{setNotice('تعذر حفظ الإعدادات.');}};
+  const requestArchivePreview = async () => {
+    setNotice('');
+    try {
+      const result = await previewCycleArchive.mutateAsync();
+      setArchivePreview(result);
+    } catch {
+      setNotice('تعذر تجهيز معاينة الأرشفة. حاول مرة أخرى.');
+    }
+  };
+  const confirmArchive = async () => {
+    if (!archivePreview) return;
+    const message = `ستُحفظ أولاً نسخة إدارية من ${archivePreview.orderCount} طلباً بقيمة ${money(archivePreview.grossTotalJod)}، ثم يبدأ العداد من SK1. الطلبات السابقة ستبقى في أرشيف الإدارة ولن تظهر في التتبع العام. هل تريد المتابعة؟`;
+    if (!window.confirm(message)) return;
+    setNotice('');
+    try {
+      await archiveCycle.mutateAsync({data:{
+        cycleId:archivePreview.cycleId,
+        snapshotToken:archivePreview.snapshotToken,
+        confirm:true,
+      }});
+      setArchivePreview(null);
+      await Promise.all([
+        qc.invalidateQueries({queryKey:getGetCurrentOrderCycleQueryKey()}),
+        qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}),
+        qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}),
+        qc.invalidateQueries({queryKey:getListAdminOrderArchivesQueryKey()}),
+      ]);
+      setNotice('أُرشفت الدورة وحُفظ التقرير. بدأ العداد الجديد من SK1؛ التقرير متاح في قائمة الأرشيف أدناه.');
+    } catch {
+      setNotice('لم تتغير الدورة. ربما وصل طلب جديد بعد المعاينة؛ حدّث المعاينة وحاول مجدداً.');
+      setArchivePreview(null);
+    }
+  };
+  const pending = createProduct.isPending||updateProduct.isPending||deleteProduct.isPending||updateSettings.isPending||updateStage.isPending||transferCatalogMutation.isPending||archiveCycle.isPending;
   return <main className="mx-auto max-w-[1480px] px-4 py-7 md:px-8 md:py-10">
     <div className="arabic flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-semibold tracking-widest text-[#a87943]">إدارة العمليات</p><h1 className="mt-2 text-3xl font-semibold text-[#203b5e] md:text-4xl">صباح الخير، أهل الورشة.</h1><p className="mt-2 text-xs text-[#766b5c]">حالة الاتصال: {health.isLoading?'جارٍ الفحص':health.isError?'غير متصل':'متصل'} · تحديث تلقائي كل 20 ثانية</p></div><button onClick={()=>{setEditing(null);setForm({slug:'',nameAr:'',category:'beds',descriptionAr:'',basePriceJod:0,discountPercent:0,stockQuantity:null,standardDimensions:'200 × 160 × 45 سم',woodTypeAr:'خشب MDF',thicknessMm:18,thicknessOptionsMm:[18,25],available:true,visible:true,featured:false,swatches:[]});setShowForm(true);}} className="inline-flex items-center gap-2 rounded-full bg-[#203b5e] px-5 py-3 text-sm text-white"><Plus size={17}/> قطعة جديدة</button></div>
     {notice&&<p role="status" className="arabic mt-5 rounded-xl bg-[#e2eadf] p-3 text-sm text-[#416247]">{notice}</p>}
     <div className="mt-7 grid gap-3 sm:grid-cols-3">{[['إجمالي الطلبات',dashboard.data?.totalOrders],['بانتظار الإجراء',dashboard.data?.pendingOrders],['قطع المعرض',dashboard.data?.totalProducts]].map(([label,value])=><div key={label} className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5"><p className="text-sm text-[#766b5c]">{label}</p><p className="mt-2 text-3xl font-semibold text-[#203b5e]">{dashboard.isLoading?'—':value ?? '—'}</p></div>)}</div>
     <nav className="arabic mt-7 flex gap-2 overflow-x-auto border-b border-[#d8d0c2]" aria-label="أقسام الورشة">{[['orders','الطلبات'],['products','المنتجات'],['settings','إعدادات الورشة']].map(([id,label])=><button key={id} onClick={()=>setTab(id as typeof tab)} aria-pressed={tab===id} className={`shrink-0 border-b-2 px-5 py-3 text-sm ${tab===id?'border-[#203b5e] font-semibold text-[#203b5e]':'border-transparent text-[#766b5c]'}`}>{label}</button>)}</nav>
     {tab==='orders'&&<section className="mt-6">
+      <div className="arabic mb-6 rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div><h2 className="text-xl font-semibold">ملخص الدورة الحالية</h2><p className="mt-1 text-xs text-[#766b5c]">الشهر محسوب حسب توقيت عمّان. الأرشفة يدوية ولا تحذف الطلبات.</p></div>
+          <button type="button" onClick={()=>void requestArchivePreview()} disabled={previewCycleArchive.isPending||archiveCycle.isPending} className="rounded-full border border-[#b9986d] bg-white px-4 py-2.5 text-sm text-[#203b5e] shadow-sm hover:shadow-md disabled:opacity-50">{previewCycleArchive.isPending?'جارٍ إعداد المعاينة…':'معاينة أرشفة الدورة'}</button>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['طلبات الدورة',currentCycle.data?.orderCount],
+            ['إجمالي الدورة',currentCycle.data?money(currentCycle.data.grossTotalJod):'—'],
+            ['طلبات هذا الشهر',currentCycle.data?.monthOrderCount],
+            ['إجمالي هذا الشهر',currentCycle.data?money(currentCycle.data.monthTotalJod):'—'],
+          ].map(([label,value])=><div key={label} className="rounded-xl border border-[#e5dccf] bg-white/70 p-4"><p className="text-xs text-[#766b5c]">{label}</p><b className="mt-1 block text-xl text-[#203b5e]">{currentCycle.isLoading?'—':value??'—'}</b></div>)}
+        </div>
+        {currentCycle.data&&<p className="mt-3 text-xs text-[#766b5c]">من {new Date(currentCycle.data.startedAt).toLocaleDateString('ar-JO',{timeZone:'Asia/Amman'})} · قيد التنفيذ: {currentCycle.data.pendingCount} · تم التسليم: {currentCycle.data.deliveredCount}</p>}
+        {archivePreview&&<div className="mt-5 rounded-xl border border-[#cdbfa8] bg-[#f4eddf] p-4" role="region" aria-label="معاينة أرشفة الدورة">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">راجع قبل الأرشفة</h3><p className="mt-1 text-xs leading-5 text-[#635c51]">سيُحفظ تقرير خاص بالإدارة أولاً. بعد نجاح الحفظ فقط يبدأ رقم العرض من SK1، وتبقى بيانات الطلبات محفوظة.</p></div><button type="button" onClick={()=>setArchivePreview(null)} className="rounded-lg border border-[#c9baa4] px-3 py-1.5 text-xs">إلغاء المعاينة</button></div>
+          <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4"><p>الطلبات: <b>{archivePreview.orderCount}</b></p><p>الإجمالي: <b>{money(archivePreview.grossTotalJod)}</b></p><p>قيد التنفيذ: <b>{archivePreview.pendingCount}</b></p><p>تم التسليم: <b>{archivePreview.deliveredCount}</b></p></div>
+          <div className="mt-3 flex flex-wrap gap-2">{archivePreview.stageCounts.map(item=><span key={item.stage} className="rounded-full bg-white px-3 py-1 text-xs">{stages.find(stage=>stage.id===item.stage)?.label}: {item.count}</span>)}</div>
+          <button type="button" onClick={()=>void confirmArchive()} disabled={archiveCycle.isPending} className="mt-4 rounded-full bg-[#8e362f] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{archiveCycle.isPending?'جارٍ حفظ التقرير…':'أرشف الدورة وابدأ من SK1'}</button>
+        </div>}
+        <div className="mt-5 border-t border-[#e5dccf] pt-4">
+          <h3 className="text-sm font-semibold">تقارير الدورات المؤرشفة · إدارة فقط</h3>
+          {archiveList.isLoading?<p className="mt-2 text-xs text-[#766b5c]">جارٍ تحميل الأرشيف…</p>:archiveList.isError?<p role="alert" className="mt-2 text-xs text-[#8e362f]">تعذر تحميل تقارير الأرشيف.</p>:!archiveList.data?.length?<p className="mt-2 text-xs text-[#766b5c]">لا توجد دورات مؤرشفة بعد.</p>:<div className="mt-3 grid gap-2 md:grid-cols-2">{archiveList.data.map(archive=><div key={archive.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dccf] bg-white/70 p-3 text-xs"><span>{new Date(archive.archivedAt).toLocaleDateString('ar-JO',{timeZone:'Asia/Amman'})} · {archive.orderCount} طلب · {money(archive.grossTotalJod)}</span><a href={archive.downloadUrl} className="inline-flex items-center gap-1 rounded-full border border-[#cfc2af] px-3 py-1.5 text-[#203b5e] hover:bg-[#f4eddf]"><FileDown size={14}/> تنزيل التقرير</a></div>)}</div>}
+        </div>
+      </div>
       <div className="arabic mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">طلبات الورشة</h2><label className="text-sm">تصفية المرحلة <select value={stageFilter} onChange={e=>setStageFilter(e.target.value)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fbf8f1] p-2"><option value="">كل المراحل</option>{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
       {(orders.isLoading||filteredOrders.isLoading)?<AdminSkeleton/>:filteredOrders.isError?<Retry onRetry={()=>void filteredOrders.refetch()}/>:!filteredOrders.data?.length?<div className="arabic rounded-2xl border border-dashed border-[#c9baa4] p-10 text-center text-[#766b5c]">لا توجد طلبات في هذه المرحلة.</div>:<div className="grid gap-4">{filteredOrders.data.map(order=><AdminOrderCard key={order.orderId} order={order} onStage={setStage}/>)}</div>}
     </section>}
@@ -1160,7 +1231,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
          <div className="hidden overflow-x-auto rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] md:block"><table className="arabic w-full min-w-[850px] text-right text-sm"><thead className="bg-[#e8ddcb]"><tr>{['القطعة','الفئة','السعر','التوفر والمخزون','الظهور','إجراءات'].map(x=><th key={x} className="p-4">{x}</th>)}</tr></thead><tbody>{products.data?.map(p=><tr key={p.id} className="border-t border-[#e5dccf]"><td className="p-4 font-semibold">{p.nameAr}<small className="mt-1 block font-normal text-[#766b5c]">{p.slug}</small></td><td className="p-4">{categories.find(c=>c.id===p.category)?.label}</td><td className="p-4"><b>{money(discountedPrice(p))}</b>{(p.discountPercent??0)>0&&<small className="mt-1 block text-[#9a463b]">خصم {p.discountPercent}% · قبل الخصم {money(p.basePriceJod)}</small>}</td><td className="p-4">{p.available?'متاح للطلب':'موقوف'}<small className="mt-1 block text-[#766b5c]">{p.stockQuantity===null?'حسب الطلب':`المخزون ${p.stockQuantity}`}</small></td><td className="p-4">{p.visible?'ظاهر':'مخفي'}</td><td className="p-4"><div className="flex flex-wrap gap-2"><button onClick={()=>editProduct(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2">تعديل</button><button onClick={()=>void toggleVisibility(p)} className="rounded-lg border border-[#cfc2af] px-3 py-2" aria-pressed={p.visible}>{p.visible?'إخفاء':'إظهار'}</button><button onClick={()=>void removeProduct(p)} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-[#8e362f]">حذف</button></div></td></tr>)}</tbody></table></div>
        </>}
     </section>}
-    {tab==='settings'&&<form onSubmit={saveSettings} className="arabic mt-6 max-w-3xl rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-6"><h2 className="text-xl font-semibold">إعدادات المتجر</h2><label className="mt-5 block text-sm">رقم واتساب المتجر<input type="tel" dir="ltr" maxLength={20} required pattern="^\+?[0-9][0-9 ()-]{7,18}$" title="أدخل رقم واتساب مع رمز الدولة أو رقم أردنياً محلياً." placeholder="+962 79 885 7367" value={shopForm.whatsappPhone} onChange={e=>setShopForm({...shopForm,whatsappPhone:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /><small className="mt-1 block text-[#766b5c]">يُستخدم هذا الرقم في تأكيد الطلب وزر التواصل السريع.</small></label><label className="mt-5 block text-sm">اسم كليك المستعار<input maxLength={100} required value={shopForm.cliqAlias} onChange={e=>setShopForm({...shopForm,cliqAlias:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><label className="mt-4 block text-sm">تعليمات الدفع<textarea maxLength={1000} required value={shopForm.cliqInstructionsAr} onChange={e=>setShopForm({...shopForm,cliqInstructionsAr:e.target.value})} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" /></label><label className="mt-4 block text-sm">مدة التجهيز المتوقعة<input maxLength={300} required value={shopForm.deliveryLeadTimeAr} onChange={e=>setShopForm({...shopForm,deliveryLeadTimeAr:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><button disabled={updateSettings.isPending} className="mt-5 rounded-full bg-[#203b5e] px-6 py-3 text-white">حفظ الإعدادات</button></form>}
+    {tab==='settings'&&<form onSubmit={saveSettings} className="arabic mt-6 max-w-3xl rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-6"><h2 className="text-xl font-semibold">إعدادات المتجر</h2><label className="mt-5 block text-sm">رقم واتساب المتجر<input type="tel" dir="ltr" maxLength={20} required pattern="^\+?[0-9][0-9 ()-]{7,18}$" title="أدخل رقم واتساب مع رمز الدولة أو رقم أردنياً محلياً." placeholder="+962 79 885 7367" value={shopForm.whatsappPhone} onChange={e=>setShopForm({...shopForm,whatsappPhone:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4 text-left" /><small className="mt-1 block text-[#766b5c]">يُستخدم هذا الرقم في تأكيد الطلب وزر التواصل السريع.</small></label><label className="mt-5 block text-sm">اسم كليك المستعار<input maxLength={100} value={shopForm.cliqAlias} onChange={e=>setShopForm({...shopForm,cliqAlias:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /><small className="mt-1 block text-[#766b5c]">يمكن تركه فارغاً لإيقاف الدفع عبر كليك.</small></label><label className="mt-4 block text-sm">تعليمات الدفع<textarea maxLength={1000} value={shopForm.cliqInstructionsAr} onChange={e=>setShopForm({...shopForm,cliqInstructionsAr:e.target.value})} rows={3} className="mt-2 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] p-3" /><small className="mt-1 block text-[#766b5c]">يجب تعبئة الاسم والتعليمات معاً لإظهار كليك للعميل.</small></label><label className="mt-4 block text-sm">مدة التجهيز المتوقعة<input maxLength={300} required value={shopForm.deliveryLeadTimeAr} onChange={e=>setShopForm({...shopForm,deliveryLeadTimeAr:e.target.value})} className="mt-2 h-12 w-full rounded-xl border border-[#d8cdbb] bg-[#fffdf8] px-4" /></label><button disabled={updateSettings.isPending} className="mt-5 rounded-full bg-[#203b5e] px-6 py-3 text-white">حفظ الإعدادات</button></form>}
      {showForm&&<ProductFormModal form={form} setForm={setForm} editing={!!editing} onClose={()=>setShowForm(false)} onSubmit={saveProduct} busy={pending}/>}
   </main>;
 }
@@ -1179,7 +1250,7 @@ function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,sta
   };
   return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> ورقة الإنتاج · طباعة / PDF</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
      <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><img src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg bg-white object-contain"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · {item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.orderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.internalOrderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
     {(order.roomDimensions || order.roomPhotoPath) && <div className="mt-3 rounded-lg border p-3 text-sm">{order.roomDimensions && <p>قياس الغرفة: {order.roomDimensions.lengthCm} × {order.roomDimensions.widthCm} × {order.roomDimensions.heightCm} سم</p>}{order.roomPhotoPath && <a className="mt-2 inline-block underline" href={order.roomPhotoPath} target="_blank" rel="noreferrer">فتح صورة / فيديو المساحة</a>}</div>}
     {order.notes&&<p className="mt-3 rounded-lg bg-[#eee8dd] p-3 text-sm"><b>ملاحظات:</b> {order.notes}</p>}
   </article>;
@@ -1190,6 +1261,12 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
   const [uploadError,setUploadError] = useState('');
   const [processingImages,setProcessingImages] = useState(false);
   const imagePreviews = useRef(new Map<string,string>());
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const replaceTargetRef = useRef<string|null>(null);
+  const [swatches,setSwatches] = useState(form.swatches);
+  const [finishToAdd,setFinishToAdd] = useState(FINISHES[0]?.id ?? '');
+  const [swatchFinish,setSwatchFinish] = useState('مطفي');
+  const [swatchError,setSwatchError] = useState('');
   useEffect(() => () => {
     for (const previewUrl of imagePreviews.current.values()) URL.revokeObjectURL(previewUrl);
     imagePreviews.current.clear();
@@ -1198,7 +1275,7 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
     if (!files) return;
     setUploadError('');
     const selectedFiles = Array.from(files);
-    const existingImages = [...(form.images ?? [])];
+    const existingImages = [...new Set([form.imageUrl, ...(form.images ?? [])].filter((value): value is string => Boolean(value)))];
     const availableSlots = Math.max(0, 12 - existingImages.length);
     if (!availableSlots) {
       setUploadError('وصلت إلى الحد الأقصى: 12 صورة لهذا المنتج.');
@@ -1221,9 +1298,8 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
             imagePreviews.current.set(imagePath, previewUrl);
             previewUrl = null;
           }
-          nextForm = { ...nextForm, images, imageUrl: nextForm.imageUrl || images[0] || null };
+          nextForm = { ...nextForm, images, imageUrl: images[0] ?? null };
           setForm(nextForm);
-          setImageList(images.join(', '));
         } catch (error) {
           if (previewUrl) URL.revokeObjectURL(previewUrl);
           throw error;
@@ -1235,23 +1311,74 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
       setProcessingImages(false);
     }
   };
-  const [swatchLines,setSwatchLines] = useState(form.swatches.map(s=>`${s.nameAr} | ${s.hex} | ${s.finish}`).join('\n'));
-  const [swatchError,setSwatchError] = useState('');
+  const replaceImage = async (imagePath: string, file: File | undefined) => {
+    if (!file) return;
+    setUploadError('');
+    setProcessingImages(true);
+    let previewUrl: string | null = null;
+    try {
+      const newPath = await uploadFile(file, 'product-image', upload.mutateAsync, (preparedFile) => {
+        previewUrl = URL.createObjectURL(preparedFile);
+      });
+      const images = [...new Set([form.imageUrl, ...(form.images ?? [])].filter((value): value is string => Boolean(value)))];
+      const imageIndex = images.indexOf(imagePath);
+      if (imageIndex < 0) throw new Error('الصورة المحددة لم تعد موجودة في القائمة.');
+      images[imageIndex] = newPath;
+      const nextImages = [...new Set(images)];
+      if (previewUrl) {
+        imagePreviews.current.set(newPath, previewUrl);
+        previewUrl = null;
+      }
+      const oldPreview = imagePreviews.current.get(imagePath);
+      if (oldPreview) URL.revokeObjectURL(oldPreview);
+      imagePreviews.current.delete(imagePath);
+      setForm({ ...form, images: nextImages, imageUrl: form.imageUrl === imagePath ? newPath : nextImages[0] ?? null });
+    } catch (error) {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setUploadError(productUploadErrorMessage(error));
+    } finally {
+      setProcessingImages(false);
+    }
+  };
+  const removeImage = (imagePath: string) => {
+    const images = [...new Set([form.imageUrl, ...(form.images ?? [])].filter((value): value is string => Boolean(value)))]
+      .filter((image) => image !== imagePath);
+    const previewUrl = imagePreviews.current.get(imagePath);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    imagePreviews.current.delete(imagePath);
+    setForm({ ...form, images, imageUrl: form.imageUrl === imagePath ? images[0] ?? null : form.imageUrl });
+  };
+  const setSwatchPreset = (index: number, finishId: string) => {
+    const preset = FINISHES.find((finish) => finish.id === finishId);
+    if (!preset) return;
+    setSwatches((current) => current.map((swatch, itemIndex) => itemIndex === index
+      ? { ...swatch, nameAr: preset.nameAr, hex: preset.hex }
+      : swatch));
+  };
+  const addSwatch = () => {
+    const preset = FINISHES.find((finish) => finish.id === finishToAdd);
+    if (!preset) return;
+    if (swatches.some((swatch) => swatch.hex.toLowerCase() === preset.hex.toLowerCase())) {
+      setSwatchError('هذا اللون موجود ضمن خيارات القطعة.');
+      return;
+    }
+    setSwatches((current) => [...current, {
+      id: `finish-${Date.now()}-${current.length}`,
+      nameAr: preset.nameAr,
+      hex: preset.hex,
+      finish: swatchFinish,
+    }]);
+    setSwatchError('');
+  };
   const [thicknessOptionsText,setThicknessOptionsText] = useState((form.thicknessOptionsMm??[]).join(', '));
   const [thicknessError,setThicknessError] = useState('');
-  const [imageList,setImageList] = useState((form.images||[]).join(', '));
   const submit = (e:FormEvent) => {
     if (processingImages || upload.isPending) {
       e.preventDefault();
       return;
     }
-    const lines = swatchLines.split('\n').map(line=>line.trim()).filter(Boolean);
-    const swatches = lines.map((line,index)=>{
-      const [nameAr='',hex='',finish=''] = line.split('|').map(part=>part.trim());
-      return {id:`finish-${index+1}`,nameAr,hex,finish};
-    });
     if(!swatches.length || swatches.some(s=>!s.nameAr||!/^#[0-9A-Fa-f]{6}$/.test(s.hex)||!s.finish)) {
-      e.preventDefault(); setSwatchError('أضف تشطيباً واحداً على الأقل بهذا التنسيق: الاسم | #لون | نوع التشطيب'); return;
+      e.preventDefault(); setSwatchError('اختر تشطيباً واحداً على الأقل من لوحة الألوان.'); return;
     }
     const thicknessTokens = thicknessOptionsText.split(/[,،]/).map(value=>value.trim()).filter(Boolean);
     const thicknessOptions = thicknessTokens.map(Number);
@@ -1262,13 +1389,14 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
     setThicknessError('');
     onSubmit(e,swatches,thicknessOptions);
   };
-  const previewImages = [...new Set(form.images ?? [])];
+  const previewImages = [...new Set([form.imageUrl, ...(form.images ?? [])].filter((value): value is string => Boolean(value)))];
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#182b40]/65 p-0 sm:items-center sm:p-5"><form onSubmit={submit} className="arabic max-h-[94dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-[#f8f4eb] p-6 shadow-xl sm:rounded-3xl md:p-8">
     <div className="flex items-center justify-between"><h2 className="text-2xl font-semibold">{editing?'تعديل قطعة':'إضافة قطعة جديدة'}</h2><button type="button" disabled={processingImages} onClick={onClose} aria-label="إغلاق" className="rounded-full p-2 hover:bg-[#e8ddcb] disabled:opacity-50"><X/></button></div>
-    <label className="mt-5 block rounded-xl border border-dashed border-[#bca98e] p-4 text-sm">رفع صور المنتج إلى المتجر (حتى 12 صورة، 15 ميغابايت قبل الضغط)<input disabled={upload.isPending || processingImages} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(e) => { const files = e.currentTarget.files; void addImages(files); e.currentTarget.value = ''; }} className="mt-2 block w-full" /></label>
+    <label className="mt-5 block rounded-xl border border-dashed border-[#bca98e] p-4 text-sm">رفع صور المنتج أو استبدالها (حتى 12 صورة، JPG / PNG / WebP / AVIF / GIF / BMP، وبحد 15 ميغابايت قبل الضغط)<input disabled={upload.isPending || processingImages} type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp" onChange={(e) => { const files = e.currentTarget.files; void addImages(files); e.currentTarget.value = ''; }} className="mt-2 block w-full" /></label>
     {(upload.isPending || processingImages) && <p role="status" className="mt-2 text-sm">جارٍ ضغط الصور ورفعها إلى مساحة التخزين…</p>}
     {uploadError && <p role="alert" className="mt-2 text-sm text-[#a53932]">{uploadError}</p>}
-    {previewImages.length > 0 && <div aria-label="معاينة صور المنتج" className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">{previewImages.map((image,index) => <figure key={`${image}-${index}`} className="aspect-square overflow-hidden rounded-xl border border-[#e1d7c7] bg-white"><img src={imagePreviews.current.get(image) ?? image} alt={`معاينة ${index + 1} من صور المنتج`} loading="lazy" decoding="async" className="h-full w-full bg-white object-contain" /></figure>)}</div>}
+    <input ref={replaceInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp" className="sr-only" onChange={(event)=>{const file=event.currentTarget.files?.[0]; const target=replaceTargetRef.current; if(target) void replaceImage(target,file); event.currentTarget.value='';}} />
+    {previewImages.length > 0 && <div aria-label="معاينة صور المنتج" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{previewImages.map((image,index) => <figure key={`${image}-${index}`} className="overflow-hidden rounded-xl border border-[#e1d7c7] bg-white shadow-sm"><div className="aspect-square"><img src={imagePreviews.current.get(image) ?? image} alt={`معاينة ${index + 1} من صور المنتج`} loading="lazy" decoding="async" className="h-full w-full bg-white object-contain" /></div><figcaption className="grid grid-cols-2 gap-1 border-t border-[#eee6da] p-2"><button type="button" disabled={processingImages} onClick={()=>{replaceTargetRef.current=image;replaceInputRef.current?.click();}} className="rounded-md border border-[#cfc2af] px-2 py-1.5 text-xs">استبدال</button><button type="button" disabled={processingImages} onClick={()=>removeImage(image)} className="rounded-md border border-[#ddc1b8] px-2 py-1.5 text-xs text-[#8e362f]">إزالة</button></figcaption></figure>)}</div>}
     <fieldset disabled={processingImages} className="contents">
     <div className="mt-5 grid gap-4 sm:grid-cols-2">
       <label className="text-sm">الاسم بالعربية<input required minLength={2} maxLength={100} value={form.nameAr} onChange={e=>setForm({...form,nameAr:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
@@ -1280,11 +1408,12 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
       <label className="text-sm">الأبعاد القياسية<input maxLength={120} value={form.standardDimensions} onChange={e=>setForm({...form,standardDimensions:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
       <label className="text-sm">نوع الخشب<input maxLength={80} value={form.woodTypeAr} onChange={e=>setForm({...form,woodTypeAr:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
        <label className="text-sm">خيارات السماكة بالملم<input maxLength={40} value={thicknessOptionsText} onChange={e=>setThicknessOptionsText(e.target.value)} placeholder="18, 25" dir="ltr" className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/><span className="mt-1 block text-xs text-[#766b5c]">حتى 10 خيارات، مثل 18, 25</span></label>
-      <label className="text-sm">رابط الصورة الرئيسية<input dir="ltr" value={form.imageUrl||''} onChange={e=>setForm({...form,imageUrl:e.target.value||null})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/></label>
-      <label className="text-sm sm:col-span-2">روابط صور إضافية <span className="text-xs text-[#766b5c]">افصل بينها بفاصلة</span><input dir="ltr" value={imageList} onChange={e=>{setImageList(e.target.value);setForm({...form,images:e.target.value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,12)});}} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3 text-left"/></label>
     </div>
     <label className="mt-4 block text-sm">الوصف<textarea maxLength={2000} value={form.descriptionAr} onChange={e=>setForm({...form,descriptionAr:e.target.value})} rows={3} className="mt-1 w-full rounded-lg border border-[#d8cdbb] bg-white/60 p-3"/></label>
-    <label className="mt-4 block text-sm">خيارات الخشب والتشطيب <span className="font-normal text-[#766b5c]">سطر لكل لون</span><textarea required value={swatchLines} onChange={e=>setSwatchLines(e.target.value)} rows={3} placeholder={'بلوط فاتح | #D8B983 | مطفي\nأزرق سكنى | #203B5E | ساتان'} className="mt-1 w-full rounded-lg border border-[#d8cdbb] bg-white/60 p-3 text-left" dir="ltr"/></label>
+    <fieldset className="mt-4 rounded-xl border border-[#ded4c3] bg-white/55 p-4"><legend className="px-2 text-sm font-semibold">ألوان وتشطيبات القطعة</legend><p className="mb-3 text-xs text-[#766b5c]">اختر الاسم العربي؛ يربط النظام اللون المعتمد تلقائياً دون إدخال رمز HEX.</p>
+      <div className="space-y-2">{swatches.map((swatch,index)=>{const preset=FINISHES.find(f=>f.hex.toLowerCase()===swatch.hex.toLowerCase());return <div key={swatch.id} className="grid gap-2 rounded-lg border border-[#e8dfd2] bg-white p-2 sm:grid-cols-[1fr_130px_auto] sm:items-center"><label className="flex min-w-0 items-center gap-2 text-xs"><span className="h-6 w-6 shrink-0 rounded-full border border-black/10" style={{background:swatch.hex}}/><select aria-label={`اللون ${index+1}`} value={preset?.id??''} onChange={e=>setSwatchPreset(index,e.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2">{!preset&&<option value="">تشطيب سابق · {swatch.nameAr}</option>}{FINISHES.map(f=><option key={f.id} value={f.id}>{f.nameAr}</option>)}</select></label><select aria-label={`نوع التشطيب ${index+1}`} value={swatch.finish} onChange={e=>setSwatches(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,finish:e.target.value}:item))} className="h-10 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2 text-xs">{!['مطفي','ساتان','ملمس خشبي'].includes(swatch.finish)&&<option value={swatch.finish}>{swatch.finish}</option>}{['مطفي','ساتان','ملمس خشبي'].map(value=><option key={value} value={value}>{value}</option>)}</select><button type="button" onClick={()=>setSwatches(current=>current.filter((_,itemIndex)=>itemIndex!==index))} aria-label={`إزالة ${swatch.nameAr}`} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-xs text-[#8e362f]">إزالة</button></div>;})}</div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_130px_auto]"><select aria-label="اختر لوناً لإضافته" value={finishToAdd} onChange={e=>setFinishToAdd(e.target.value)} className="h-10 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-sm">{FINISHES.map(f=><option key={f.id} value={f.id}>{f.nameAr}</option>)}</select><select aria-label="نوع التشطيب الجديد" value={swatchFinish} onChange={e=>setSwatchFinish(e.target.value)} className="h-10 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-sm">{['مطفي','ساتان','ملمس خشبي'].map(value=><option key={value} value={value}>{value}</option>)}</select><button type="button" onClick={addSwatch} className="rounded-lg bg-[#203b5e] px-4 py-2 text-sm text-white">إضافة لون</button></div>
+    </fieldset>
     {swatchError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{swatchError}</p>}
      {thicknessError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{thicknessError}</p>}
     <div className="mt-4 flex flex-wrap gap-5 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.available} onChange={e=>setForm({...form,available:e.target.checked})}/>متاح للطلب</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.visible} onChange={e=>setForm({...form,visible:e.target.checked})}/>ظاهر في المعرض</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={e=>setForm({...form,featured:e.target.checked})}/>اختيار الورشة</label></div>

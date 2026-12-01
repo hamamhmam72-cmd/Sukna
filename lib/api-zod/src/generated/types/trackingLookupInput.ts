@@ -8,7 +8,7 @@
 
 export interface TrackingLookupInput {
   /**
-     * @minLength 8
+     * @minLength 3
      * @maxLength 48
      */
   orderId: string;

@@ -314,6 +314,110 @@ paths:
                   $ref: "#/components/schemas/AdminOrder"
         "401":
           description: Admin sign-in required
+  /admin/order-cycles/current:
+    get:
+      operationId: getCurrentOrderCycle
+      tags: [admin]
+      summary: Read current order-cycle and Amman-month statistics
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Current order-cycle summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentOrderCycle"
+        "401":
+          description: Admin sign-in required
+  /admin/order-cycles/preview:
+    post:
+      operationId: previewOrderCycleArchive
+      tags: [admin]
+      summary: Preview totals and order states before archiving a cycle
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Cycle archive preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderCycleArchivePreview"
+        "401":
+          description: Admin sign-in required
+  /admin/order-cycles/archive:
+    post:
+      operationId: archiveOrderCycle
+      tags: [admin]
+      summary: Save a private cycle report and start a new order cycle
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderCycleArchiveInput"
+      responses:
+        "200":
+          description: Archived cycle and new active cycle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderCycleArchive"
+        "400":
+          description: Explicit confirmation is required
+        "401":
+          description: Admin sign-in required
+        "409":
+          description: The cycle changed after the preview
+        "503":
+          description: The private archive report could not be saved
+  /admin/order-cycles/archives:
+    get:
+      operationId: listAdminOrderArchives
+      tags: [admin]
+      summary: List private archived order-cycle reports
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Archived order-cycle reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderCycleArchive"
+        "401":
+          description: Admin sign-in required
+  /admin/order-cycles/archives/{archiveId}/download:
+    get:
+      operationId: downloadAdminOrderArchive
+      tags: [admin]
+      summary: Download a private cycle report
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: archiveId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Private CSV report
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Admin sign-in required
+        "404":
+          description: Archive report not found
   /admin/orders/{orderId}/stage:
     patch:
       operationId: updateOrderStage
@@ -1040,7 +1144,7 @@ components:
       properties:
         orderId:
           type: string
-          minLength: 8
+          minLength: 3
           maxLength: 48
         phone:
           type: string
@@ -1111,9 +1215,11 @@ components:
           type: string
         cliqInstructionsAr:
           type: string
+        cliqAvailable:
+          type: boolean
         deliveryLeadTimeAr:
           type: string
-      required: [whatsappPhone, backendReady, catalogPreview, setupMessage, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+      required: [whatsappPhone, backendReady, catalogPreview, setupMessage, cliqAlias, cliqInstructionsAr, cliqAvailable, deliveryLeadTimeAr]
     AdminLoginInput:
       type: object
       properties:
@@ -1160,6 +1266,8 @@ components:
       type: object
       properties:
         orderId:
+          type: string
+        internalOrderId:
           type: string
         fullName:
           type: string
@@ -1244,6 +1352,7 @@ components:
           format: date-time
       required:
         - orderId
+        - internalOrderId
         - fullName
         - phone
         - paymentMethod
@@ -1295,4 +1404,112 @@ components:
           type: string
           maxLength: 300
       required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+    OrderCycleStageCount:
+      type: object
+      properties:
+        stage:
+          $ref: "#/components/schemas/OrderStage"
+        count:
+          type: integer
+          minimum: 0
+      required: [stage, count]
+    CurrentOrderCycle:
+      type: object
+      properties:
+        cycleId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        orderCount:
+          type: integer
+          minimum: 0
+        grossTotalJod:
+          type: number
+          minimum: 0
+        deliveredCount:
+          type: integer
+          minimum: 0
+        pendingCount:
+          type: integer
+          minimum: 0
+        stageCounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderCycleStageCount"
+        monthOrderCount:
+          type: integer
+          minimum: 0
+        monthTotalJod:
+          type: number
+          minimum: 0
+        monthStartAt:
+          type: string
+          format: date-time
+        monthEndAt:
+          type: string
+          format: date-time
+      required: [cycleId, startedAt, orderCount, grossTotalJod, deliveredCount, pendingCount, stageCounts, monthOrderCount, monthTotalJod, monthStartAt, monthEndAt]
+    OrderCycleArchivePreview:
+      allOf:
+        - $ref: "#/components/schemas/CurrentOrderCycle"
+        - type: object
+          properties:
+            snapshotToken:
+              type: string
+              pattern: "^[0-9a-f]{64}$"
+            previewedAt:
+              type: string
+              format: date-time
+          required: [snapshotToken, previewedAt]
+    OrderCycleArchiveInput:
+      type: object
+      properties:
+        cycleId:
+          type: string
+          format: uuid
+        snapshotToken:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        confirm:
+          type: boolean
+          enum: [true]
+      required: [cycleId, snapshotToken, confirm]
+    OrderCycleArchive:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        cycleId:
+          type: string
+          format: uuid
+        orderCount:
+          type: integer
+          minimum: 0
+        deliveredCount:
+          type: integer
+          minimum: 0
+        pendingCount:
+          type: integer
+          minimum: 0
+        grossTotalJod:
+          type: number
+          minimum: 0
+        periodStart:
+          type: string
+          format: date-time
+        periodEnd:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
+        downloadUrl:
+          type: string
+        nextCycleId:
+          type: string
+          format: uuid
+      required: [id, cycleId, orderCount, deliveredCount, pendingCount, grossTotalJod, periodStart, periodEnd, archivedAt, downloadUrl]
 

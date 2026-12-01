@@ -35,10 +35,14 @@ import type {
   CheckoutRecoveryResult,
   CompleteUploadInput,
   CompleteUploadResult,
+  CurrentOrderCycle,
   HealthStatus,
   ListAdminOrdersParams,
   ListProductsParams,
   OrderConfirmation,
+  OrderCycleArchive,
+  OrderCycleArchiveInput,
+  OrderCycleArchivePreview,
   OrderInput,
   OrderStageInput,
   OrderTracking,
@@ -1494,6 +1498,471 @@ export function useListAdminOrders<TData = Awaited<ReturnType<typeof listAdminOr
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListAdminOrdersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetCurrentOrderCycleUrl = () => {
+
+
+
+
+  return `/api/admin/order-cycles/current`
+}
+
+/**
+ * @summary Read current order-cycle and Amman-month statistics
+ */
+export const getCurrentOrderCycle = async ( options?: Parameters<typeof customFetch>[1]): Promise<CurrentOrderCycle> => {
+
+  return customFetch<CurrentOrderCycle>(getGetCurrentOrderCycleUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCurrentOrderCycleQueryKey = () => {
+    return [
+    `/api/admin/order-cycles/current`
+    ] as const;
+    }
+
+
+export const getGetCurrentOrderCycleQueryOptions = <TData = Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCurrentOrderCycleQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCurrentOrderCycle>>> = ({ signal }) => getCurrentOrderCycle({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCurrentOrderCycleQueryResult = NonNullable<Awaited<ReturnType<typeof getCurrentOrderCycle>>>
+export type GetCurrentOrderCycleQueryError = ErrorType<void>
+
+
+export function useGetCurrentOrderCycle<TData = Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCurrentOrderCycle>>,
+          TError,
+          Awaited<ReturnType<typeof getCurrentOrderCycle>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCurrentOrderCycle<TData = Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCurrentOrderCycle>>,
+          TError,
+          Awaited<ReturnType<typeof getCurrentOrderCycle>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCurrentOrderCycle<TData = Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read current order-cycle and Amman-month statistics
+ */
+
+export function useGetCurrentOrderCycle<TData = Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentOrderCycle>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCurrentOrderCycleQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPreviewOrderCycleArchiveUrl = () => {
+
+
+
+
+  return `/api/admin/order-cycles/preview`
+}
+
+/**
+ * @summary Preview totals and order states before archiving a cycle
+ */
+export const previewOrderCycleArchive = async ( options?: Parameters<typeof customFetch>[1]): Promise<OrderCycleArchivePreview> => {
+
+  return customFetch<OrderCycleArchivePreview>(getPreviewOrderCycleArchiveUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPreviewOrderCycleArchiveMutationKey = () => ['previewOrderCycleArchive'] as const;
+
+export const getPreviewOrderCycleArchiveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewOrderCycleArchive>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewOrderCycleArchive>>, TError,void, TContext> => {
+
+const mutationKey = getPreviewOrderCycleArchiveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewOrderCycleArchive>>, void> = () => {
+
+
+          return  previewOrderCycleArchive(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewOrderCycleArchiveMutationResult = NonNullable<Awaited<ReturnType<typeof previewOrderCycleArchive>>>
+
+    export type PreviewOrderCycleArchiveMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Preview totals and order states before archiving a cycle
+ */
+export const usePreviewOrderCycleArchive = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewOrderCycleArchive>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewOrderCycleArchive>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getPreviewOrderCycleArchiveMutationOptions(options), queryClient);
+    }
+
+export const getArchiveOrderCycleUrl = () => {
+
+
+
+
+  return `/api/admin/order-cycles/archive`
+}
+
+/**
+ * @summary Save a private cycle report and start a new order cycle
+ */
+export const archiveOrderCycle = async (orderCycleArchiveInput: OrderCycleArchiveInput, options?: Parameters<typeof customFetch>[1]): Promise<OrderCycleArchive> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrderCycleArchive>(getArchiveOrderCycleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(orderCycleArchiveInput)
+  }
+);}
+
+
+
+
+
+export const getArchiveOrderCycleMutationKey = () => ['archiveOrderCycle'] as const;
+
+export const getArchiveOrderCycleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveOrderCycle>>, TError,ArchiveOrderCycleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveOrderCycle>>, TError,ArchiveOrderCycleMutationVariables, TContext> => {
+
+const mutationKey = getArchiveOrderCycleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveOrderCycle>>, ArchiveOrderCycleMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  archiveOrderCycle(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveOrderCycleMutationResult = NonNullable<Awaited<ReturnType<typeof archiveOrderCycle>>>
+    export type ArchiveOrderCycleMutationBody = BodyType<OrderCycleArchiveInput>
+    export type ArchiveOrderCycleMutationError = ErrorType<void>
+    export type ArchiveOrderCycleMutationVariables = {data: BodyType<OrderCycleArchiveInput>}
+
+    /**
+ * @summary Save a private cycle report and start a new order cycle
+ */
+export const useArchiveOrderCycle = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveOrderCycle>>, TError,ArchiveOrderCycleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof archiveOrderCycle>>,
+        TError,
+        ArchiveOrderCycleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getArchiveOrderCycleMutationOptions(options), queryClient);
+    }
+
+export const getListAdminOrderArchivesUrl = () => {
+
+
+
+
+  return `/api/admin/order-cycles/archives`
+}
+
+/**
+ * @summary List private archived order-cycle reports
+ */
+export const listAdminOrderArchives = async ( options?: Parameters<typeof customFetch>[1]): Promise<OrderCycleArchive[]> => {
+
+  return customFetch<OrderCycleArchive[]>(getListAdminOrderArchivesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminOrderArchivesQueryKey = () => {
+    return [
+    `/api/admin/order-cycles/archives`
+    ] as const;
+    }
+
+
+export const getListAdminOrderArchivesQueryOptions = <TData = Awaited<ReturnType<typeof listAdminOrderArchives>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderArchives>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminOrderArchivesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminOrderArchives>>> = ({ signal }) => listAdminOrderArchives({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderArchives>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminOrderArchivesQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminOrderArchives>>>
+export type ListAdminOrderArchivesQueryError = ErrorType<void>
+
+
+export function useListAdminOrderArchives<TData = Awaited<ReturnType<typeof listAdminOrderArchives>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderArchives>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminOrderArchives>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminOrderArchives>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminOrderArchives<TData = Awaited<ReturnType<typeof listAdminOrderArchives>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderArchives>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminOrderArchives>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminOrderArchives>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminOrderArchives<TData = Awaited<ReturnType<typeof listAdminOrderArchives>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderArchives>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List private archived order-cycle reports
+ */
+
+export function useListAdminOrderArchives<TData = Awaited<ReturnType<typeof listAdminOrderArchives>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderArchives>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminOrderArchivesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDownloadAdminOrderArchiveUrl = (archiveId: string,) => {
+
+
+
+
+  return `/api/admin/order-cycles/archives/${archiveId}/download`
+}
+
+/**
+ * @summary Download a private cycle report
+ */
+export const downloadAdminOrderArchive = async (archiveId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadAdminOrderArchiveUrl(archiveId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadAdminOrderArchiveQueryKey = (archiveId: string,) => {
+    return [
+    `/api/admin/order-cycles/archives/${archiveId}/download`
+    ] as const;
+    }
+
+
+export const getDownloadAdminOrderArchiveQueryOptions = <TData = Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError = ErrorType<void>>(archiveId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadAdminOrderArchiveQueryKey(archiveId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadAdminOrderArchive>>> = ({ signal }) => downloadAdminOrderArchive(archiveId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: archiveId !== null && archiveId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadAdminOrderArchiveQueryResult = NonNullable<Awaited<ReturnType<typeof downloadAdminOrderArchive>>>
+export type DownloadAdminOrderArchiveQueryError = ErrorType<void>
+
+
+export function useDownloadAdminOrderArchive<TData = Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError = ErrorType<void>>(
+ archiveId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadAdminOrderArchive>>,
+          TError,
+          Awaited<ReturnType<typeof downloadAdminOrderArchive>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadAdminOrderArchive<TData = Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError = ErrorType<void>>(
+ archiveId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadAdminOrderArchive>>,
+          TError,
+          Awaited<ReturnType<typeof downloadAdminOrderArchive>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadAdminOrderArchive<TData = Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError = ErrorType<void>>(
+ archiveId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Download a private cycle report
+ */
+
+export function useDownloadAdminOrderArchive<TData = Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError = ErrorType<void>>(
+ archiveId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadAdminOrderArchive>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadAdminOrderArchiveQueryOptions(archiveId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
