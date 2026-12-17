@@ -1245,6 +1245,11 @@ export const TransferApprovedCatalogResponse = zod.object({
   "nameAr": zod.string(),
   "imageCount": zod.int().min(1)
 })),
+  "updatedDimensions": zod.array(zod.object({
+  "id": zod.string(),
+  "nameAr": zod.string(),
+  "standardDimensions": zod.string()
+})),
   "skippedProductIds": zod.array(zod.string())
 })
 

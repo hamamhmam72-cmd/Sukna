@@ -187,8 +187,15 @@ export interface ApprovedCatalogTransferProduct {
   imageCount: number;
 }
 
+export type ApprovedCatalogTransferResultUpdatedDimensionsItem = {
+  id: string;
+  nameAr: string;
+  standardDimensions: string;
+};
+
 export interface ApprovedCatalogTransferResult {
   insertedProducts: ApprovedCatalogTransferProduct[];
+  updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
   skippedProductIds: string[];
 }
 

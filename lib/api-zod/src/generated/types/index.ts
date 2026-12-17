@@ -20,6 +20,7 @@ export * from './adminOrderRoomDimensions';
 export * from './approvedCatalogTransferInput';
 export * from './approvedCatalogTransferProduct';
 export * from './approvedCatalogTransferResult';
+export * from './approvedCatalogTransferResultUpdatedDimensionsItem';
 export * from './checkoutRecoveryInput';
 export * from './checkoutRecoveryResult';
 export * from './completeUploadInput';

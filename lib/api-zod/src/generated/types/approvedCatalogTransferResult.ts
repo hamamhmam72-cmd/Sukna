@@ -6,8 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ApprovedCatalogTransferProduct } from './approvedCatalogTransferProduct';
+import type { ApprovedCatalogTransferResultUpdatedDimensionsItem } from './approvedCatalogTransferResultUpdatedDimensionsItem';
 
 export interface ApprovedCatalogTransferResult {
   insertedProducts: ApprovedCatalogTransferProduct[];
+  updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
   skippedProductIds: string[];
 }

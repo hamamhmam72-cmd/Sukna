@@ -56,6 +56,7 @@ import { randomUUID } from "node:crypto";
 import { hasUniqueAccessoryColors, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions, stages } from "../lib/sukna-catalog";
 import {
   approvedCatalogProducts,
+  approvedDimensionRepairs,
   partitionApprovedCatalog,
 } from "../lib/approved-catalog-transfer";
 import {
@@ -585,11 +586,13 @@ router.post(
     const existing = await db.select({
       id: suknaProducts.id,
       slug: suknaProducts.slug,
+      standardDimensions: suknaProducts.standardDimensions,
     }).from(suknaProducts).where(or(
       inArray(suknaProducts.id, ids),
       inArray(suknaProducts.slug, slugs),
     ));
     const { pending, skippedProductIds } = partitionApprovedCatalog(existing);
+    const dimensionRepairs = approvedDimensionRepairs(existing);
 
     if (pending.length) {
       const imagesToVerify = pending.flatMap((product) => product.imagePaths);
@@ -609,8 +612,23 @@ router.post(
     }
 
     const insertedProducts: Array<{ id: string; nameAr: string; imageCount: number }> = [];
+    const updatedDimensions: Array<{ id: string; nameAr: string; standardDimensions: string }> = [];
     const skippedDuringInsert: string[] = [];
     await db.transaction(async (tx) => {
+      for (const repair of dimensionRepairs) {
+        const [current] = await tx.select({
+          id: suknaProducts.id,
+          standardDimensions: suknaProducts.standardDimensions,
+        }).from(suknaProducts)
+          .where(eq(suknaProducts.id, repair.id))
+          .for("update")
+          .limit(1);
+        if (!current || parseStandardDimensions(current.standardDimensions)) continue;
+        await tx.update(suknaProducts)
+          .set({ standardDimensions: repair.standardDimensions, updatedAt: new Date() })
+          .where(eq(suknaProducts.id, repair.id));
+        updatedDimensions.push(repair);
+      }
       for (const product of pending) {
         const now = new Date();
         const [row] = await tx.insert(suknaProducts).values({
@@ -660,6 +678,7 @@ router.post(
 
     const result = TransferApprovedCatalogResponse.parse({
       insertedProducts,
+      updatedDimensions,
       skippedProductIds: [...new Set([...skippedProductIds, ...skippedDuringInsert])],
     });
     req.log.info({

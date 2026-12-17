@@ -126,3 +126,23 @@ export function partitionApprovedCatalog(
 
   return { pending, skippedProductIds };
 }
+
+export function approvedDimensionRepairs(
+  existing: readonly { id: string; standardDimensions: string }[],
+) {
+  const existingById = new Map(existing.map((product) => [product.id, product]));
+  return approvedCatalogProducts.flatMap((product) => {
+    const current = existingById.get(product.id);
+    if (!current || hasFixedDimensions(current.standardDimensions)) return [];
+    return [{
+      id: product.id,
+      nameAr: product.nameAr,
+      standardDimensions: product.standardDimensions,
+    }];
+  });
+}
+
+function hasFixedDimensions(value: string): boolean {
+  const match = /^\s*(\d{1,4}(?:\.\d{1,2})?)\s*[×x]\s*(\d{1,4}(?:\.\d{1,2})?)\s*[×x]\s*(\d{1,4}(?:\.\d{1,2})?)\s*(?:سم)?\s*$/i.exec(value);
+  return Boolean(match && match.slice(1).every((part) => Number(part) >= 1 && Number(part) <= 2000));
+}

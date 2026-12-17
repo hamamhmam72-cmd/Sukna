@@ -856,11 +856,23 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApprovedCatalogTransferProduct"
+        updatedDimensions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nameAr:
+                type: string
+              standardDimensions:
+                type: string
+            required: [id, nameAr, standardDimensions]
         skippedProductIds:
           type: array
           items:
             type: string
-      required: [insertedProducts, skippedProductIds]
+      required: [insertedProducts, updatedDimensions, skippedProductIds]
     ProductUpdate:
       type: object
       properties:

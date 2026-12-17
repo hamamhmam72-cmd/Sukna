@@ -834,16 +834,19 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   const removeProduct = async (p:Product) => { if(!window.confirm(`حذف ${p.nameAr} من المعرض؟`)) return; try { await deleteProduct.mutateAsync({productId:p.id}); invalidateProducts(); setNotice('تم حذف القطعة.'); } catch { setNotice('تعذر حذف القطعة.'); } };
   const toggleVisibility = async (p:Product) => { try { await updateProduct.mutateAsync({productId:p.id,data:{visible:!p.visible}}); invalidateProducts(); setNotice(p.visible?'تم إخفاء القطعة من المعرض.':'تم إظهار القطعة في المعرض.'); } catch { setNotice('تعذر تحديث ظهور القطعة.'); } };
   const transferApprovedCatalog = async () => {
-    if (!window.confirm('سيضيف هذا الإجراء المنتجات الثلاثة وصورها وألوانها الناقصة فقط، ولن يحذف أو يستبدل أي منتج موجود. متابعة؟')) return;
+    if (!window.confirm('سيضيف هذا الإجراء المنتجات المعتمدة الناقصة. وإذا كانت أبعاد منتج موجود غير صالحة، سيحدّث الأبعاد فقط إلى المقاس الثابت المعتمد. لن يغيّر الاسم أو السعر أو الصور أو الألوان. متابعة؟')) return;
     setNotice('');
     try {
       const result = await transferCatalogMutation.mutateAsync({ data: { confirm: true } });
       invalidateProducts();
-      setNotice(result.insertedProducts.length
-        ? `تمت إضافة ${result.insertedProducts.length} منتجات. المنتجات الموجودة مسبقاً: ${result.skippedProductIds.length}.`
-        : 'المنتجات الثلاثة موجودة مسبقاً؛ لم يتم استبدال أي بيانات.');
+      const messages = [
+        result.insertedProducts.length ? `أضيفت ${result.insertedProducts.length} منتجات مع صورها وألوانها.` : '',
+        result.updatedDimensions.length ? `ثُبّتت أبعاد ${result.updatedDimensions.length} منتجات: ${result.updatedDimensions.map((item) => `${item.nameAr} (${item.standardDimensions} سم)`).join('، ')}.` : '',
+        !result.insertedProducts.length && !result.updatedDimensions.length ? 'المنتجات المعتمدة موجودة وأبعادها ثابتة؛ لم تتغير بياناتها.' : 'حُفظت الأسعار والأسماء والصور والألوان الموجودة كما هي.',
+      ].filter(Boolean);
+      setNotice(messages.join(' '));
     } catch {
-      setNotice('تعذر نقل المنتجات. لم تُستبدل بيانات الكتالوج؛ تحقق من مساحة الصور وحاول مجدداً.');
+      setNotice('تعذر نقل المنتجات أو تثبيت أبعادها. لم تُحذف المنتجات الموجودة؛ تحقق من مساحة الصور وحاول مجدداً.');
     }
   };
   const setStage = async(orderId:string,stage:OrderStage) => { try { await updateStage.mutateAsync({orderId,data:{stage}}); void qc.invalidateQueries({queryKey:getListAdminOrdersQueryKey()}); void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()}); void qc.invalidateQueries({queryKey:getGetCurrentOrderCycleQueryKey()}); setNotice('تم تحديث مرحلة الطلب.'); } catch { setNotice('تعذر تحديث المرحلة.'); } };
