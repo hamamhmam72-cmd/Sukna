@@ -40,7 +40,7 @@ import {
   suknaUploads,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, isCliqConfigured, normalizeWhatsappPhone, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
+import { categories, defaultSettings, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
 import { createUploadTarget, getObjectReadUrl, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
 import { logger } from "../lib/logger";
@@ -88,6 +88,7 @@ function mapProduct(
     discountPercent: Number(row.discountPercent),
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
+    accessoryColors: row.accessoryColors,
     thicknessMm: row.thicknessMm,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
@@ -175,6 +176,7 @@ router.get("/public/config", async (_req, res): Promise<void> => {
       cliqInstructionsAr: row.cliqInstructionsAr,
       cliqAvailable: isCliqConfigured(row.cliqAlias, row.cliqInstructionsAr),
       deliveryLeadTimeAr: row.deliveryLeadTimeAr,
+      heroImageUrl: publicImageUrl(row.heroImagePath),
     }
     : defaultSettings;
   res.set("Cache-Control", "no-store").json(GetPublicConfigResponse.parse({
@@ -226,7 +228,7 @@ router.post("/orders/recover", rateLimit("order-recovery", 10, 10 * 60 * 1000), 
 
 router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res): Promise<void> => {
   const parsed = CreateOrderBody.safeParse(req.body);
-  if (!parsed.success) throw new ShopError(400, "يرجى مراجعة بيانات الطلب والقياسات.");
+  if (!parsed.success) throw new ShopError(400, "يرجى مراجعة بيانات الطلب والمنتجات.");
   const input = parsed.data;
   const existing = await confirmationForAttempt(input.checkoutAttemptKey);
   if (existing) {
@@ -246,10 +248,6 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
   const fullName = input.fullName.trim().replace(/\s+/g, " ");
   if (fullName.split(" ").length < 3) throw new ShopError(400, "يرجى إدخال الاسم الثلاثي.");
   await verifyUpload(input.receiptPath, "receipt");
-  await verifyUpload(input.roomPhotoPath, "room-photo");
-  const itemRoomPhotoPaths = [...new Set(input.items.map((item) => item.roomPhotoPath)
-    .filter((path): path is string => Boolean(path)))];
-  for (const itemPhotoPath of itemRoomPhotoPaths) await verifyUpload(itemPhotoPath, "room-photo");
   const phone = normalizePhone(input.phone);
   const productQuantities = new Map<string, number>();
   for (const item of input.items) {
@@ -290,6 +288,10 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           entry.hex.toLowerCase() === item.colorHex.toLowerCase() && entry.nameAr === item.colorNameAr,
         );
         if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
+        const handleColor = product.accessoryColors.find((entry) => entry.id === item.handleColorId);
+        if (!handleColor) throw new ShopError(400, "لون الإكسسوارات غير متاح للقطعة المختارة.");
+        const dimensions = parseStandardDimensions(product.standardDimensions);
+        if (!dimensions) throw new ShopError(409, "أبعاد هذه القطعة الثابتة تحتاج إلى مراجعة من الإدارة.");
         const thicknessOptions = productThicknessOptions(product.thicknessOptionsMm, product.thicknessMm);
         const thicknessMm = item.thicknessMm ?? product.thicknessMm;
         if (thicknessMm !== null && !thicknessOptions.includes(thicknessMm)) {
@@ -300,10 +302,12 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           productNameAr: product.nameAr,
           colorNameAr: swatch.nameAr,
           colorHex: swatch.hex,
-          dimensionsText: `${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
-          dimensions: item.dimensions,
-          roomDimensions: item.roomDimensions ?? null,
-          roomPhotoPath: item.roomPhotoPath ?? null,
+          handleColorNameAr: handleColor.nameAr,
+          handleColorHex: handleColor.hex,
+          dimensionsText: `${dimensions.lengthCm} × ${dimensions.widthCm} × ${dimensions.heightCm} سم`,
+          dimensions,
+          roomDimensions: null,
+          roomPhotoPath: null,
           notes: item.notes ?? "",
           quantity: item.quantity,
           priceJod: priceAfterDiscount(Number(product.basePriceJod), Number(product.discountPercent)),
@@ -324,8 +328,8 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         paymentMethod: input.paymentMethod,
         cliqReference: input.cliqReference?.trim() || null,
         receiptPath: input.receiptPath ?? null,
-        roomPhotoPath: input.roomPhotoPath ?? null,
-        roomDimensions: input.roomDimensions ?? null,
+        roomPhotoPath: null,
+        roomDimensions: null,
         notes: input.notes?.trim() || null,
         grandTotalJod: total.toFixed(2),
         stage: "received",
@@ -334,8 +338,6 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
       });
       const uploadPaths = [...new Set([
         input.receiptPath,
-        input.roomPhotoPath,
-        ...itemRoomPhotoPaths,
       ].filter((path): path is string => Boolean(path)))];
       if (uploadPaths.length) {
         const claimed = await tx.update(suknaUploads)

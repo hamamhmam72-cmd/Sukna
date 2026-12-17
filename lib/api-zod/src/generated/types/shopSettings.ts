@@ -16,4 +16,6 @@ export interface ShopSettings {
   cliqAlias: string;
   cliqInstructionsAr: string;
   deliveryLeadTimeAr: string;
+  /** @nullable */
+  heroImageUrl: string | null;
 }

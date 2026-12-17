@@ -9,7 +9,6 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "test": "node --experimental-strip-types --test src/lib/*.test.mjs",
     "test:browser": "node --experimental-strip-types --test tests/storefront.browser.test.mjs",
-    "test:room-planner": "node --experimental-strip-types --test tests/room-planner.browser.test.mjs",
     "test:product-images": "node --experimental-strip-types --test tests/product-images.browser.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

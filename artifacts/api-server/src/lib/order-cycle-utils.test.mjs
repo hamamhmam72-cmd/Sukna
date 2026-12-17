@@ -25,6 +25,8 @@ function sampleOrder(overrides = {}) {
     items: [{
       productNameAr: "سرير",
       colorNameAr: "أبيض",
+      handleColorNameAr: "ذهبي",
+      handleColorHex: "#C9A54A",
       dimensions: { lengthCm: 200, widthCm: 160, heightCm: 90 },
       roomDimensions: null,
       quantity: 1,
@@ -91,7 +93,8 @@ test("archive CSV quotes fields and neutralizes spreadsheet formulas", () => {
   assert.match(csv, /"'=HYPERLINK\(""https:\/\/example\.invalid""\)"/);
   assert.match(csv, /"'  \+SUM\(1,1\)"/);
   assert.match(csv, /"'@command"/);
-  assert.match(csv, /"القطع والقياسات"/);
+  assert.match(csv, /"القطع والأبعاد"/);
+  assert.match(csv, /""accessoryColor"":""ذهبي""/);
 });
 
 test("archive preview token is stable for the same snapshot and changes after an order update", () => {

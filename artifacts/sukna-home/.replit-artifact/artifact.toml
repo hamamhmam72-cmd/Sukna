@@ -1,7 +1,7 @@
 kind = "web"
 previewPath = "/"
 title = "Sukna Home"
-description = "An Arabic RTL 3D furniture showroom and custom carpentry ordering app for Sukna Home, with room planning, product customization, checkout, order tracking, and a protected workshop admin."
+description = "A fast Arabic RTL storefront for fixed-size custom carpentry, with wood and accessory finishes, Cash and CliQ checkout, order tracking, and protected workshop administration."
 version = "1.0.0"
 id = "artifacts/sukna-home"
 router = "path"

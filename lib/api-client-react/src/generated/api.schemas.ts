@@ -46,6 +46,22 @@ export interface ProductSwatch {
   finish: string;
 }
 
+export interface AccessoryColor {
+  /**
+     * @minLength 1
+     * @maxLength 40
+     * @pattern ^[a-z0-9-]+$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  nameAr: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  hex: string;
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -65,6 +81,11 @@ export interface Product {
   discountPercent: number;
   standardDimensions: string;
   woodTypeAr: string;
+  /**
+     * @minItems 1
+     * @maxItems 8
+     */
+  accessoryColors: AccessoryColor[];
   /** @nullable */
   thicknessMm: number | null;
   /**
@@ -118,10 +139,18 @@ export interface ProductInput {
      * @maximum 100
      */
   discountPercent: number;
-  /** @maxLength 120 */
+  /**
+     * @maxLength 120
+     * @pattern ^\s*\d{1,4}(?:\.\d{1,2})?\s*[×x]\s*\d{1,4}(?:\.\d{1,2})?\s*[×x]\s*\d{1,4}(?:\.\d{1,2})?\s*(?:سم)?\s*$
+     */
   standardDimensions: string;
   /** @maxLength 80 */
   woodTypeAr: string;
+  /**
+     * @minItems 1
+     * @maxItems 8
+     */
+  accessoryColors: AccessoryColor[];
   /**
      * @minimum 1
      * @maximum 100
@@ -195,10 +224,18 @@ export interface ProductUpdate {
      * @maximum 100
      */
   discountPercent?: number;
-  /** @maxLength 120 */
+  /**
+     * @maxLength 120
+     * @pattern ^\s*\d{1,4}(?:\.\d{1,2})?\s*[×x]\s*\d{1,4}(?:\.\d{1,2})?\s*[×x]\s*\d{1,4}(?:\.\d{1,2})?\s*(?:سم)?\s*$
+     */
   standardDimensions?: string;
   /** @maxLength 80 */
   woodTypeAr?: string;
+  /**
+     * @minItems 1
+     * @maxItems 8
+     */
+  accessoryColors?: AccessoryColor[];
   /**
      * @minimum 1
      * @maximum 100
@@ -235,45 +272,6 @@ export interface ShowroomSummary {
   featuredProducts: Product[];
 }
 
-export type OrderItemInputDimensions = {
-  /**
-     * @minimum 1
-     * @maximum 2000
-     */
-  lengthCm: number;
-  /**
-     * @minimum 1
-     * @maximum 2000
-     */
-  widthCm: number;
-  /**
-     * @minimum 1
-     * @maximum 2000
-     */
-  heightCm: number;
-};
-
-/**
- * @nullable
- */
-export type OrderItemInputRoomDimensions = {
-  /**
-     * @minimum 1
-     * @maximum 5000
-     */
-  lengthCm: number;
-  /**
-     * @minimum 1
-     * @maximum 5000
-     */
-  widthCm: number;
-  /**
-     * @minimum 1
-     * @maximum 1000
-     */
-  heightCm: number;
-} | null;
-
 export interface OrderItemInput {
   /**
      * @minLength 1
@@ -285,19 +283,16 @@ export interface OrderItemInput {
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   colorHex: string;
   /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  handleColorId: string;
+  /**
      * @minimum 1
      * @maximum 100
      * @nullable
      */
   thicknessMm?: number | null;
-  dimensions: OrderItemInputDimensions;
-  /** @nullable */
-  roomDimensions?: OrderItemInputRoomDimensions;
-  /**
-     * @maxLength 300
-     * @nullable
-     */
-  roomPhotoPath?: string | null;
   /** @maxLength 1000 */
   notes?: string;
   /**
@@ -314,27 +309,6 @@ export const OrderInputPaymentMethod = {
   cash: 'cash',
   cliq: 'cliq',
 } as const;
-
-/**
- * @nullable
- */
-export type OrderInputRoomDimensions = {
-  /**
-     * @minimum 1
-     * @maximum 5000
-     */
-  lengthCm: number;
-  /**
-     * @minimum 1
-     * @maximum 5000
-     */
-  widthCm: number;
-  /**
-     * @minimum 1
-     * @maximum 1000
-     */
-  heightCm: number;
-} | null;
 
 export interface OrderInput {
   checkoutAttemptKey: string;
@@ -360,13 +334,6 @@ export interface OrderInput {
      * @nullable
      */
   receiptPath?: string | null;
-  /**
-     * @maxLength 300
-     * @nullable
-     */
-  roomPhotoPath?: string | null;
-  /** @nullable */
-  roomDimensions?: OrderInputRoomDimensions;
   /** @maxLength 2000 */
   notes?: string;
   /**
@@ -419,6 +386,10 @@ export type OrderConfirmationItemsItem = {
   productNameAr: string;
   colorNameAr: string;
   colorHex: string;
+  /** @nullable */
+  handleColorNameAr: string | null;
+  /** @nullable */
+  handleColorHex: string | null;
   dimensions: OrderConfirmationItemsItemDimensions;
   /** @nullable */
   roomDimensions: OrderConfirmationItemsItemRoomDimensions;
@@ -491,7 +462,6 @@ export type UploadInputPurpose = typeof UploadInputPurpose[keyof typeof UploadIn
 
 export const UploadInputPurpose = {
   receipt: 'receipt',
-  'room-photo': 'room-photo',
   'product-image': 'product-image',
 } as const;
 
@@ -521,7 +491,6 @@ export type CompleteUploadInputPurpose = typeof CompleteUploadInputPurpose[keyof
 
 export const CompleteUploadInputPurpose = {
   receipt: 'receipt',
-  'room-photo': 'room-photo',
   'product-image': 'product-image',
 } as const;
 
@@ -536,7 +505,6 @@ export type CompleteUploadResultPurpose = typeof CompleteUploadResultPurpose[key
 
 export const CompleteUploadResultPurpose = {
   receipt: 'receipt',
-  'room-photo': 'room-photo',
   'product-image': 'product-image',
 } as const;
 
@@ -559,6 +527,8 @@ export interface PublicConfig {
   cliqInstructionsAr: string;
   cliqAvailable: boolean;
   deliveryLeadTimeAr: string;
+  /** @nullable */
+  heroImageUrl: string | null;
 }
 
 export interface AdminLoginInput {
@@ -617,6 +587,10 @@ export type AdminOrderItemsItem = {
   productNameAr: string;
   colorNameAr: string;
   colorHex: string;
+  /** @nullable */
+  handleColorNameAr: string | null;
+  /** @nullable */
+  handleColorHex: string | null;
   dimensionsText: string;
   dimensions: AdminOrderItemsItemDimensions;
   /** @nullable */
@@ -677,6 +651,8 @@ export interface ShopSettings {
   cliqAlias: string;
   cliqInstructionsAr: string;
   deliveryLeadTimeAr: string;
+  /** @nullable */
+  heroImageUrl: string | null;
 }
 
 export interface ShopSettingsInput {
@@ -692,6 +668,11 @@ export interface ShopSettingsInput {
   cliqInstructionsAr: string;
   /** @maxLength 300 */
   deliveryLeadTimeAr: string;
+  /**
+     * @maxLength 300
+     * @nullable
+     */
+  heroImageUrl: string | null;
 }
 
 export interface OrderCycleStageCount {

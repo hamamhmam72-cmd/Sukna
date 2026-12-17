@@ -17,6 +17,8 @@ export type CycleSnapshotOrder = {
   items: Array<{
     productNameAr: string;
     colorNameAr: string;
+    handleColorNameAr: string | null;
+    handleColorHex: string | null;
     dimensions: { lengthCm: number; widthCm: number; heightCm: number };
     roomDimensions: { lengthCm: number; widthCm: number; heightCm: number } | null;
     quantity: number;

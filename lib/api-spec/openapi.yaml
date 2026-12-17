@@ -643,6 +643,22 @@ components:
           type: string
           maxLength: 40
       required: [id, nameAr, hex, finish]
+    AccessoryColor:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[a-z0-9-]+$"
+        nameAr:
+          type: string
+          minLength: 1
+          maxLength: 40
+        hex:
+          type: string
+          pattern: "^#[0-9A-Fa-f]{6}$"
+      required: [id, nameAr, hex]
     Product:
       type: object
       properties:
@@ -674,6 +690,12 @@ components:
           type: string
         woodTypeAr:
           type: string
+        accessoryColors:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/AccessoryColor"
         thicknessMm:
           type: ["number", "null"]
         thicknessOptionsMm:
@@ -712,6 +734,7 @@ components:
         - discountPercent
         - standardDimensions
         - woodTypeAr
+        - accessoryColors
         - thicknessMm
         - thicknessOptionsMm
         - available
@@ -756,9 +779,16 @@ components:
         standardDimensions:
           type: string
           maxLength: 120
+          pattern: "^\\s*\\d{1,4}(?:\\.\\d{1,2})?\\s*[×x]\\s*\\d{1,4}(?:\\.\\d{1,2})?\\s*[×x]\\s*\\d{1,4}(?:\\.\\d{1,2})?\\s*(?:سم)?\\s*$"
         woodTypeAr:
           type: string
           maxLength: 80
+        accessoryColors:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/AccessoryColor"
         thicknessMm:
           type: ["number", "null"]
           minimum: 1
@@ -793,6 +823,7 @@ components:
         - basePriceJod
         - standardDimensions
         - woodTypeAr
+        - accessoryColors
         - available
         - visible
         - discountPercent
@@ -866,9 +897,16 @@ components:
         standardDimensions:
           type: string
           maxLength: 120
+          pattern: "^\\s*\\d{1,4}(?:\\.\\d{1,2})?\\s*[×x]\\s*\\d{1,4}(?:\\.\\d{1,2})?\\s*[×x]\\s*\\d{1,4}(?:\\.\\d{1,2})?\\s*(?:سم)?\\s*$"
         woodTypeAr:
           type: string
           maxLength: 80
+        accessoryColors:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/AccessoryColor"
         thicknessMm:
           type: ["number", "null"]
           minimum: 1
@@ -928,45 +966,14 @@ components:
         colorHex:
           type: string
           pattern: "^#[0-9A-Fa-f]{6}$"
+        handleColorId:
+          type: string
+          minLength: 1
+          maxLength: 40
         thicknessMm:
           type: ["integer", "null"]
           minimum: 1
           maximum: 100
-        dimensions:
-          type: object
-          properties:
-            lengthCm:
-              type: number
-              minimum: 1
-              maximum: 2000
-            widthCm:
-              type: number
-              minimum: 1
-              maximum: 2000
-            heightCm:
-              type: number
-              minimum: 1
-              maximum: 2000
-          required: [lengthCm, widthCm, heightCm]
-        roomDimensions:
-          type: ["object", "null"]
-          properties:
-            lengthCm:
-              type: number
-              minimum: 1
-              maximum: 5000
-            widthCm:
-              type: number
-              minimum: 1
-              maximum: 5000
-            heightCm:
-              type: number
-              minimum: 1
-              maximum: 1000
-          required: [lengthCm, widthCm, heightCm]
-        roomPhotoPath:
-          type: ["string", "null"]
-          maxLength: 300
         notes:
           type: string
           maxLength: 1000
@@ -974,7 +981,7 @@ components:
           type: integer
           minimum: 1
           maximum: 10
-      required: [productId, colorNameAr, colorHex, dimensions, quantity]
+      required: [productId, colorNameAr, colorHex, handleColorId, quantity]
     OrderInput:
       type: object
       properties:
@@ -999,25 +1006,6 @@ components:
         receiptPath:
           type: ["string", "null"]
           maxLength: 300
-        roomPhotoPath:
-          type: ["string", "null"]
-          maxLength: 300
-        roomDimensions:
-          type: ["object", "null"]
-          properties:
-            lengthCm:
-              type: number
-              minimum: 1
-              maximum: 5000
-            widthCm:
-              type: number
-              minimum: 1
-              maximum: 5000
-            heightCm:
-              type: number
-              minimum: 1
-              maximum: 1000
-          required: [lengthCm, widthCm, heightCm]
         notes:
           type: string
           maxLength: 2000
@@ -1057,6 +1045,10 @@ components:
                 type: string
               colorHex:
                 type: string
+              handleColorNameAr:
+                type: ["string", "null"]
+              handleColorHex:
+                type: ["string", "null"]
               dimensions:
                 type: object
                 properties:
@@ -1091,7 +1083,7 @@ components:
                 type: integer
               imageUrl:
                 type: ["string", "null"]
-            required: [productNameAr, colorNameAr, colorHex, dimensions, roomDimensions, roomPhotoUrl, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
+            required: [productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensions, roomDimensions, roomPhotoUrl, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
         orderId:
           type: string
         status:
@@ -1157,7 +1149,7 @@ components:
       properties:
         purpose:
           type: string
-          enum: [receipt, room-photo, product-image]
+          enum: [receipt, product-image]
         fileName:
           type: string
           minLength: 1
@@ -1183,7 +1175,7 @@ components:
       properties:
         purpose:
           type: string
-          enum: [receipt, room-photo, product-image]
+          enum: [receipt, product-image]
         objectPath:
           type: string
           pattern: "^/objects/uploads/[0-9a-fA-F-]{36}$"
@@ -1193,7 +1185,7 @@ components:
       properties:
         purpose:
           type: string
-          enum: [receipt, room-photo, product-image]
+          enum: [receipt, product-image]
         objectPath:
           type: string
       required: [purpose, objectPath]
@@ -1219,7 +1211,9 @@ components:
           type: boolean
         deliveryLeadTimeAr:
           type: string
-      required: [whatsappPhone, backendReady, catalogPreview, setupMessage, cliqAlias, cliqInstructionsAr, cliqAvailable, deliveryLeadTimeAr]
+        heroImageUrl:
+          type: ["string", "null"]
+      required: [whatsappPhone, backendReady, catalogPreview, setupMessage, cliqAlias, cliqInstructionsAr, cliqAvailable, deliveryLeadTimeAr, heroImageUrl]
     AdminLoginInput:
       type: object
       properties:
@@ -1306,6 +1300,10 @@ components:
                 type: string
               colorHex:
                 type: string
+              handleColorNameAr:
+                type: ["string", "null"]
+              handleColorHex:
+                type: ["string", "null"]
               dimensionsText:
                 type: string
               dimensions:
@@ -1342,7 +1340,7 @@ components:
                 type: string
               thicknessMm:
                 type: ["number", "null"]
-            required: [productId, productNameAr, colorNameAr, colorHex, dimensionsText, dimensions, roomDimensions, roomPhotoPath, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
+            required: [productId, productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensionsText, dimensions, roomDimensions, roomPhotoPath, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
         grandTotalJod:
           type: number
         stage:
@@ -1385,7 +1383,9 @@ components:
           type: string
         deliveryLeadTimeAr:
           type: string
-      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+        heroImageUrl:
+          type: ["string", "null"]
+      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr, heroImageUrl]
     ShopSettingsInput:
       type: object
       properties:
@@ -1403,7 +1403,10 @@ components:
         deliveryLeadTimeAr:
           type: string
           maxLength: 300
-      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr]
+        heroImageUrl:
+          type: ["string", "null"]
+          maxLength: 300
+      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr, heroImageUrl]
     OrderCycleStageCount:
       type: object
       properties:

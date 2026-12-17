@@ -23,6 +23,8 @@ export function mapOrderConfirmation(
       productNameAr: item.productNameAr,
       colorNameAr: item.colorNameAr,
       colorHex: item.colorHex,
+      handleColorNameAr: item.handleColorNameAr ?? null,
+      handleColorHex: item.handleColorHex ?? null,
       dimensions: item.dimensions,
       roomDimensions: item.roomDimensions ?? null,
       roomPhotoUrl: mapRoomPhotoUrl(item.roomPhotoPath),

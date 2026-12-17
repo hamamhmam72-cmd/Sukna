@@ -19,4 +19,9 @@ export interface ShopSettingsInput {
   cliqInstructionsAr: string;
   /** @maxLength 300 */
   deliveryLeadTimeAr: string;
+  /**
+     * @maxLength 300
+     * @nullable
+     */
+  heroImageUrl: string | null;
 }

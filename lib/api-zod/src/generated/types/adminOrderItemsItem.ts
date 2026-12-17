@@ -13,6 +13,10 @@ export type AdminOrderItemsItem = {
   productNameAr: string;
   colorNameAr: string;
   colorHex: string;
+  /** @nullable */
+  handleColorNameAr: string | null;
+  /** @nullable */
+  handleColorHex: string | null;
   dimensionsText: string;
   dimensions: AdminOrderItemsItemDimensions;
   /** @nullable */

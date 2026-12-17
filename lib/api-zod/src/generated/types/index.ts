@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './accessoryColor';
 export * from './adminAuthStatus';
 export * from './adminDashboard';
 export * from './adminDashboardStagesItem';
@@ -41,10 +42,7 @@ export * from './orderCycleArchivePreview';
 export * from './orderCycleStageCount';
 export * from './orderInput';
 export * from './orderInputPaymentMethod';
-export * from './orderInputRoomDimensions';
 export * from './orderItemInput';
-export * from './orderItemInputDimensions';
-export * from './orderItemInputRoomDimensions';
 export * from './orderStage';
 export * from './orderStageInput';
 export * from './orderTracking';

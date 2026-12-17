@@ -1,49 +1,29 @@
 export type Finish = { id: string; nameAr: string; hex: string };
-export type ShowroomDimensions = { lengthCm: number; widthCm: number; heightCm: number };
 
 const SHOWROOM_PREFERENCES_KEY = 'sukna-showroom-preferences';
-type StoredShowroomPreferences = {
-  finishHex?: string;
-  dimensionsByProduct?: Record<string, ShowroomDimensions>;
-};
 
-function validDimensions(value: unknown): value is ShowroomDimensions {
-  if (!value || typeof value !== 'object') return false;
-  const dimensions = value as Record<string, unknown>;
-  return ['lengthCm', 'widthCm', 'heightCm'].every((key) =>
-    typeof dimensions[key] === 'number' && Number.isFinite(dimensions[key]) &&
-    (dimensions[key] as number) >= 1 && (dimensions[key] as number) <= 2000
-  );
-}
-
-function readStoredShowroomPreferences(): StoredShowroomPreferences {
+function readStoredShowroomPreferences(): { finishHex?: string } {
   try {
     if (typeof window === 'undefined') return {};
     const stored = JSON.parse(window.localStorage.getItem(SHOWROOM_PREFERENCES_KEY) || '{}') as Record<string, unknown>;
     const finishHex = typeof stored.finishHex === 'string' && /^#[0-9a-f]{6}$/i.test(stored.finishHex)
       ? stored.finishHex
       : undefined;
-    const dimensionsByProduct: Record<string, ShowroomDimensions> = {};
-    if (stored.dimensionsByProduct && typeof stored.dimensionsByProduct === 'object') {
-      for (const [productId, dimensions] of Object.entries(stored.dimensionsByProduct)) {
-        if (validDimensions(dimensions)) dimensionsByProduct[productId] = dimensions;
-      }
+    if (stored.dimensionsByProduct) {
+      window.localStorage.setItem(SHOWROOM_PREFERENCES_KEY, JSON.stringify({ ...(finishHex ? { finishHex } : {}) }));
     }
-    return { finishHex, dimensionsByProduct };
+    return { finishHex };
   } catch {
     return {};
   }
 }
 
-export function readShowroomPreferences(productId?: string): StoredShowroomPreferences & { dimensions?: ShowroomDimensions } {
+export function readShowroomPreferences(): { finishHex?: string } {
   const stored = readStoredShowroomPreferences();
-  return {
-    finishHex: stored.finishHex,
-    dimensions: productId ? stored.dimensionsByProduct?.[productId] : undefined,
-  };
+  return stored.finishHex ? { finishHex: stored.finishHex } : {};
 }
 
-function saveShowroomPreferences(preferences: StoredShowroomPreferences): boolean {
+function saveShowroomPreferences(preferences: { finishHex?: string }): boolean {
   try {
     if (typeof window === 'undefined') return false;
     window.localStorage.setItem(SHOWROOM_PREFERENCES_KEY, JSON.stringify(preferences));
@@ -58,15 +38,6 @@ export function saveShowroomFinish(hex: string) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
   const stored = readStoredShowroomPreferences();
   saveShowroomPreferences({ ...stored, finishHex: hex });
-}
-
-export function saveShowroomDimensions(productId: string, dimensions: ShowroomDimensions) {
-  if (!productId || !validDimensions(dimensions)) return false;
-  const stored = readStoredShowroomPreferences();
-  return saveShowroomPreferences({
-    ...stored,
-    dimensionsByProduct: { ...stored.dimensionsByProduct, [productId]: dimensions },
-  });
 }
 
 export const FINISHES: Finish[] = [

@@ -123,6 +123,8 @@ export async function appendCycleOrderItems(
       {
         productNameAr: item.productNameAr,
         colorNameAr: item.colorNameAr,
+        handleColorNameAr: item.handleColorNameAr,
+        handleColorHex: item.handleColorHex,
         dimensions: item.dimensions,
         roomDimensions: item.roomDimensions,
         quantity: item.quantity,

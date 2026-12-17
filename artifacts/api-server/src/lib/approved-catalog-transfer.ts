@@ -14,6 +14,7 @@ export type ApprovedCatalogProduct = {
   basePriceJod: number;
   standardDimensions: string;
   woodTypeAr: string;
+  accessoryColors: readonly { id: string; nameAr: string; hex: string }[];
   thicknessOptionsMm: readonly number[];
   imagePaths: readonly string[];
   swatches: readonly ApprovedCatalogSwatch[];
@@ -39,6 +40,12 @@ const approvedSwatches: readonly ApprovedCatalogSwatch[] = [
 
 const uploadedImage = (id: string) => `/objects/uploads/${id}`;
 const standardThicknessOptionsMm = [18, 25] as const;
+const approvedAccessoryColors = [
+  { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
+  { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
+  { id: "silver", nameAr: "فضي", hex: "#B9BEC4" },
+  { id: "bronze", nameAr: "برونزي", hex: "#9B6A43" },
+] as const;
 
 export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
   {
@@ -46,10 +53,11 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     slug: "shelf-bed",
     nameAr: "سرير سكنى بالرفوف",
     category: "beds",
-    descriptionAr: "تصميم مرجعي لسرير عملي بلوح خلفي ورفوف مدمجة. السعر استرشادي ويؤكد بعد مراجعة الورشة.",
+    descriptionAr: "سرير عملي بلوح خلفي ورفوف مدمجة، بمقاس ثابت وتشطيب تختاره من خيارات المتجر.",
     basePriceJod: 220,
     standardDimensions: "200 × 120 × 110",
-    woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    woodTypeAr: "MDF مغلف",
+    accessoryColors: approvedAccessoryColors,
     thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
       uploadedImage("242c23f3-c5e7-4c31-bc20-91f600572fc6"),
@@ -64,10 +72,11 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     slug: "shoe-cabinet",
     nameAr: "خزانة مدخل وأحذية",
     category: "shoe-cabinets",
-    descriptionAr: "تصميم مرجعي لخزانة أحذية بواجهة هادئة تناسب المدخل. السعر استرشادي.",
+    descriptionAr: "خزانة مدخل وأحذية بواجهة هادئة ومقاس ثابت يناسب الاستخدام اليومي.",
     basePriceJod: 130,
     standardDimensions: "90 × 35 × 100",
-    woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    woodTypeAr: "MDF مغلف",
+    accessoryColors: approvedAccessoryColors,
     thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
       uploadedImage("11e90949-b31f-4746-a7a2-d3c4d02fe18b"),
@@ -83,10 +92,11 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     slug: "display-shelves",
     nameAr: "رفوف عرض متعددة",
     category: "shelves",
-    descriptionAr: "وحدة رفوف عرض عمودية متعددة الطبقات، تتوفر بألوان وتشطيبات الكتالوج وتنفذ حسب القياس.",
+    descriptionAr: "وحدة رفوف عرض عمودية متعددة الطبقات بمقاس ثابت.",
     basePriceJod: 20,
-    standardDimensions: "حسب القياس",
-    woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+    standardDimensions: "30 × 30 × 180",
+    woodTypeAr: "MDF مغلف",
+    accessoryColors: approvedAccessoryColors,
     thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
       uploadedImage("76abe0a4-6203-4a80-8dbc-f5c303d64d43"),

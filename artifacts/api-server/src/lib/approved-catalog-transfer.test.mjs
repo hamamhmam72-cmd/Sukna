@@ -7,6 +7,8 @@ import {
 
 test("approved product transfer contains only the three requested products", () => {
   assert.deepEqual(approvedCatalogProducts[0].thicknessOptionsMm, [18, 25]);
+  assert.ok(approvedCatalogProducts.every((product) => product.accessoryColors.length >= 1));
+  assert.equal(approvedCatalogProducts.find((product) => product.id === "display-shelves").standardDimensions, "30 × 30 × 180");
   assert.deepEqual(
     approvedCatalogProducts.map(({ id, category, basePriceJod, imagePaths, swatches }) => ({
       id,

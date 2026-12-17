@@ -1,5 +1,4 @@
 import type { OrderConfirmation } from "@workspace/api-client-react";
-import { isSafeRoomThumbnail, safeTemporaryRoomPhotoUrl } from "./room-photo.ts";
 
 export const DEFAULT_WHATSAPP_PHONE = "962798857367";
 
@@ -25,13 +24,13 @@ function imageUrlForMessage(image: string | null, origin: string): string | null
 }
 
 export function formatOrderWhatsAppMessage(
-  confirmation: OrderConfirmation & { roomPhotoThumbnail?: string | null },
+  confirmation: OrderConfirmation,
   pdfDownloaded = true,
   origin = window.location.origin,
 ): string {
   const stageLabels: Record<OrderConfirmation["status"], string> = {
     received: "تم استلام الطلب",
-    design: "مراجعة القياسات والتصميم",
+    design: "مراجعة المواصفات والتصميم",
     carpentry: "مرحلة القص والنجارة",
     finishing: "الدهان والتشطيب",
     ready: "جاهز للتوصيل والتركيب",
@@ -42,14 +41,10 @@ export function formatOrderWhatsAppMessage(
     return [
       `• ${item.productNameAr}`,
       `الصورة: ${imageUrl ?? "غير متوفرة في الكتالوج"}`,
-      `القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
-      ...(item.roomDimensions
-        ? [`قياسات المساحة المرتبطة: ${item.roomDimensions.lengthCm} × ${item.roomDimensions.widthCm} × ${item.roomDimensions.heightCm} سم`]
-        : []),
-      ...(safeTemporaryRoomPhotoUrl(item.roomPhotoUrl)
-        ? [`صورة المساحة المرتبطة (رابط مؤقت): ${safeTemporaryRoomPhotoUrl(item.roomPhotoUrl)}`]
-        : []),
-      `اللون: ${item.colorNameAr}${item.thicknessMm ? ` · السماكة ${item.thicknessMm} ملم` : ""}`,
+      `الأبعاد الثابتة: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
+      `لون الخشب: ${item.colorNameAr}`,
+      `لون الإكسسوارات / الأيادي: ${item.handleColorNameAr || "—"}`,
+      `السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "—"}`,
       `سعر القطعة: ${item.priceJod.toFixed(2)} د.أ × ${item.quantity} = ${(item.priceJod * item.quantity).toFixed(2)} د.أ`,
       `ملاحظات القطعة: ${item.notes?.trim() || "—"}`,
     ].join("\n");
@@ -61,16 +56,6 @@ export function formatOrderWhatsAppMessage(
     `رقم التواصل: ${confirmation.phone}`,
     `طريقة الدفع: ${confirmation.paymentMethod === "cliq" ? "كليك" : "كاش عند الاستلام"}`,
     ...(confirmation.cliqReference?.trim() ? [`مرجع كليك: ${confirmation.cliqReference.trim()}`] : []),
-    ...(confirmation.roomDimensions
-      ? [`قياسات الغرفة: ${confirmation.roomDimensions.lengthCm} × ${confirmation.roomDimensions.widthCm} × ${confirmation.roomDimensions.heightCm} سم`]
-      : []),
-    ...(safeTemporaryRoomPhotoUrl(confirmation.roomPhotoUrl)
-      ? [`صورة المساحة (رابط خاص مؤقت لمدة 24 ساعة): ${safeTemporaryRoomPhotoUrl(confirmation.roomPhotoUrl)}`]
-      : isSafeRoomThumbnail(confirmation.roomPhotoThumbnail)
-        ? ["لقطة مساحة الغرفة مرفقة داخل PDF؛ يرجى إرفاق الملف مع الرسالة."]
-        : confirmation.roomPhotoUrl
-        ? ["صورة المساحة محفوظة مع الطلب؛ لقطة منها داخل PDF، لكن تعذر تجهيز رابط الصورة الأصلية."]
-        : []),
     "",
     "تفاصيل المنتجات:",
     ...itemLines,

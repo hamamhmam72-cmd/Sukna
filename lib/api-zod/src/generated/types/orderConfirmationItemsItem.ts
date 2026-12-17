@@ -12,6 +12,10 @@ export type OrderConfirmationItemsItem = {
   productNameAr: string;
   colorNameAr: string;
   colorHex: string;
+  /** @nullable */
+  handleColorNameAr: string | null;
+  /** @nullable */
+  handleColorHex: string | null;
   dimensions: OrderConfirmationItemsItemDimensions;
   /** @nullable */
   roomDimensions: OrderConfirmationItemsItemRoomDimensions;

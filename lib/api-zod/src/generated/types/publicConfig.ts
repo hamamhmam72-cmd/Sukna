@@ -20,4 +20,6 @@ export interface PublicConfig {
   cliqInstructionsAr: string;
   cliqAvailable: boolean;
   deliveryLeadTimeAr: string;
+  /** @nullable */
+  heroImageUrl: string | null;
 }

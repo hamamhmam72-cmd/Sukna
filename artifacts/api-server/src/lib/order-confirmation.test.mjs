@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mapOrderConfirmation } from "./order-confirmation.ts";
 
-test("confirmation carries the room photo and per-item room measurements", () => {
+test("confirmation preserves legacy room data and snapshots handle color", () => {
   const photoPath = "/objects/uploads/123e4567-e89b-42d3-a456-426614174000";
   const roomDimensions = { lengthCm: 420, widthCm: 360, heightCm: 270 };
   const order = {
@@ -22,6 +22,8 @@ test("confirmation carries the room photo and per-item room measurements", () =>
     productNameAr: "سرير",
     colorNameAr: "أبيض",
     colorHex: "#FFFFFF",
+    handleColorNameAr: "ذهبي",
+    handleColorHex: "#C9A54A",
     dimensions: { lengthCm: 200, widthCm: 160, heightCm: 110 },
     roomDimensions,
     roomPhotoPath: photoPath,
@@ -42,4 +44,6 @@ test("confirmation carries the room photo and per-item room measurements", () =>
   assert.equal(confirmation.roomPhotoUrl, "https://storage.googleapis.com/bucket/room.jpg?signature=short-lived");
   assert.deepEqual(confirmation.items[0].roomDimensions, roomDimensions);
   assert.equal(confirmation.items[0].roomPhotoUrl, confirmation.roomPhotoUrl);
+  assert.equal(confirmation.items[0].handleColorNameAr, "ذهبي");
+  assert.equal(confirmation.items[0].handleColorHex, "#C9A54A");
 });

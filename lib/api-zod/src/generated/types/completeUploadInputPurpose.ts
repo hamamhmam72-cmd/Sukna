@@ -11,6 +11,5 @@ export type CompleteUploadInputPurpose = typeof CompleteUploadInputPurpose[keyof
 
 export const CompleteUploadInputPurpose = {
   receipt: 'receipt',
-  'room-photo': 'room-photo',
   'product-image': 'product-image',
 } as const;

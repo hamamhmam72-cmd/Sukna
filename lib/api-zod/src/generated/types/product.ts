@@ -5,6 +5,7 @@
  * Sukna Home product, order, tracking, and workshop API
  * OpenAPI spec version: 0.1.0
  */
+import type { AccessoryColor } from './accessoryColor';
 import type { ProductCategory } from './productCategory';
 import type { ProductSwatch } from './productSwatch';
 
@@ -27,6 +28,11 @@ export interface Product {
   discountPercent: number;
   standardDimensions: string;
   woodTypeAr: string;
+  /**
+     * @minItems 1
+     * @maxItems 8
+     */
+  accessoryColors: AccessoryColor[];
   /** @nullable */
   thicknessMm: number | null;
   /**

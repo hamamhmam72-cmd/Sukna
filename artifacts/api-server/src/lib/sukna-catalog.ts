@@ -1,5 +1,23 @@
 export const categories = ["beds", "desks", "bedroom-sets", "wardrobes", "shoe-cabinets", "shelves"] as const;
 export const stages = ["received", "design", "carpentry", "finishing", "ready", "delivered"] as const;
+export const defaultAccessoryColors = [
+  { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
+  { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
+  { id: "silver", nameAr: "فضي", hex: "#B9BEC4" },
+  { id: "bronze", nameAr: "برونزي", hex: "#9B6A43" },
+] as const;
+
+export function parseStandardDimensions(value: string): { lengthCm: number; widthCm: number; heightCm: number } | null {
+  const match = /^\s*(\d{1,4}(?:\.\d{1,2})?)\s*[×x]\s*(\d{1,4}(?:\.\d{1,2})?)\s*[×x]\s*(\d{1,4}(?:\.\d{1,2})?)\s*(?:سم)?\s*$/i.exec(value);
+  if (!match) return null;
+  const [lengthCm, widthCm, heightCm] = match.slice(1).map(Number);
+  if ([lengthCm, widthCm, heightCm].some((dimension) => !Number.isFinite(dimension) || dimension < 1 || dimension > 2000)) return null;
+  return { lengthCm, widthCm, heightCm };
+}
+
+export function hasUniqueAccessoryColors(colors: readonly { id: string }[]): boolean {
+  return colors.length >= 1 && colors.length <= 8 && new Set(colors.map((color) => color.id)).size === colors.length;
+}
 export function productThicknessOptions(
   configured: readonly number[] | null | undefined,
   defaultThickness: number | null | undefined,
@@ -16,7 +34,8 @@ export const defaultSettings = {
   whatsappPhone: "962798857367",
   cliqAlias: "",
   cliqInstructionsAr: "لم تضبط الورشة اسم كليك بعد. لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.",
-  deliveryLeadTimeAr: "تحدد مدة التجهيز بعد مراجعة القياسات والتصميم.",
+  deliveryLeadTimeAr: "تؤكد الورشة مدة التجهيز عند استلام الطلب.",
+  heroImageUrl: null,
 };
 
 export function isCliqConfigured(alias: string | null | undefined, instructions: string | null | undefined): boolean {

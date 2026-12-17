@@ -6,7 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderInputPaymentMethod } from './orderInputPaymentMethod';
-import type { OrderInputRoomDimensions } from './orderInputRoomDimensions';
 import type { OrderItemInput } from './orderItemInput';
 
 export interface OrderInput {
@@ -33,13 +32,6 @@ export interface OrderInput {
      * @nullable
      */
   receiptPath?: string | null;
-  /**
-     * @maxLength 300
-     * @nullable
-     */
-  roomPhotoPath?: string | null;
-  /** @nullable */
-  roomDimensions?: OrderInputRoomDimensions;
   /** @maxLength 2000 */
   notes?: string;
   /**

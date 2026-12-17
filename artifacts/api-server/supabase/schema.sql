@@ -490,23 +490,23 @@ begin
     create policy sukna_public_settings on public.sukna_settings for select to anon, authenticated using (true);
   end if;
 end $$;
-insert into public.sukna_settings(id,payload) values ('shop','{"cliqAlias":"","cliqInstructionsAr":"لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.","deliveryLeadTimeAr":"تحدد مدة التجهيز بعد مراجعة القياسات والتصميم."}')
+insert into public.sukna_settings(id,payload) values ('shop','{"cliqAlias":"","cliqInstructionsAr":"لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.","deliveryLeadTimeAr":"تؤكد الورشة مدة التجهيز عند استلام الطلب."}')
 on conflict(id) do nothing;
 -- Explicitly labelled sample designs for a new catalog only. Existing rows are
 -- left untouched; workshop staff must review prices before accepting orders.
 with samples(id,name,category,price,dimensions,image) as (
   values
   ('shelf-bed','سرير سكنى بالرفوف','beds',220,'200 × 120 × 110','/assets/bed-white.webp'),
-  ('work-desk','مكتب حسب القياس','desks',160,'140 × 65 × 75',null),
+  ('work-desk','مكتب خشب طبيعي','desks',160,'140 × 65 × 75',null),
   ('bedroom-suite','غرفة نوم متكاملة','bedroom-sets',850,'200 × 160 × 110','/assets/bed-white.webp'),
-  ('wardrobe','خزانة ملابس حسب المساحة','wardrobes',390,'180 × 60 × 220',null),
+  ('wardrobe','خزانة ملابس','wardrobes',390,'180 × 60 × 220',null),
   ('shoe-cabinet','خزانة مدخل وأحذية','shoe-cabinets',130,'90 × 35 × 100',null)
 )
 insert into public.sukna_products(id,slug,visible,payload)
 select id,id,true,jsonb_build_object(
   'id',id,'slug',id,'nameAr',name,'category',category,'basePriceJod',price,
   'standardDimensions',dimensions,'imageUrl',image,'images',case when image is null then '[]'::jsonb else jsonb_build_array(image) end,
-  'descriptionAr','تصميم مرجعي وسعر استرشادي — يؤكد السعر والمواصفات بعد مراجعة الورشة.',
+   'descriptionAr','قطعة بمقاس وسعر ثابتين، مع خيارات تشطيب واضحة.',
    'woodTypeAr','MDF مغلف','thicknessMm',18,'thicknessOptionsMm','[18]'::jsonb,
    'available',true,'visible',true,
    'discountPercent',0,'stockQuantity',null,'featured',category in ('beds','wardrobes'),

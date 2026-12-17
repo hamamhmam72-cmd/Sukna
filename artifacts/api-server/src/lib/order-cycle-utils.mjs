@@ -110,7 +110,7 @@ export function buildCycleArchiveCsv(orders, reportSummary) {
       ["إجمالي الشهر د.أ", reportSummary.month.totalJod],
       [],
     ] : []),
-    ["رقم الطلب", "تاريخ الطلب", "اسم العميل", "الهاتف", "الدفع", "المرحلة", "الإجمالي د.أ", "القطع والقياسات", "مرجع كليك", "ملاحظات"],
+    ["رقم الطلب", "تاريخ الطلب", "اسم العميل", "الهاتف", "الدفع", "المرحلة", "الإجمالي د.أ", "القطع والأبعاد", "مرجع كليك", "ملاحظات"],
     ...orders.map((order) => [
       formatDisplayOrderCode(order.displayNumber, order.id),
       order.createdAt.toISOString(),
@@ -122,6 +122,8 @@ export function buildCycleArchiveCsv(orders, reportSummary) {
       JSON.stringify(order.items.map((item) => ({
         name: item.productNameAr,
         finish: item.colorNameAr,
+        accessoryColor: item.handleColorNameAr ?? null,
+        accessoryColorHex: item.handleColorHex ?? null,
         dimensionsCm: item.dimensions,
         roomDimensionsCm: item.roomDimensions,
         quantity: item.quantity,

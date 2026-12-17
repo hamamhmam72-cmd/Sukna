@@ -47,6 +47,12 @@ export type RoomDimensions = {
   heightCm: number;
 };
 
+export type AccessoryColor = {
+  id: string;
+  nameAr: string;
+  hex: string;
+};
+
 export const suknaProducts = pgTable(
   "sukna_products",
   {
@@ -60,6 +66,7 @@ export const suknaProducts = pgTable(
     discountPercent: numeric("discount_percent", { precision: 5, scale: 2 }).notNull().default("0"),
     standardDimensions: text("standard_dimensions").notNull(),
     woodTypeAr: text("wood_type_ar").notNull(),
+    accessoryColors: jsonb("accessory_colors").$type<AccessoryColor[]>().notNull().default(sql`'[{"id":"gold","nameAr":"ذهبي","hex":"#C9A54A"},{"id":"matte-black","nameAr":"أسود مطفي","hex":"#292929"},{"id":"silver","nameAr":"فضي","hex":"#B9BEC4"},{"id":"bronze","nameAr":"برونزي","hex":"#9B6A43"}]'::jsonb`),
     thicknessMm: integer("thickness_mm"),
     thicknessOptionsMm: integer("thickness_options_mm").array().notNull().default(sql`ARRAY[]::integer[]`),
     available: boolean("available").notNull().default(true),
@@ -200,6 +207,8 @@ export const suknaOrderItems = pgTable(
     productNameAr: text("product_name_ar").notNull(),
     colorNameAr: text("color_name_ar").notNull(),
     colorHex: text("color_hex").notNull(),
+    handleColorNameAr: text("handle_color_name_ar"),
+    handleColorHex: text("handle_color_hex"),
     dimensionsText: text("dimensions_text").notNull(),
     dimensions: jsonb("dimensions").$type<RoomDimensions>().notNull(),
     roomDimensions: jsonb("room_dimensions").$type<RoomDimensions | null>(),
@@ -243,6 +252,7 @@ export const suknaSettings = pgTable("sukna_settings", {
   cliqAlias: text("cliq_alias").notNull().default(""),
   cliqInstructionsAr: text("cliq_instructions_ar").notNull(),
   deliveryLeadTimeAr: text("delivery_lead_time_ar").notNull(),
+  heroImagePath: text("hero_image_path"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

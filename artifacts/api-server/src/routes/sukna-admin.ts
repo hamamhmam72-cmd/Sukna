@@ -53,7 +53,7 @@ import {
   suknaSettings,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { normalizeWhatsappPhone, productThicknessOptions, stages } from "../lib/sukna-catalog";
+import { hasUniqueAccessoryColors, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions, stages } from "../lib/sukna-catalog";
 import {
   approvedCatalogProducts,
   partitionApprovedCatalog,
@@ -114,6 +114,7 @@ function productResponse(
     discountPercent: Number(row.discountPercent),
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
+    accessoryColors: row.accessoryColors,
     thicknessMm: row.thicknessMm,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
@@ -174,6 +175,8 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
       productNameAr: item.productNameAr,
       colorNameAr: item.colorNameAr,
       colorHex: item.colorHex,
+      handleColorNameAr: item.handleColorNameAr ?? null,
+      handleColorHex: item.handleColorHex ?? null,
       dimensionsText: item.dimensionsText,
       dimensions: item.dimensions,
       roomDimensions: item.roomDimensions,
@@ -621,6 +624,7 @@ router.post(
           discountPercent: "0.00",
           standardDimensions: product.standardDimensions,
           woodTypeAr: product.woodTypeAr,
+          accessoryColors: [...product.accessoryColors],
           thicknessMm: product.thicknessOptionsMm[0] ?? 18,
           thicknessOptionsMm: [...product.thicknessOptionsMm],
           available: true,
@@ -670,6 +674,9 @@ router.post("/admin/products", async (req, res): Promise<void> => {
   const parsed = CreateProductBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "راجع اسم القطعة وسعرها ومواصفاتها.");
   const input = parsed.data;
+  if (!hasUniqueAccessoryColors(input.accessoryColors) || !parseStandardDimensions(input.standardDimensions)) {
+    throw new ShopError(400, "أدخل أبعاداً ثابتة صحيحة وثلاثة أبعاد واضحة، وتحقق من ألوان الإكسسوارات.");
+  }
   const now = new Date();
   const productId = randomUUID();
   const safeImages = [...new Set((input.images ?? []).map((path) => safeImagePath(path)).filter((path): path is string => Boolean(path)))];
@@ -687,6 +694,7 @@ router.post("/admin/products", async (req, res): Promise<void> => {
       discountPercent: input.discountPercent.toFixed(2),
       standardDimensions: input.standardDimensions.trim(),
       woodTypeAr: input.woodTypeAr.trim(),
+      accessoryColors: input.accessoryColors,
       thicknessMm: input.thicknessMm ?? null,
       thicknessOptionsMm: input.thicknessOptionsMm,
       available: input.available,
@@ -708,6 +716,12 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
   const body = UpdateProductBody.safeParse(req.body);
   if (!params.success || !body.success) throw new ShopError(400, "بيانات القطعة غير صالحة.");
   const update = body.data;
+  if (
+    (update.accessoryColors !== undefined && !hasUniqueAccessoryColors(update.accessoryColors))
+    || (update.standardDimensions !== undefined && !parseStandardDimensions(update.standardDimensions))
+  ) {
+    throw new ShopError(400, "أدخل أبعاداً ثابتة صحيحة وثلاثة أبعاد واضحة، وتحقق من ألوان الإكسسوارات.");
+  }
   const now = new Date();
   const result = await db.transaction(async (tx) => {
     const [current] = await tx.select().from(suknaProducts)
@@ -740,6 +754,7 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
       ...(update.discountPercent !== undefined ? { discountPercent: update.discountPercent.toFixed(2) } : {}),
       ...(update.standardDimensions !== undefined ? { standardDimensions: update.standardDimensions.trim() } : {}),
       ...(update.woodTypeAr !== undefined ? { woodTypeAr: update.woodTypeAr.trim() } : {}),
+      ...(update.accessoryColors !== undefined ? { accessoryColors: update.accessoryColors } : {}),
       ...(update.thicknessMm !== undefined ? { thicknessMm: update.thicknessMm } : {}),
       ...(update.thicknessOptionsMm !== undefined ? { thicknessOptionsMm: update.thicknessOptionsMm } : {}),
       ...(update.available !== undefined ? { available: update.available } : {}),
@@ -799,6 +814,7 @@ router.get("/admin/settings", async (_req, res): Promise<void> => {
     cliqAlias: settings.cliqAlias,
     cliqInstructionsAr: settings.cliqInstructionsAr,
     deliveryLeadTimeAr: settings.deliveryLeadTimeAr,
+    heroImageUrl: publicImageUrl(settings.heroImagePath),
   }));
 });
 
@@ -811,20 +827,29 @@ router.put("/admin/settings", async (req, res): Promise<void> => {
   } catch {
     throw new ShopError(400, "أدخل رقم واتساب دولياً صحيحاً من 8 إلى 15 رقماً.");
   }
+  let heroImagePath: string | null;
+  try {
+    heroImagePath = safeImagePath(parsed.data.heroImageUrl);
+  } catch {
+    throw new ShopError(400, "اختر صورة واجهة مرفوعة إلى مساحة تخزين المتجر.");
+  }
+  const { heroImageUrl: _heroImageUrl, ...settingsInput } = parsed.data;
   const [settings] = await db.insert(suknaSettings).values({
     id: "shop",
-    ...parsed.data,
+    ...settingsInput,
     whatsappPhone,
+    heroImagePath,
     updatedAt: new Date(),
   }).onConflictDoUpdate({
     target: suknaSettings.id,
-    set: { ...parsed.data, whatsappPhone, updatedAt: new Date() },
+    set: { ...settingsInput, whatsappPhone, heroImagePath, updatedAt: new Date() },
   }).returning();
   res.json(UpdateAdminSettingsResponse.parse({
     whatsappPhone: settings.whatsappPhone,
     cliqAlias: settings.cliqAlias,
     cliqInstructionsAr: settings.cliqInstructionsAr,
     deliveryLeadTimeAr: settings.deliveryLeadTimeAr,
+    heroImageUrl: publicImageUrl(settings.heroImagePath),
   }));
 });
 

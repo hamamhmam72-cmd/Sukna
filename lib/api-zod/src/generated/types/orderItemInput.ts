@@ -5,8 +5,6 @@
  * Sukna Home product, order, tracking, and workshop API
  * OpenAPI spec version: 0.1.0
  */
-import type { OrderItemInputDimensions } from './orderItemInputDimensions';
-import type { OrderItemInputRoomDimensions } from './orderItemInputRoomDimensions';
 
 export interface OrderItemInput {
   /**
@@ -19,19 +17,16 @@ export interface OrderItemInput {
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   colorHex: string;
   /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  handleColorId: string;
+  /**
      * @minimum 1
      * @maximum 100
      * @nullable
      */
   thicknessMm?: number | null;
-  dimensions: OrderItemInputDimensions;
-  /** @nullable */
-  roomDimensions?: OrderItemInputRoomDimensions;
-  /**
-     * @maxLength 300
-     * @nullable
-     */
-  roomPhotoPath?: string | null;
   /** @maxLength 1000 */
   notes?: string;
   /**

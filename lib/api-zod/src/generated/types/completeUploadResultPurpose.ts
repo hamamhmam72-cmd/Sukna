@@ -11,6 +11,5 @@ export type CompleteUploadResultPurpose = typeof CompleteUploadResultPurpose[key
 
 export const CompleteUploadResultPurpose = {
   receipt: 'receipt',
-  'room-photo': 'room-photo',
   'product-image': 'product-image',
 } as const;

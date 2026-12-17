@@ -6,6 +6,7 @@ import {
   suknaOrders,
   suknaProductImages,
   suknaProducts,
+  suknaSettings,
   suknaUploads,
 } from "@workspace/db";
 import { getObjectReadUrl } from "../lib/app-storage";
@@ -45,7 +46,11 @@ router.get(
         .from(suknaProducts)
         .where(eq(suknaProducts.imageUrl, objectPath))
         .limit(1);
-      if (!historicOrderImage && !currentProductImage) throw new ShopError(404, "الملف غير موجود.");
+      const [heroImage] = await db.select({ id: suknaSettings.id })
+        .from(suknaSettings)
+        .where(eq(suknaSettings.heroImagePath, objectPath))
+        .limit(1);
+      if (!historicOrderImage && !currentProductImage && !heroImage) throw new ShopError(404, "الملف غير موجود.");
     }
     const signedUrl = await getObjectReadUrl(objectPath);
     let upstream: Response;

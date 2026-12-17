@@ -26,6 +26,10 @@ const products = [
     discountPercent: 0,
     standardDimensions: "200 × 120 × 110",
     woodTypeAr: "MDF مغلف",
+    accessoryColors: [
+      { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
+      { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
+    ],
     thicknessMm: 18,
     thicknessOptionsMm: [18, 25],
     available: true,
@@ -47,6 +51,10 @@ const products = [
     discountPercent: 0,
     standardDimensions: "140 × 65 × 75",
     woodTypeAr: "MDF مغلف",
+    accessoryColors: [
+      { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
+      { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
+    ],
     thicknessMm: 18,
     thicknessOptionsMm: [18, 25],
     available: true,
@@ -92,7 +100,7 @@ before(async () => {
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/api/public/config")) {
-      await route.fulfill({ json: { backendReady: true, whatsappPhone: "962798857367", cliqInstructionsAr: cliqAvailable ? "تواصل مع الورشة لتأكيد الدفع." : "", cliqAlias: cliqAvailable ? "SUKNA" : "", cliqAvailable } });
+      await route.fulfill({ json: { backendReady: true, whatsappPhone: "962798857367", cliqInstructionsAr: cliqAvailable ? "تواصل مع الورشة لتأكيد الدفع." : "", cliqAlias: cliqAvailable ? "SUKNA" : "", cliqAvailable, heroImageUrl: null } });
       return;
     }
     if (url.pathname.endsWith("/api/showroom/summary")) {
@@ -131,12 +139,13 @@ test("storefront category shortcuts filter products and keep the page within mob
   }
 });
 
-test("product detail keeps square photos, both thicknesses, and selected finish in cart", async () => {
+test("product detail keeps fixed dimensions, accessory choice, and selected finish in cart", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
   const productCard = page.getByTestId("card-product-shelf-bed");
   await productCard.getByRole("button", { name: "عرض اللون العسلي الجوزي" }).click();
   assert.equal(await productCard.getByText("تصور لوني تقريبي · ليس صورة للملمس").count(), 1);
+  assert.equal(await productCard.locator("button").first().locator('[aria-hidden="true"]').evaluate((overlay) => overlay.style.backgroundColor), "rgb(120, 68, 32)");
   await page.getByRole("button", { name: "خصص القطعة", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   await dialog.waitFor();
@@ -144,16 +153,22 @@ test("product detail keeps square photos, both thicknesses, and selected finish 
   const photoBox = await dialog.locator(".aspect-square").first().boundingBox();
   assert.ok(photoBox && Math.abs(photoBox.width - photoBox.height) <= 1);
   assert.equal(await mainPhoto.evaluate((image) => getComputedStyle(image).objectFit), "contain");
+  assert.equal(await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).getAttribute("aria-pressed"), "true");
   await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
+  await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
   await dialog.getByRole("button", { name: "25 ملم", exact: true }).click();
+  assert.equal(await dialog.getByText("الأبعاد الثابتة").count(), 1);
+  assert.equal(await dialog.getByLabel("الطول بالسنتيمتر").count(), 0);
   await dialog.getByRole("button", { name: "أضف إلى السلة", exact: true }).click();
 
   const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]"));
   assert.equal(cart.length, 1);
   assert.equal(cart[0].thicknessMm, 25);
   assert.equal(cart[0].colorNameAr, "العسلي الجوزي");
+  assert.equal(cart[0].handleColorId, "matte-black");
+  assert.equal(cart[0].handleColorNameAr, "أسود مطفي");
   assert.deepEqual([cart[0].dimensions.lengthCm, cart[0].dimensions.widthCm, cart[0].dimensions.heightCm], [200, 120, 110]);
-  assert.equal(await page.locator("canvas").count(), 0);
+     assert.equal(await page.locator("canvas").count(), 0);
 });
 
 test("checkout disables CliQ when the workshop has not configured payment details", async () => {

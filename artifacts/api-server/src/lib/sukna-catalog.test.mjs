@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultSettings, isCliqConfigured, normalizeWhatsappPhone, productThicknessOptions } from "./sukna-catalog.ts";
+import { defaultSettings, hasUniqueAccessoryColors, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions } from "./sukna-catalog.ts";
 
 test("store WhatsApp defaults to the Sukna store number", () => {
   assert.equal(defaultSettings.whatsappPhone, "962798857367");
@@ -21,6 +21,20 @@ test("standard carpentry thickness choices are included and sorted", () => {
   assert.deepEqual(productThicknessOptions([18], 18), [18, 25]);
   assert.deepEqual(productThicknessOptions([25, 12, 25], null), [12, 18, 25]);
   assert.deepEqual(productThicknessOptions([], null), [18, 25]);
+});
+
+test("fixed product dimensions parse three positive centimeter values and reject custom text", () => {
+  assert.deepEqual(parseStandardDimensions("200 × 120 × 110 سم"), { lengthCm: 200, widthCm: 120, heightCm: 110 });
+  assert.deepEqual(parseStandardDimensions("140 x 65 x 75"), { lengthCm: 140, widthCm: 65, heightCm: 75 });
+  assert.equal(parseStandardDimensions("مقاس غير محدد"), null);
+  assert.equal(parseStandardDimensions("0 × 65 × 75"), null);
+  assert.equal(parseStandardDimensions("200 × 120"), null);
+});
+
+test("accessory color options require unique IDs and at least one choice", () => {
+  assert.equal(hasUniqueAccessoryColors([{ id: "gold" }, { id: "black" }]), true);
+  assert.equal(hasUniqueAccessoryColors([{ id: "gold" }, { id: "gold" }]), false);
+  assert.equal(hasUniqueAccessoryColors([]), false);
 });
 
 test("CliQ becomes available only when both alias and instructions are present", () => {

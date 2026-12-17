@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   readShowroomPreferences,
-  saveShowroomDimensions,
   saveShowroomFinish,
 } from "../components/showroom/palette.ts";
 
@@ -18,35 +17,20 @@ test.beforeEach(() => {
   };
 });
 
-test("showroom finish persists with dimensions scoped to the selected product", () => {
+test("showroom finish persists without saving product dimensions", () => {
   saveShowroomFinish("#784420");
-  saveShowroomDimensions("bed-1", { lengthCm: 210, widthCm: 170, heightCm: 50 });
-  saveShowroomDimensions("desk-1", { lengthCm: 140, widthCm: 70, heightCm: 75 });
-
-  assert.deepEqual(readShowroomPreferences("bed-1"), {
-    finishHex: "#784420",
-    dimensions: { lengthCm: 210, widthCm: 170, heightCm: 50 },
-  });
-  assert.deepEqual(readShowroomPreferences("desk-1"), {
-    finishHex: "#784420",
-    dimensions: { lengthCm: 140, widthCm: 70, heightCm: 75 },
-  });
-  assert.deepEqual(readShowroomPreferences("wardrobe-1"), {
-    finishHex: "#784420",
-    dimensions: undefined,
-  });
+  assert.deepEqual(readShowroomPreferences(), { finishHex: "#784420" });
+  assert.deepEqual(JSON.parse(storage.get("sukna-showroom-preferences")), { finishHex: "#784420" });
 });
 
-test("invalid stored preferences are ignored", () => {
+test("legacy room-dimension preferences are discarded", () => {
   storage.set("sukna-showroom-preferences", JSON.stringify({
     finishHex: "not-a-color",
     dimensionsByProduct: {
-      "bed-1": { lengthCm: 0, widthCm: 160, heightCm: 40 },
+      "bed-1": { lengthCm: 200, widthCm: 160, heightCm: 40 },
     },
   }));
 
-  assert.deepEqual(readShowroomPreferences("bed-1"), {
-    finishHex: undefined,
-    dimensions: undefined,
-  });
+  assert.deepEqual(readShowroomPreferences(), {});
+  assert.deepEqual(JSON.parse(storage.get("sukna-showroom-preferences")), {});
 });

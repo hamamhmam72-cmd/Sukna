@@ -1,5 +1,4 @@
 import type { AdminOrder, OrderConfirmation } from "@workspace/api-client-react";
-import { isSafeRoomThumbnail } from "./room-photo.ts";
 
 const PAGE_WIDTH = 1240;
 const PAGE_HEIGHT = 1754;
@@ -7,7 +6,7 @@ const CONTENT_RIGHT = 1170;
 const CONTENT_BOTTOM = 1560;
 const stageLabels: Record<OrderConfirmation["status"], string> = {
   received: "تم استلام الطلب",
-  design: "مراجعة القياسات والتصميم",
+  design: "مراجعة المواصفات والتصميم",
   carpentry: "مرحلة القص والنجارة",
   finishing: "الدهان والتشطيب",
   ready: "جاهز للتوصيل والتركيب",
@@ -15,7 +14,7 @@ const stageLabels: Record<OrderConfirmation["status"], string> = {
 };
 const adminStageLabels: Record<AdminOrder["stage"], string> = {
   received: "تم استلام الطلب",
-  design: "مراجعة القياسات والتصميم",
+  design: "مراجعة المواصفات والتصميم",
   carpentry: "مرحلة القص والنجارة",
   finishing: "الدهان والتشطيب",
   ready: "جاهز للتوصيل والتركيب",
@@ -59,6 +58,7 @@ export function buildProductionSheetHtml(order: AdminOrder, origin = window.loca
           <h2>${escapeHtml(item.productNameAr)}</h2>
           <p><b>المقاسات:</b> الطول ${dimensions.lengthCm} × العرض ${dimensions.widthCm} × الارتفاع ${dimensions.heightCm} سم</p>
           <p><b>اللون والتشطيب:</b> <span class="swatch" style="background:${swatchColor}"></span>${escapeHtml(item.colorNameAr)} <span dir="ltr">(${escapeHtml(item.colorHex)})</span></p>
+          <p><b>لون الإكسسوارات / الأيادي:</b> ${escapeHtml(item.handleColorNameAr || "—")} <span dir="ltr">(${escapeHtml(item.handleColorHex || "")})</span></p>
           <p><b>الخشب:</b> ${escapeHtml(item.woodTypeAr)} · <b>السماكة:</b> ${item.thicknessMm ? `${item.thicknessMm} ملم` : "تحددها الورشة"}</p>
           <p><b>رقم المنتج:</b> <span dir="ltr">${escapeHtml(item.productId)}</span></p>
           <p><b>ملاحظات القطعة:</b> ${escapeHtml(item.notes.trim() || "—")}</p>
@@ -105,13 +105,13 @@ export function buildProductionSheetHtml(order: AdminOrder, origin = window.loca
     <div class="summary">
       <section class="panel"><b>بيانات العميل</b><p>${escapeHtml(order.fullName)}</p><p dir="ltr">${escapeHtml(order.phone)}</p><p>تاريخ الطلب: ${escapeHtml(new Date(order.createdAt).toLocaleString("ar-JO"))}</p></section>
       <section class="panel"><b>الدفع</b><p>الطريقة: ${order.paymentMethod === "cliq" ? "كليك" : "كاش عند الاستلام"}</p><p>مرجع كليك: ${escapeHtml(order.cliqReference?.trim() || "—")}</p><p>الإيصال: ${receiptUrl ? `<a class="link" href="${escapeHtml(receiptUrl)}" target="_blank" rel="noopener">فتح إيصال الدفع</a>` : "غير مرفق"}</p></section>
-      <section class="panel"><b>معلومات مساحة التركيب</b><p>قياسات الغرفة: ${roomDimensions}</p><p>${roomPhotoUrl ? `<a class="link" href="${escapeHtml(roomPhotoUrl)}" target="_blank" rel="noopener">فتح صورة / فيديو الغرفة</a>` : "لا توجد صورة مرفقة"}</p></section>
+      ${(order.roomDimensions || roomPhotoUrl) ? `<section class="panel"><b>معلومات مرفقة من طلب سابق</b><p>${order.roomDimensions ? `قياسات الغرفة: ${roomDimensions}` : "لا توجد قياسات محفوظة"}</p><p>${roomPhotoUrl ? `<a class="link" href="${escapeHtml(roomPhotoUrl)}" target="_blank" rel="noopener">فتح صورة الغرفة</a>` : "لا توجد صورة مرفقة"}</p></section>` : ""}
       <section class="panel"><b>ملاحظات الطلب</b><p class="notes">${escapeHtml(order.notes?.trim() || "—")}</p></section>
     </div>
     <h2>مواصفات القطع (${order.items.length})</h2>
     ${itemCards}
     <div class="total">إجمالي الطلب: ${order.grandTotalJod.toFixed(2)} د.أ</div>
-    <p class="footer">ورقة داخلية للورشة · راجع المقاسات والتشطيب مع العميل قبل بدء التصنيع.</p>
+    <p class="footer">ورقة داخلية للورشة · اعتمد الأبعاد الثابتة والتشطيب الموضحين أعلاه.</p>
   </main>
   <script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250),{once:true});</script>
 </body>
@@ -134,7 +134,7 @@ export function sameOriginImageUrl(image: string | null, origin = window.locatio
 }
 
 export function buildOrderPdfSections(
-  order: OrderConfirmation & { roomPhotoThumbnail?: string | null },
+  order: OrderConfirmation,
   origin = window.location.origin,
 ): PdfSection[] {
   const text = (value: string, bold = false): PdfSection => ({ type: "text", text: value, ...(bold ? { bold: true } : {}) });
@@ -149,28 +149,13 @@ export function buildOrderPdfSections(
     text(`مرحلة الطلب: ${stageLabels[order.status]}`),
     text(`التاريخ: ${new Date(order.createdAt).toLocaleDateString("ar-JO")}`),
   );
-  if (order.roomDimensions) {
-    sections.push(text(
-      `قياسات الغرفة: ${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`,
-    ));
-  }
-  if (isSafeRoomThumbnail(order.roomPhotoThumbnail)) {
-    sections.push(
-      text("لقطة مساحة الغرفة:", true),
-      { type: "image", url: order.roomPhotoThumbnail, alt: "لقطة مساحة الغرفة" },
-    );
-  } else if (order.roomPhotoUrl) {
-    sections.push(text("صورة المساحة محفوظة مع الطلب؛ رابطها المؤقت موجود في رسالة واتساب."));
-  }
   sections.push(text("تفاصيل المنتجات:", true));
   for (const item of order.items) {
     sections.push(
       { type: "spacer", height: 10 },
       text(`${item.productNameAr} — ${item.quantity} قطعة`, true),
-      text(`اللون: ${item.colorNameAr} | السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "حسب تحديد الورشة"} | نوع الخشب: ${item.woodTypeAr}`),
-      text(`القياسات: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`),
-      ...(item.roomDimensions ? [text(`قياسات الغرفة المرتبطة: ${item.roomDimensions.lengthCm} × ${item.roomDimensions.widthCm} × ${item.roomDimensions.heightCm} سم`)] : []),
-      ...(item.roomPhotoUrl ? [text("صورة المساحة محفوظة مع هذه القطعة؛ الرابط المؤقت موجود في واتساب.")] : []),
+      text(`اللون: ${item.colorNameAr} | الإكسسوارات / الأيادي: ${item.handleColorNameAr || "—"} | السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "—"} | نوع الخشب: ${item.woodTypeAr}`),
+      text(`الأبعاد الثابتة: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`),
       text(`سعر القطعة: ${item.priceJod.toFixed(2)} د.أ | المجموع: ${(item.priceJod * item.quantity).toFixed(2)} د.أ`),
       text(`ملاحظات القطعة: ${item.notes?.trim() || "—"}`),
       { type: "image", url: sameOriginImageUrl(item.imageUrl, origin), alt: item.productNameAr },
@@ -179,7 +164,6 @@ export function buildOrderPdfSections(
   sections.push(
     text(`الإجمالي الكلي: ${order.grandTotalJod.toFixed(2)} د.أ`, true),
     text(`ملاحظات للورشة: ${order.notes?.trim() || "—"}`),
-    text("يؤكد السعر والمقاسات النهائية مع الورشة قبل بدء التصنيع."),
   );
   return sections;
 }
@@ -200,7 +184,7 @@ async function loadSameOriginImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-export async function downloadOrderPdf(order: OrderConfirmation & { roomPhotoThumbnail?: string | null }): Promise<void> {
+export async function downloadOrderPdf(order: OrderConfirmation): Promise<void> {
   const { jsPDF } = await import("jspdf");
   await document.fonts.ready;
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
