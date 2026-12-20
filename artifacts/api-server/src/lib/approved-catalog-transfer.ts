@@ -138,6 +138,50 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
   },
 ];
 
+export function approvedCatalogDefaults(productId: string, slug: string) {
+  const product = approvedCatalogProducts.find((entry) => entry.id === productId || entry.slug === slug);
+  if (!product) return null;
+
+  const imagePaths = product.imagePaths.filter((path) =>
+    /^\/assets\/[a-zA-Z0-9_-]+\.(webp|png|jpg|jpeg)$/.test(path));
+  const staticImagePaths = new Set(imagePaths);
+
+  return {
+    imagePaths,
+    variantImages: product.variantImages.filter((image) => staticImagePaths.has(image.imagePath)),
+    latteSwatch: product.swatches.find((swatch) => swatch.id === "latte") ?? null,
+    accessoryColors: product.accessoryColors,
+  };
+}
+
+export function applyApprovedCatalogDefaults(input: {
+  id: string;
+  slug: string;
+  imagePaths: string[];
+  swatches: ApprovedCatalogSwatch[];
+  accessoryColors: ApprovedCatalogProduct["accessoryColors"][number][];
+  variantImages: ApprovedCatalogVariantImage[];
+}) {
+  const defaults = approvedCatalogDefaults(input.id, input.slug);
+  if (!defaults) return input;
+
+  const swatches = [...input.swatches];
+  if (defaults.latteSwatch && !swatches.some((swatch) => swatch.id === defaults.latteSwatch?.id)) {
+    swatches.unshift(defaults.latteSwatch);
+  }
+
+  return {
+    ...input,
+    imagePaths: [
+      ...input.imagePaths,
+      ...missingApprovedImagePaths(input.imagePaths, defaults.imagePaths),
+    ],
+    swatches,
+    accessoryColors: input.accessoryColors.length ? input.accessoryColors : [...defaults.accessoryColors],
+    variantImages: mergeApprovedVariantImages(input.variantImages, defaults.variantImages),
+  };
+}
+
 export function missingApprovedImagePaths(currentPaths: readonly string[], approvedPaths: readonly string[]) {
   const current = new Set(currentPaths);
   return approvedPaths.filter((path) => !current.has(path));

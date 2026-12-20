@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  applyApprovedCatalogDefaults,
+  approvedCatalogDefaults,
   approvedCatalogProducts,
   approvedDimensionRepairs,
   mergeApprovedVariantImages,
@@ -75,5 +77,41 @@ test("catalog media transfer adds missing images and preserves existing custom m
   assert.deepEqual(mergeApprovedVariantImages(current, approved), [
     current[0],
     approved[1],
+  ]);
+});
+
+test("public catalog defaults expose only bundled product media and Latte", () => {
+  const defaults = approvedCatalogDefaults("shoe-cabinet", "shoe-cabinet");
+  assert.ok(defaults);
+  assert.deepEqual(defaults.imagePaths, [
+    "/assets/preset-entry-cabinet.webp",
+    "/assets/preset-shoe-cabinet.webp",
+    "/assets/shoe-cabinet-handles-black.webp",
+    "/assets/shoe-cabinet-handles-silver.webp",
+    "/assets/shoe-cabinet-handles-bronze.webp",
+  ]);
+  assert.deepEqual(defaults.variantImages.map((image) => image.accessoryColorId), [
+    "gold", "matte-black", "silver", "bronze",
+  ]);
+  assert.equal(defaults.latteSwatch.id, "latte");
+  assert.equal(approvedCatalogDefaults("unknown", "unknown"), null);
+});
+
+test("public product mapping backfills approved media for legacy database rows", () => {
+  const legacyProduct = {
+    id: "shoe-cabinet",
+    slug: "shoe-cabinet",
+    imagePaths: ["/objects/uploads/old-shoe-photo"],
+    swatches: [{ id: "smoked", nameAr: "بني", hex: "#443022", finish: "مطفي" }],
+    accessoryColors: [{ id: "gold", nameAr: "ذهبي", hex: "#C9A54A" }],
+    variantImages: [],
+  };
+  const mapped = applyApprovedCatalogDefaults(legacyProduct);
+  assert.deepEqual(mapped.imagePaths.slice(0, 1), legacyProduct.imagePaths);
+  assert.ok(mapped.imagePaths.includes("/assets/shoe-cabinet-handles-black.webp"));
+  assert.ok(mapped.swatches.some((swatch) => swatch.id === "latte"));
+  assert.deepEqual(mapped.accessoryColors, legacyProduct.accessoryColors);
+  assert.deepEqual(mapped.variantImages.map((image) => image.accessoryColorId), [
+    "gold", "matte-black", "silver", "bronze",
   ]);
 });

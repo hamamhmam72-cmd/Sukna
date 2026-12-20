@@ -54,6 +54,11 @@ import {
   parseDisplayOrderCode,
 } from "../lib/order-cycles";
 import {
+  applyApprovedCatalogDefaults,
+  approvedCatalogDefaults,
+  mergeApprovedVariantImages,
+} from "../lib/approved-catalog-transfer";
+import {
   databaseError,
   normalizePhone,
   previewUploadCleanup,
@@ -72,10 +77,18 @@ function mapProduct(
   swatches: Array<typeof suknaProductSwatches.$inferSelect>,
   images: Array<typeof suknaProductImages.$inferSelect>,
 ) {
-  const imagePaths = [...new Set([
+  const configuredImagePaths = [
     ...(row.imageUrl ? [row.imageUrl] : []),
     ...images.sort((a, b) => a.sortOrder - b.sortOrder).map((image) => image.objectPath),
-  ])];
+  ];
+  const defaults = applyApprovedCatalogDefaults({
+    id: row.id,
+    slug: row.slug,
+    imagePaths: [...new Set(configuredImagePaths)],
+    swatches: swatches.map(({ id, nameAr, hex, finish }) => ({ id, nameAr, hex, finish })),
+    accessoryColors: row.accessoryColors,
+    variantImages: row.variantImages,
+  });
   return {
     id: row.id,
     slug: row.slug,
@@ -83,20 +96,20 @@ function mapProduct(
     category: row.category,
     descriptionAr: row.descriptionAr,
     imageUrl: publicImageUrl(row.imageUrl),
-    images: imagePaths.map((path) => publicImageUrl(path)).filter((path): path is string => Boolean(path)),
+    images: defaults.imagePaths.map((path) => publicImageUrl(path)).filter((path): path is string => Boolean(path)),
     basePriceJod: Number(row.basePriceJod),
     discountPercent: Number(row.discountPercent),
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
-    accessoryColors: row.accessoryColors,
+    accessoryColors: defaults.accessoryColors,
     thicknessMm: row.thicknessMm,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
     visible: row.visible,
     stockQuantity: row.stockQuantity,
     featured: row.featured,
-    swatches: swatches.map(({ id, nameAr, hex, finish }) => ({ id, nameAr, hex, finish })),
-    variantImages: row.variantImages.map((image) => ({
+    swatches: defaults.swatches,
+    variantImages: defaults.variantImages.map((image) => ({
       swatchId: image.swatchId,
       accessoryColorId: image.accessoryColorId,
       imageUrl: publicImageUrl(image.imagePath) ?? "",
@@ -203,7 +216,7 @@ router.get("/products", rateLimit("catalog", 120), async (req, res): Promise<voi
     const query = parsed.data.q.toLocaleLowerCase();
     list = list.filter((product) => `${product.nameAr} ${product.descriptionAr}`.toLocaleLowerCase().includes(query));
   }
-  res.json(ListProductsResponse.parse(list));
+  res.set("Cache-Control", "no-store").json(ListProductsResponse.parse(list));
 });
 
 router.get("/products/:productId", async (req, res): Promise<void> => {
@@ -211,12 +224,12 @@ router.get("/products/:productId", async (req, res): Promise<void> => {
   if (!parsed.success) throw new ShopError(400, "مرجع القطعة غير صحيح.");
   const product = (await loadProducts()).find((entry) => entry.id === parsed.data.productId);
   if (!product) throw new ShopError(404, "القطعة غير موجودة.");
-  res.json(GetProductResponse.parse(product));
+  res.set("Cache-Control", "no-store").json(GetProductResponse.parse(product));
 });
 
 router.get("/showroom/summary", async (_req, res): Promise<void> => {
   const list = await loadProducts();
-  res.json(GetShowroomSummaryResponse.parse({
+  res.set("Cache-Control", "no-store").json(GetShowroomSummaryResponse.parse({
     productCount: list.length,
     categoryCounts: categories.map((category) => ({
       category,
@@ -291,11 +304,19 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         ) {
           throw new ShopError(409, "إحدى القطع غير متاحة بالكمية المطلوبة. حدّث السلة أو تواصل مع الورشة.");
         }
-        const swatch = (swatchesByProduct.get(product.id) ?? []).find((entry) =>
+        const defaults = approvedCatalogDefaults(product.id, product.slug);
+        const databaseSwatch = (swatchesByProduct.get(product.id) ?? []).find((entry) =>
           entry.hex.toLowerCase() === item.colorHex.toLowerCase() && entry.nameAr === item.colorNameAr,
         );
+        const fallbackSwatch = defaults?.latteSwatch;
+        const swatch = databaseSwatch ?? (fallbackSwatch
+          && fallbackSwatch.hex.toLowerCase() === item.colorHex.toLowerCase()
+          && fallbackSwatch.nameAr === item.colorNameAr
+          ? fallbackSwatch
+          : undefined);
         if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
-        const handleColor = product.accessoryColors.find((entry) => entry.id === item.handleColorId);
+        const handleColor = product.accessoryColors.find((entry) => entry.id === item.handleColorId)
+          ?? defaults?.accessoryColors.find((entry) => entry.id === item.handleColorId);
         if (!handleColor) throw new ShopError(400, "لون الإكسسوارات غير متاح للقطعة المختارة.");
         const dimensions = parseStandardDimensions(product.standardDimensions);
         if (!dimensions) throw new ShopError(409, "أبعاد هذه القطعة الثابتة تحتاج إلى مراجعة من الإدارة.");
@@ -318,7 +339,11 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           notes: item.notes ?? "",
           quantity: item.quantity,
           priceJod: priceAfterDiscount(Number(product.basePriceJod), Number(product.discountPercent)),
-          imageUrl: publicImageUrl(findVariantImage(product.variantImages, swatch.id, handleColor.id)) ?? publicImageUrl(product.imageUrl),
+          imageUrl: publicImageUrl(findVariantImage(
+            mergeApprovedVariantImages(product.variantImages, defaults?.variantImages ?? []),
+            swatch.id,
+            handleColor.id,
+          )) ?? publicImageUrl(product.imageUrl),
           woodTypeAr: product.woodTypeAr,
           thicknessMm,
         };

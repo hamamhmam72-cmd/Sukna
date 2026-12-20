@@ -300,7 +300,8 @@ function ProductCard({ product, onSelect }: { product: Product; onSelect: (p: Pr
   useEffect(() => {
     if (!product.swatches.some((swatch) => swatch.id === selectedSwatch?.id)) setSelectedSwatch(defaultSwatch(product));
   }, [product, selectedSwatch?.id]);
-  const image = variantImageFor(product, selectedSwatch?.id, null) || product.imageUrl || product.images?.[0];
+  const defaultAccessoryColorId = product.accessoryColors[0]?.id ?? null;
+  const image = variantImageFor(product, selectedSwatch?.id, defaultAccessoryColorId) || product.imageUrl || product.images?.[0];
   const price = discountedPrice(product);
   const dimensions = productDimensions(product);
   const soldOut = !product.available || product.stockQuantity === 0;

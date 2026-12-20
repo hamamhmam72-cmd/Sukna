@@ -211,6 +211,7 @@ test("shoe cabinet handle selection switches to the matching product photo acros
   await page.goto(baseUrl);
   await page.getByRole("link", { name: "خزائن أحذية", exact: true }).click();
   const productCard = page.getByTestId("card-product-shoe-cabinet");
+  assert.ok((await productCard.locator("img").first().getAttribute("src")).includes("preset-entry-cabinet.webp"));
   await productCard.getByRole("button", { name: "خصص القطعة", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   const mainPhoto = dialog.locator(".aspect-square img").first();
