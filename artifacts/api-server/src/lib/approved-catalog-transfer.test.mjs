@@ -10,7 +10,7 @@ import {
   partitionApprovedCatalog,
 } from "./approved-catalog-transfer.ts";
 
-test("approved product transfer contains only the three requested products", () => {
+test("approved product transfer contains the requested catalog products", () => {
   assert.deepEqual(approvedCatalogProducts[0].thicknessOptionsMm, [18]);
   assert.ok(approvedCatalogProducts.every((product) => product.accessoryColors.length >= 1));
   assert.ok(approvedCatalogProducts.every((product) =>
@@ -28,8 +28,18 @@ test("approved product transfer contains only the three requested products", () 
       { id: "shelf-bed", category: "beds", basePriceJod: 220, imageCount: 6, swatchCount: 15 },
       { id: "shoe-cabinet", category: "shoe-cabinets", basePriceJod: 130, imageCount: 9, swatchCount: 15 },
       { id: "display-shelves", category: "shelves", basePriceJod: 20, imageCount: 5, swatchCount: 15 },
+      { id: "shelf-winter-display", category: "shelves", basePriceJod: 75, imageCount: 1, swatchCount: 1 },
+      { id: "three-drawer-shoe-cabinet", category: "shoe-cabinets", basePriceJod: 100, imageCount: 1, swatchCount: 1 },
     ],
   );
+  const newShelf = approvedCatalogProducts.find((product) => product.id === "shelf-winter-display");
+  assert.equal(newShelf?.standardDimensions, "80 × 25 × 160");
+  assert.equal(newShelf?.woodTypeAr, "خشب لاتيه");
+  assert.equal(newShelf?.variantImages[0]?.imagePath, "/assets/shelf-winter-display.webp");
+  const newShoeCabinet = approvedCatalogProducts.find((product) => product.id === "three-drawer-shoe-cabinet");
+  assert.equal(newShoeCabinet?.standardDimensions, "80 × 24 × 160");
+  assert.equal(newShoeCabinet?.woodTypeAr, "خشب لاتيه 100%");
+  assert.equal(newShoeCabinet?.variantImages[0]?.accessoryColorId, "matte-black");
   assert.ok(approvedCatalogProducts.every((product) =>
     product.imagePaths.every((path) =>
       /^\/objects\/uploads\/[0-9a-f-]{36}$/i.test(path) || /^\/assets\/[a-z0-9-]+\.webp$/.test(path))));
@@ -46,7 +56,7 @@ test("transfer skips existing products when deciding which rows to insert", () =
   ]);
 
   assert.deepEqual(skippedProductIds, ["shelf-bed"]);
-  assert.deepEqual(pending.map((product) => product.id), ["shoe-cabinet", "display-shelves"]);
+  assert.deepEqual(pending.map((product) => product.id), ["shoe-cabinet", "display-shelves", "shelf-winter-display", "three-drawer-shoe-cabinet"]);
 });
 
 test("transfer repairs only invalid dimensions on matching approved products", () => {

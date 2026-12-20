@@ -136,6 +136,42 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     swatches: approvedSwatches,
     featured: false,
   },
+  {
+    id: "shelf-winter-display",
+    slug: "shelf-winter-display",
+    nameAr: "وحدة رفوف عرض",
+    category: "shelves",
+    descriptionAr: "وحدة رفوف عرض خشب لاتيه. الأبعاد المعتمدة: العرض 80 سم، الارتفاع 160 سم، العمق 25 سم.",
+    basePriceJod: 75,
+    standardDimensions: "80 × 25 × 160",
+    woodTypeAr: "خشب لاتيه",
+    accessoryColors: approvedAccessoryColors,
+    thicknessOptionsMm: standardThicknessOptionsMm,
+    imagePaths: ["/assets/shelf-winter-display.webp"],
+    variantImages: [
+      { swatchId: "latte", accessoryColorId: null, imagePath: "/assets/shelf-winter-display.webp" },
+    ],
+    swatches: [approvedSwatches[0]],
+    featured: false,
+  },
+  {
+    id: "three-drawer-shoe-cabinet",
+    slug: "three-drawer-shoe-cabinet",
+    nameAr: "خزانة أحذية ثلاثية",
+    category: "shoe-cabinets",
+    descriptionAr: "خزانة أحذية بواجهة عاكسة وثلاثة أبواب. خشب لاتيه 100% بسماكة 18 ملم. الأبعاد: الارتفاع 160 سم، العرض 80 سم، العمق 24 سم.",
+    basePriceJod: 100,
+    standardDimensions: "80 × 24 × 160",
+    woodTypeAr: "خشب لاتيه 100%",
+    accessoryColors: approvedAccessoryColors,
+    thicknessOptionsMm: standardThicknessOptionsMm,
+    imagePaths: ["/assets/three-drawer-shoe-cabinet.webp"],
+    variantImages: [
+      { swatchId: "latte", accessoryColorId: "matte-black", imagePath: "/assets/three-drawer-shoe-cabinet.webp" },
+    ],
+    swatches: [approvedSwatches[0]],
+    featured: false,
+  },
 ];
 
 export function approvedCatalogDefaults(productId: string, slug: string) {
