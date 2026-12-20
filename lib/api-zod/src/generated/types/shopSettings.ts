@@ -5,6 +5,7 @@
  * Sukna Home product, order, tracking, and workshop API
  * OpenAPI spec version: 0.1.0
  */
+import type { SeasonalTheme } from './seasonalTheme';
 
 export interface ShopSettings {
   /**
@@ -18,4 +19,6 @@ export interface ShopSettings {
   deliveryLeadTimeAr: string;
   /** @nullable */
   heroImageUrl: string | null;
+  seasonalTheme: SeasonalTheme;
+  winterSnowEnabled: boolean;
 }

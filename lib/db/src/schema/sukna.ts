@@ -52,6 +52,11 @@ export type AccessoryColor = {
   nameAr: string;
   hex: string;
 };
+export type ProductVariantImage = {
+  swatchId: string;
+  accessoryColorId: string | null;
+  imagePath: string;
+};
 
 export const suknaProducts = pgTable(
   "sukna_products",
@@ -67,6 +72,7 @@ export const suknaProducts = pgTable(
     standardDimensions: text("standard_dimensions").notNull(),
     woodTypeAr: text("wood_type_ar").notNull(),
     accessoryColors: jsonb("accessory_colors").$type<AccessoryColor[]>().notNull().default(sql`'[{"id":"gold","nameAr":"ذهبي","hex":"#C9A54A"},{"id":"matte-black","nameAr":"أسود مطفي","hex":"#292929"},{"id":"silver","nameAr":"فضي","hex":"#B9BEC4"},{"id":"bronze","nameAr":"برونزي","hex":"#9B6A43"}]'::jsonb`),
+    variantImages: jsonb("variant_images").$type<ProductVariantImage[]>().notNull().default(sql`'[]'::jsonb`),
     thicknessMm: integer("thickness_mm"),
     thicknessOptionsMm: integer("thickness_options_mm").array().notNull().default(sql`ARRAY[]::integer[]`),
     available: boolean("available").notNull().default(true),
@@ -253,6 +259,8 @@ export const suknaSettings = pgTable("sukna_settings", {
   cliqInstructionsAr: text("cliq_instructions_ar").notNull(),
   deliveryLeadTimeAr: text("delivery_lead_time_ar").notNull(),
   heroImagePath: text("hero_image_path"),
+    seasonalTheme: text("seasonal_theme").notNull().default("default"),
+    winterSnowEnabled: boolean("winter_snow_enabled").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

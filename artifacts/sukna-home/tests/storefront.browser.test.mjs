@@ -10,6 +10,7 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const executablePath = process.env.CHROMIUM_PATH ??
   (process.platform === "linux" ? "/repl/tools/bin/chromium" : execFileSync("which", ["chromium"], { encoding: "utf8" }).trim());
 const swatches = [
+  { id: "latte", nameAr: "لاتيه", hex: "#C9B59A", finish: "مطفي" },
   { id: "white", nameAr: "الأبيض", hex: "#F4F2EC", finish: "مطفي" },
   { id: "walnut", nameAr: "العسلي الجوزي", hex: "#784420", finish: "ملمس خشبي" },
 ];
@@ -37,6 +38,11 @@ const products = [
     stockQuantity: null,
     featured: true,
     swatches,
+    variantImages: [
+      { swatchId: "latte", accessoryColorId: "gold", imageUrl: "/assets/preset-bed-headboard.webp" },
+      { swatchId: "walnut", accessoryColorId: "gold", imageUrl: "/assets/preset-bed-frame.webp" },
+      { swatchId: "walnut", accessoryColorId: "matte-black", imageUrl: "/assets/preset-bed-headboard.webp" },
+    ],
     createdAt: "2026-11-27T00:00:00.000Z",
   },
   {
@@ -70,6 +76,8 @@ let server;
 let browser;
 let page;
 let cliqAvailable = true;
+let seasonalTheme = "default";
+let winterSnowEnabled = false;
 
 async function waitForServer() {
   const deadline = Date.now() + 30_000;
@@ -100,7 +108,7 @@ before(async () => {
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/api/public/config")) {
-      await route.fulfill({ json: { backendReady: true, whatsappPhone: "962798857367", cliqInstructionsAr: cliqAvailable ? "تواصل مع الورشة لتأكيد الدفع." : "", cliqAlias: cliqAvailable ? "SUKNA" : "", cliqAvailable, heroImageUrl: null } });
+      await route.fulfill({ json: { backendReady: true, whatsappPhone: "962798857367", cliqInstructionsAr: cliqAvailable ? "تواصل مع الورشة لتأكيد الدفع." : "", cliqAlias: cliqAvailable ? "SUKNA" : "", cliqAvailable, heroImageUrl: null, seasonalTheme, winterSnowEnabled } });
       return;
     }
     if (url.pathname.endsWith("/api/showroom/summary")) {
@@ -137,6 +145,46 @@ test("storefront category shortcuts filter products and keep the page within mob
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   }
+});
+
+test("Latte and 18mm are defaults, and images switch with wood and handle colors", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(baseUrl);
+  await page.evaluate(() => localStorage.removeItem("sukna-showroom-preferences"));
+  await page.reload();
+  const productCard = page.getByTestId("card-product-shelf-bed");
+  await productCard.getByRole("button", { name: "خصص القطعة", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
+  await dialog.waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "لاتيه", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await dialog.getByRole("button", { name: "18 ملم", exact: true }).getAttribute("aria-pressed"), "true");
+  const mainPhoto = dialog.locator(".aspect-square img").first();
+  assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-headboard.webp"));
+
+  await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
+  assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-frame.webp"));
+  await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
+  assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-headboard.webp"));
+});
+
+test("seasonal theme is applied and winter snow respects screen and motion preferences", async () => {
+  seasonalTheme = "winter";
+  winterSnowEnabled = true;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(baseUrl);
+  const shell = page.locator(".storefront-shell");
+  assert.equal(await shell.getAttribute("data-season"), "winter");
+  assert.equal(await shell.getAttribute("data-snow"), "true");
+  const primary = await shell.evaluate((element) => getComputedStyle(element).getPropertyValue("--primary"));
+  assert.ok(primary.trim());
+  assert.equal(await shell.evaluate((element) => getComputedStyle(element, "::before").display), "none");
+  await page.setViewportSize({ width: 768, height: 900 });
+  assert.notEqual(await shell.evaluate((element) => getComputedStyle(element, "::before").display), "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await shell.evaluate((element) => getComputedStyle(element, "::before").display), "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  seasonalTheme = "default";
+  winterSnowEnabled = false;
 });
 
 test("product detail keeps fixed dimensions, accessory choice, and selected finish in cart", async () => {

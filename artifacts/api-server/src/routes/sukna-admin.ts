@@ -53,7 +53,7 @@ import {
   suknaSettings,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { hasUniqueAccessoryColors, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions, stages } from "../lib/sukna-catalog";
+import { hasUniqueAccessoryColors, hasValidVariantImages, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions, stages } from "../lib/sukna-catalog";
 import {
   approvedCatalogProducts,
   approvedDimensionRepairs,
@@ -123,6 +123,11 @@ function productResponse(
     stockQuantity: row.stockQuantity,
     featured: row.featured,
     swatches: swatches.map(({ id, nameAr, hex, finish }) => ({ id, nameAr, hex, finish })),
+    variantImages: row.variantImages.map((image) => ({
+      swatchId: image.swatchId,
+      accessoryColorId: image.accessoryColorId,
+      imageUrl: publicImageUrl(image.imagePath) ?? "",
+    })),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -613,8 +618,38 @@ router.post(
 
     const insertedProducts: Array<{ id: string; nameAr: string; imageCount: number }> = [];
     const updatedDimensions: Array<{ id: string; nameAr: string; standardDimensions: string }> = [];
+    const addedDefaultFinishProducts: Array<{ id: string; nameAr: string }> = [];
     const skippedDuringInsert: string[] = [];
     await db.transaction(async (tx) => {
+      const existingApprovedIds = [...new Set(existing.filter((row) => ids.includes(row.id)).map((row) => row.id))];
+      if (existingApprovedIds.length) {
+        const [defaultFinishProduct] = approvedCatalogProducts;
+        const latteSwatch = defaultFinishProduct?.swatches.find((swatch) => swatch.id === "latte");
+        if (latteSwatch) {
+          const [currentProducts, currentSwatches] = await Promise.all([
+            tx.select({ id: suknaProducts.id, nameAr: suknaProducts.nameAr })
+              .from(suknaProducts)
+              .where(inArray(suknaProducts.id, existingApprovedIds))
+              .for("update"),
+            tx.select({ productId: suknaProductSwatches.productId })
+              .from(suknaProductSwatches)
+              .where(and(
+                inArray(suknaProductSwatches.productId, existingApprovedIds),
+                eq(suknaProductSwatches.id, "latte"),
+              )),
+          ]);
+          const productsWithLatte = new Set(currentSwatches.map((swatch) => swatch.productId));
+          for (const product of currentProducts) {
+            if (productsWithLatte.has(product.id)) continue;
+            await tx.insert(suknaProductSwatches).values({
+              ...latteSwatch,
+              productId: product.id,
+              createdAt: new Date(),
+            }).onConflictDoNothing();
+            addedDefaultFinishProducts.push(product);
+          }
+        }
+      }
       for (const repair of dimensionRepairs) {
         const [current] = await tx.select({
           id: suknaProducts.id,
@@ -679,11 +714,13 @@ router.post(
     const result = TransferApprovedCatalogResponse.parse({
       insertedProducts,
       updatedDimensions,
+      addedDefaultFinishProducts,
       skippedProductIds: [...new Set([...skippedProductIds, ...skippedDuringInsert])],
     });
     req.log.info({
       insertedCount: result.insertedProducts.length,
       skippedCount: result.skippedProductIds.length,
+      addedDefaultFinishCount: result.addedDefaultFinishProducts.length,
     }, "Approved product catalog transferred");
     res.set("Cache-Control", "no-store").json(result);
   },
@@ -701,6 +738,19 @@ router.post("/admin/products", async (req, res): Promise<void> => {
   const safeImages = [...new Set((input.images ?? []).map((path) => safeImagePath(path)).filter((path): path is string => Boolean(path)))];
   const imageUrl = safeImagePath(input.imageUrl) ?? safeImages[0] ?? null;
   const images = [...new Set([...safeImages, ...(imageUrl ? [imageUrl] : [])])];
+  let variantImages: Array<{ swatchId: string; accessoryColorId: string | null; imagePath: string }>;
+  try {
+    variantImages = (input.variantImages ?? []).map((image) => {
+      const imagePath = safeImagePath(image.imageUrl);
+      if (!imagePath) throw new ShopError(400, "اختر صورة محفوظة لكل توليفة.");
+      return { swatchId: image.swatchId, accessoryColorId: image.accessoryColorId, imagePath };
+    });
+  } catch {
+    throw new ShopError(400, "اختر صورة محفوظة من معرض المنتج لكل توليفة.");
+  }
+  if (!hasValidVariantImages(variantImages, input.swatches.map((swatch) => swatch.id), input.accessoryColors.map((color) => color.id), images)) {
+    throw new ShopError(400, "تحقق من صور التوليفات: يجب أن ترتبط بلون خشب وأيادي موجودين وصورة ضمن المعرض.");
+  }
   const product = await db.transaction(async (tx) => {
     const [row] = await tx.insert(suknaProducts).values({
       id: productId,
@@ -714,6 +764,7 @@ router.post("/admin/products", async (req, res): Promise<void> => {
       standardDimensions: input.standardDimensions.trim(),
       woodTypeAr: input.woodTypeAr.trim(),
       accessoryColors: input.accessoryColors,
+      variantImages,
       thicknessMm: input.thicknessMm ?? null,
       thicknessOptionsMm: input.thicknessOptionsMm,
       available: input.available,
@@ -763,6 +814,24 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
     const nextImageUrl = update.imageUrl === undefined ? current.imageUrl : safeImagePath(update.imageUrl);
     const imageUrl = nextImageUrl ?? safeImages[0] ?? null;
     const images = [...new Set([...safeImages, ...(imageUrl ? [imageUrl] : [])])];
+    const accessoryColors = update.accessoryColors ?? current.accessoryColors;
+    let variantImages: Array<{ swatchId: string; accessoryColorId: string | null; imagePath: string }>;
+    try {
+      if (update.variantImages !== undefined) {
+        variantImages = update.variantImages.map((image) => {
+          const imagePath = safeImagePath(image.imageUrl);
+          if (!imagePath) throw new ShopError(400, "اختر صورة محفوظة لكل توليفة.");
+          return { swatchId: image.swatchId, accessoryColorId: image.accessoryColorId, imagePath };
+        });
+      } else {
+        variantImages = current.variantImages.map((image) => ({ ...image }));
+      }
+    } catch {
+      throw new ShopError(400, "اختر صورة محفوظة من معرض المنتج لكل توليفة.");
+    }
+    if (!hasValidVariantImages(variantImages, currentSwatches.map((swatch) => swatch.id), accessoryColors.map((color) => color.id), images)) {
+      throw new ShopError(400, "تحقق من صور التوليفات: يجب أن ترتبط بلون خشب وأيادي موجودين وصورة ضمن المعرض.");
+    }
     const [row] = await tx.update(suknaProducts).set({
       ...(update.slug !== undefined ? { slug: update.slug } : {}),
       ...(update.nameAr !== undefined ? { nameAr: update.nameAr.trim() } : {}),
@@ -774,6 +843,7 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
       ...(update.standardDimensions !== undefined ? { standardDimensions: update.standardDimensions.trim() } : {}),
       ...(update.woodTypeAr !== undefined ? { woodTypeAr: update.woodTypeAr.trim() } : {}),
       ...(update.accessoryColors !== undefined ? { accessoryColors: update.accessoryColors } : {}),
+      variantImages,
       ...(update.thicknessMm !== undefined ? { thicknessMm: update.thicknessMm } : {}),
       ...(update.thicknessOptionsMm !== undefined ? { thicknessOptionsMm: update.thicknessOptionsMm } : {}),
       ...(update.available !== undefined ? { available: update.available } : {}),
@@ -834,6 +904,8 @@ router.get("/admin/settings", async (_req, res): Promise<void> => {
     cliqInstructionsAr: settings.cliqInstructionsAr,
     deliveryLeadTimeAr: settings.deliveryLeadTimeAr,
     heroImageUrl: publicImageUrl(settings.heroImagePath),
+    seasonalTheme: settings.seasonalTheme,
+    winterSnowEnabled: settings.winterSnowEnabled,
   }));
 });
 
@@ -869,6 +941,8 @@ router.put("/admin/settings", async (req, res): Promise<void> => {
     cliqInstructionsAr: settings.cliqInstructionsAr,
     deliveryLeadTimeAr: settings.deliveryLeadTimeAr,
     heroImageUrl: publicImageUrl(settings.heroImagePath),
+    seasonalTheme: settings.seasonalTheme,
+    winterSnowEnabled: settings.winterSnowEnabled,
   }));
 });
 

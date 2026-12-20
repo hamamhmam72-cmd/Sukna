@@ -8,6 +8,7 @@
 import type { AccessoryColor } from './accessoryColor';
 import type { ProductCategory } from './productCategory';
 import type { ProductSwatch } from './productSwatch';
+import type { ProductVariantImage } from './productVariantImage';
 
 export interface ProductUpdate {
   /**
@@ -76,4 +77,6 @@ export interface ProductUpdate {
   featured?: boolean;
   /** @maxItems 20 */
   swatches?: ProductSwatch[];
+  /** @maxItems 80 */
+  variantImages?: ProductVariantImage[];
 }

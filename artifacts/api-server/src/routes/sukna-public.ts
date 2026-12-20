@@ -40,7 +40,7 @@ import {
   suknaUploads,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
+import { categories, defaultSettings, findVariantImage, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
 import { createUploadTarget, getObjectReadUrl, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
 import { logger } from "../lib/logger";
@@ -96,6 +96,11 @@ function mapProduct(
     stockQuantity: row.stockQuantity,
     featured: row.featured,
     swatches: swatches.map(({ id, nameAr, hex, finish }) => ({ id, nameAr, hex, finish })),
+    variantImages: row.variantImages.map((image) => ({
+      swatchId: image.swatchId,
+      accessoryColorId: image.accessoryColorId,
+      imageUrl: publicImageUrl(image.imagePath) ?? "",
+    })),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -177,6 +182,8 @@ router.get("/public/config", async (_req, res): Promise<void> => {
       cliqAvailable: isCliqConfigured(row.cliqAlias, row.cliqInstructionsAr),
       deliveryLeadTimeAr: row.deliveryLeadTimeAr,
       heroImageUrl: publicImageUrl(row.heroImagePath),
+       seasonalTheme: row.seasonalTheme,
+       winterSnowEnabled: row.winterSnowEnabled,
     }
     : defaultSettings;
   res.set("Cache-Control", "no-store").json(GetPublicConfigResponse.parse({
@@ -293,7 +300,7 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         const dimensions = parseStandardDimensions(product.standardDimensions);
         if (!dimensions) throw new ShopError(409, "أبعاد هذه القطعة الثابتة تحتاج إلى مراجعة من الإدارة.");
         const thicknessOptions = productThicknessOptions(product.thicknessOptionsMm, product.thicknessMm);
-        const thicknessMm = item.thicknessMm ?? product.thicknessMm;
+        const thicknessMm = item.thicknessMm ?? product.thicknessMm ?? 18;
         if (thicknessMm !== null && !thicknessOptions.includes(thicknessMm)) {
           throw new ShopError(400, "سماكة الخشب المختارة غير متاحة لهذه القطعة.");
         }
@@ -311,7 +318,7 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           notes: item.notes ?? "",
           quantity: item.quantity,
           priceJod: priceAfterDiscount(Number(product.basePriceJod), Number(product.discountPercent)),
-          imageUrl: product.imageUrl,
+          imageUrl: publicImageUrl(findVariantImage(product.variantImages, swatch.id, handleColor.id)) ?? publicImageUrl(product.imageUrl),
           woodTypeAr: product.woodTypeAr,
           thicknessMm,
         };

@@ -9,6 +9,8 @@ import {
 test("approved product transfer contains only the three requested products", () => {
   assert.deepEqual(approvedCatalogProducts[0].thicknessOptionsMm, [18, 25]);
   assert.ok(approvedCatalogProducts.every((product) => product.accessoryColors.length >= 1));
+  assert.ok(approvedCatalogProducts.every((product) =>
+    product.swatches.some((swatch) => swatch.id === "latte" && swatch.nameAr === "لاتيه")));
   assert.equal(approvedCatalogProducts.find((product) => product.id === "display-shelves").standardDimensions, "30 × 30 × 180");
   assert.deepEqual(
     approvedCatalogProducts.map(({ id, category, basePriceJod, imagePaths, swatches }) => ({
@@ -19,9 +21,9 @@ test("approved product transfer contains only the three requested products", () 
       swatchCount: swatches.length,
     })),
     [
-      { id: "shelf-bed", category: "beds", basePriceJod: 220, imageCount: 3, swatchCount: 14 },
-      { id: "shoe-cabinet", category: "shoe-cabinets", basePriceJod: 130, imageCount: 4, swatchCount: 14 },
-      { id: "display-shelves", category: "shelves", basePriceJod: 20, imageCount: 3, swatchCount: 14 },
+      { id: "shelf-bed", category: "beds", basePriceJod: 220, imageCount: 3, swatchCount: 15 },
+      { id: "shoe-cabinet", category: "shoe-cabinets", basePriceJod: 130, imageCount: 4, swatchCount: 15 },
+      { id: "display-shelves", category: "shelves", basePriceJod: 20, imageCount: 3, swatchCount: 15 },
     ],
   );
   assert.ok(approvedCatalogProducts.every((product) =>

@@ -36,7 +36,9 @@ export const GetPublicConfigResponse = zod.object({
   "cliqInstructionsAr": zod.string(),
   "cliqAvailable": zod.boolean(),
   "deliveryLeadTimeAr": zod.string(),
-  "heroImageUrl": zod.string().nullable()
+  "heroImageUrl": zod.string().nullable(),
+  "seasonalTheme": zod.enum(['default', 'winter', 'autumn', 'summer']),
+  "winterSnowEnabled": zod.boolean()
 })
 
 
@@ -80,6 +82,14 @@ export const listProductsResponseSwatchesItemNameArMax = 40;
 export const listProductsResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const listProductsResponseSwatchesItemFinishMax = 40;
 
+export const listProductsResponseVariantImagesItemSwatchIdMax = 40;
+
+export const listProductsResponseVariantImagesItemAccessoryColorIdMax = 40;
+
+export const listProductsResponseVariantImagesItemImageUrlMax = 300;
+
+export const listProductsResponseVariantImagesMax = 80;
+
 
 
 export const ListProductsResponseItem = zod.object({
@@ -111,6 +121,11 @@ export const ListProductsResponseItem = zod.object({
   "hex": zod.string().regex(listProductsResponseSwatchesItemHexRegExp),
   "finish": zod.string().max(listProductsResponseSwatchesItemFinishMax)
 })),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(listProductsResponseVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(listProductsResponseVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(listProductsResponseVariantImagesItemImageUrlMax)
+})).max(listProductsResponseVariantImagesMax),
   "createdAt": zod.coerce.date()
 })
 export const ListProductsResponse = zod.array(ListProductsResponseItem)
@@ -155,6 +170,14 @@ export const getProductResponseSwatchesItemNameArMax = 40;
 export const getProductResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const getProductResponseSwatchesItemFinishMax = 40;
 
+export const getProductResponseVariantImagesItemSwatchIdMax = 40;
+
+export const getProductResponseVariantImagesItemAccessoryColorIdMax = 40;
+
+export const getProductResponseVariantImagesItemImageUrlMax = 300;
+
+export const getProductResponseVariantImagesMax = 80;
+
 
 
 export const GetProductResponse = zod.object({
@@ -186,6 +209,11 @@ export const GetProductResponse = zod.object({
   "hex": zod.string().regex(getProductResponseSwatchesItemHexRegExp),
   "finish": zod.string().max(getProductResponseSwatchesItemFinishMax)
 })),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(getProductResponseVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(getProductResponseVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(getProductResponseVariantImagesItemImageUrlMax)
+})).max(getProductResponseVariantImagesMax),
   "createdAt": zod.coerce.date()
 })
 
@@ -220,6 +248,14 @@ export const getShowroomSummaryResponseFeaturedProductsItemSwatchesItemNameArMax
 
 export const getShowroomSummaryResponseFeaturedProductsItemSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const getShowroomSummaryResponseFeaturedProductsItemSwatchesItemFinishMax = 40;
+
+export const getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemSwatchIdMax = 40;
+
+export const getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemAccessoryColorIdMax = 40;
+
+export const getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemImageUrlMax = 300;
+
+export const getShowroomSummaryResponseFeaturedProductsItemVariantImagesMax = 80;
 
 
 
@@ -258,6 +294,11 @@ export const GetShowroomSummaryResponse = zod.object({
   "hex": zod.string().regex(getShowroomSummaryResponseFeaturedProductsItemSwatchesItemHexRegExp),
   "finish": zod.string().max(getShowroomSummaryResponseFeaturedProductsItemSwatchesItemFinishMax)
 })),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemImageUrlMax)
+})).max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesMax),
   "createdAt": zod.coerce.date()
 }))
 })
@@ -873,6 +914,14 @@ export const listAdminProductsResponseSwatchesItemNameArMax = 40;
 export const listAdminProductsResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const listAdminProductsResponseSwatchesItemFinishMax = 40;
 
+export const listAdminProductsResponseVariantImagesItemSwatchIdMax = 40;
+
+export const listAdminProductsResponseVariantImagesItemAccessoryColorIdMax = 40;
+
+export const listAdminProductsResponseVariantImagesItemImageUrlMax = 300;
+
+export const listAdminProductsResponseVariantImagesMax = 80;
+
 
 
 export const ListAdminProductsResponseItem = zod.object({
@@ -904,6 +953,11 @@ export const ListAdminProductsResponseItem = zod.object({
   "hex": zod.string().regex(listAdminProductsResponseSwatchesItemHexRegExp),
   "finish": zod.string().max(listAdminProductsResponseSwatchesItemFinishMax)
 })),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(listAdminProductsResponseVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(listAdminProductsResponseVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(listAdminProductsResponseVariantImagesItemImageUrlMax)
+})).max(listAdminProductsResponseVariantImagesMax),
   "createdAt": zod.coerce.date()
 })
 export const ListAdminProductsResponse = zod.array(ListAdminProductsResponseItem)
@@ -963,6 +1017,14 @@ export const createProductBodySwatchesItemFinishMax = 40;
 
 export const createProductBodySwatchesMax = 20;
 
+export const createProductBodyVariantImagesItemSwatchIdMax = 40;
+
+export const createProductBodyVariantImagesItemAccessoryColorIdMax = 40;
+
+export const createProductBodyVariantImagesItemImageUrlMax = 300;
+
+export const createProductBodyVariantImagesMax = 80;
+
 
 
 export const CreateProductBody = zod.object({
@@ -992,7 +1054,12 @@ export const CreateProductBody = zod.object({
   "nameAr": zod.string().min(1).max(createProductBodySwatchesItemNameArMax),
   "hex": zod.string().regex(createProductBodySwatchesItemHexRegExp),
   "finish": zod.string().max(createProductBodySwatchesItemFinishMax)
-})).max(createProductBodySwatchesMax)
+})).max(createProductBodySwatchesMax),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(createProductBodyVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(createProductBodyVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(createProductBodyVariantImagesItemImageUrlMax)
+})).max(createProductBodyVariantImagesMax).optional()
 })
 
 export const createProductResponseImagesItemMax = 300;
@@ -1022,6 +1089,14 @@ export const createProductResponseSwatchesItemNameArMax = 40;
 
 export const createProductResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createProductResponseSwatchesItemFinishMax = 40;
+
+export const createProductResponseVariantImagesItemSwatchIdMax = 40;
+
+export const createProductResponseVariantImagesItemAccessoryColorIdMax = 40;
+
+export const createProductResponseVariantImagesItemImageUrlMax = 300;
+
+export const createProductResponseVariantImagesMax = 80;
 
 
 
@@ -1054,6 +1129,11 @@ export const CreateProductResponse = zod.object({
   "hex": zod.string().regex(createProductResponseSwatchesItemHexRegExp),
   "finish": zod.string().max(createProductResponseSwatchesItemFinishMax)
 })),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(createProductResponseVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(createProductResponseVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(createProductResponseVariantImagesItemImageUrlMax)
+})).max(createProductResponseVariantImagesMax),
   "createdAt": zod.coerce.date()
 })
 
@@ -1120,6 +1200,14 @@ export const updateProductBodySwatchesItemFinishMax = 40;
 
 export const updateProductBodySwatchesMax = 20;
 
+export const updateProductBodyVariantImagesItemSwatchIdMax = 40;
+
+export const updateProductBodyVariantImagesItemAccessoryColorIdMax = 40;
+
+export const updateProductBodyVariantImagesItemImageUrlMax = 300;
+
+export const updateProductBodyVariantImagesMax = 80;
+
 
 
 export const UpdateProductBody = zod.object({
@@ -1149,7 +1237,12 @@ export const UpdateProductBody = zod.object({
   "nameAr": zod.string().min(1).max(updateProductBodySwatchesItemNameArMax),
   "hex": zod.string().regex(updateProductBodySwatchesItemHexRegExp),
   "finish": zod.string().max(updateProductBodySwatchesItemFinishMax)
-})).max(updateProductBodySwatchesMax).optional()
+})).max(updateProductBodySwatchesMax).optional(),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(updateProductBodyVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(updateProductBodyVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(updateProductBodyVariantImagesItemImageUrlMax)
+})).max(updateProductBodyVariantImagesMax).optional()
 })
 
 export const updateProductResponseImagesItemMax = 300;
@@ -1179,6 +1272,14 @@ export const updateProductResponseSwatchesItemNameArMax = 40;
 
 export const updateProductResponseSwatchesItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const updateProductResponseSwatchesItemFinishMax = 40;
+
+export const updateProductResponseVariantImagesItemSwatchIdMax = 40;
+
+export const updateProductResponseVariantImagesItemAccessoryColorIdMax = 40;
+
+export const updateProductResponseVariantImagesItemImageUrlMax = 300;
+
+export const updateProductResponseVariantImagesMax = 80;
 
 
 
@@ -1211,6 +1312,11 @@ export const UpdateProductResponse = zod.object({
   "hex": zod.string().regex(updateProductResponseSwatchesItemHexRegExp),
   "finish": zod.string().max(updateProductResponseSwatchesItemFinishMax)
 })),
+  "variantImages": zod.array(zod.object({
+  "swatchId": zod.string().min(1).max(updateProductResponseVariantImagesItemSwatchIdMax),
+  "accessoryColorId": zod.string().max(updateProductResponseVariantImagesItemAccessoryColorIdMax).nullable(),
+  "imageUrl": zod.string().min(1).max(updateProductResponseVariantImagesItemImageUrlMax)
+})).max(updateProductResponseVariantImagesMax),
   "createdAt": zod.coerce.date()
 })
 
@@ -1250,6 +1356,10 @@ export const TransferApprovedCatalogResponse = zod.object({
   "nameAr": zod.string(),
   "standardDimensions": zod.string()
 })),
+  "addedDefaultFinishProducts": zod.array(zod.object({
+  "id": zod.string(),
+  "nameAr": zod.string()
+})),
   "skippedProductIds": zod.array(zod.string())
 })
 
@@ -1269,7 +1379,9 @@ export const GetAdminSettingsResponse = zod.object({
   "cliqAlias": zod.string(),
   "cliqInstructionsAr": zod.string(),
   "deliveryLeadTimeAr": zod.string(),
-  "heroImageUrl": zod.string().nullable()
+  "heroImageUrl": zod.string().nullable(),
+  "seasonalTheme": zod.enum(['default', 'winter', 'autumn', 'summer']),
+  "winterSnowEnabled": zod.boolean()
 })
 
 
@@ -1296,7 +1408,9 @@ export const UpdateAdminSettingsBody = zod.object({
   "cliqAlias": zod.string().max(updateAdminSettingsBodyCliqAliasMax),
   "cliqInstructionsAr": zod.string().max(updateAdminSettingsBodyCliqInstructionsArMax),
   "deliveryLeadTimeAr": zod.string().max(updateAdminSettingsBodyDeliveryLeadTimeArMax),
-  "heroImageUrl": zod.string().max(updateAdminSettingsBodyHeroImageUrlMax).nullable()
+  "heroImageUrl": zod.string().max(updateAdminSettingsBodyHeroImageUrlMax).nullable(),
+  "seasonalTheme": zod.enum(['default', 'winter', 'autumn', 'summer']),
+  "winterSnowEnabled": zod.boolean()
 })
 
 export const updateAdminSettingsResponseWhatsappPhoneMin = 8;
@@ -1311,7 +1425,9 @@ export const UpdateAdminSettingsResponse = zod.object({
   "cliqAlias": zod.string(),
   "cliqInstructionsAr": zod.string(),
   "deliveryLeadTimeAr": zod.string(),
-  "heroImageUrl": zod.string().nullable()
+  "heroImageUrl": zod.string().nullable(),
+  "seasonalTheme": zod.enum(['default', 'winter', 'autumn', 'summer']),
+  "winterSnowEnabled": zod.boolean()
 })
 
 

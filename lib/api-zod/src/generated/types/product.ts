@@ -8,6 +8,7 @@
 import type { AccessoryColor } from './accessoryColor';
 import type { ProductCategory } from './productCategory';
 import type { ProductSwatch } from './productSwatch';
+import type { ProductVariantImage } from './productVariantImage';
 
 export interface Product {
   id: string;
@@ -51,5 +52,7 @@ export interface Product {
   stockQuantity: number | null;
   featured: boolean;
   swatches: ProductSwatch[];
+  /** @maxItems 80 */
+  variantImages: ProductVariantImage[];
   createdAt: Date;
 }

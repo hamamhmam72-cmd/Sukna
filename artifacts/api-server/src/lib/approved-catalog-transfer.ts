@@ -22,6 +22,7 @@ export type ApprovedCatalogProduct = {
 };
 
 const approvedSwatches: readonly ApprovedCatalogSwatch[] = [
+  { id: "latte", nameAr: "لاتيه", hex: "#C9B59A", finish: "مطفي" },
   { id: "smoked", nameAr: "البني المحروق", hex: "#3B281C", finish: "smoked" },
   { id: "black", nameAr: "الأسود", hex: "#191919", finish: "wood" },
   { id: "white", nameAr: "الأبيض", hex: "#F4F2EC", finish: "lacquer" },

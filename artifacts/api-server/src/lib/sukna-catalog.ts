@@ -36,7 +36,43 @@ export const defaultSettings = {
   cliqInstructionsAr: "لم تضبط الورشة اسم كليك بعد. لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.",
   deliveryLeadTimeAr: "تؤكد الورشة مدة التجهيز عند استلام الطلب.",
   heroImageUrl: null,
+  seasonalTheme: "default" as const,
+  winterSnowEnabled: false,
 };
+
+export function findVariantImage<T extends {
+  swatchId: string;
+  accessoryColorId: string | null;
+  imagePath: string;
+}>(
+  images: readonly T[],
+  swatchId: string,
+  accessoryColorId: string,
+): string | null {
+  return images.find((image) => image.swatchId === swatchId && image.accessoryColorId === accessoryColorId)?.imagePath
+    ?? images.find((image) => image.swatchId === swatchId && image.accessoryColorId === null)?.imagePath
+    ?? null;
+}
+
+export function hasValidVariantImages(
+  images: readonly { swatchId: string; accessoryColorId: string | null; imagePath: string }[],
+  swatchIds: readonly string[],
+  accessoryColorIds: readonly string[],
+  imagePaths: readonly string[],
+): boolean {
+  const combinations = new Set<string>();
+  for (const image of images) {
+    const combination = `${image.swatchId}:${image.accessoryColorId ?? "*"}`;
+    if (
+      !swatchIds.includes(image.swatchId)
+      || (image.accessoryColorId !== null && !accessoryColorIds.includes(image.accessoryColorId))
+      || !imagePaths.includes(image.imagePath)
+      || combinations.has(combination)
+    ) return false;
+    combinations.add(combination);
+  }
+  return images.length <= 80;
+}
 
 export function isCliqConfigured(alias: string | null | undefined, instructions: string | null | undefined): boolean {
   return Boolean(alias?.trim() && instructions?.trim());

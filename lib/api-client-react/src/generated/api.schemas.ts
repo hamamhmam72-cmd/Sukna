@@ -46,6 +46,24 @@ export interface ProductSwatch {
   finish: string;
 }
 
+export interface ProductVariantImage {
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  swatchId: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  accessoryColorId: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  imageUrl: string;
+}
+
 export interface AccessoryColor {
   /**
      * @minLength 1
@@ -104,6 +122,8 @@ export interface Product {
   stockQuantity: number | null;
   featured: boolean;
   swatches: ProductSwatch[];
+  /** @maxItems 80 */
+  variantImages: ProductVariantImage[];
   createdAt: string;
 }
 
@@ -174,6 +194,8 @@ export interface ProductInput {
   featured: boolean;
   /** @maxItems 20 */
   swatches: ProductSwatch[];
+  /** @maxItems 80 */
+  variantImages?: ProductVariantImage[];
 }
 
 export interface ApprovedCatalogTransferInput {
@@ -193,9 +215,15 @@ export type ApprovedCatalogTransferResultUpdatedDimensionsItem = {
   standardDimensions: string;
 };
 
+export type ApprovedCatalogTransferResultAddedDefaultFinishProductsItem = {
+  id: string;
+  nameAr: string;
+};
+
 export interface ApprovedCatalogTransferResult {
   insertedProducts: ApprovedCatalogTransferProduct[];
   updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
+  addedDefaultFinishProducts: ApprovedCatalogTransferResultAddedDefaultFinishProductsItem[];
   skippedProductIds: string[];
 }
 
@@ -266,6 +294,8 @@ export interface ProductUpdate {
   featured?: boolean;
   /** @maxItems 20 */
   swatches?: ProductSwatch[];
+  /** @maxItems 80 */
+  variantImages?: ProductVariantImage[];
 }
 
 export type ShowroomSummaryCategoryCountsItem = {
@@ -520,6 +550,16 @@ export interface CompleteUploadResult {
   objectPath: string;
 }
 
+export type SeasonalTheme = typeof SeasonalTheme[keyof typeof SeasonalTheme];
+
+
+export const SeasonalTheme = {
+  default: 'default',
+  winter: 'winter',
+  autumn: 'autumn',
+  summer: 'summer',
+} as const;
+
 export interface PublicConfig {
   /**
      * @minLength 8
@@ -536,6 +576,8 @@ export interface PublicConfig {
   deliveryLeadTimeAr: string;
   /** @nullable */
   heroImageUrl: string | null;
+  seasonalTheme: SeasonalTheme;
+  winterSnowEnabled: boolean;
 }
 
 export interface AdminLoginInput {
@@ -660,6 +702,8 @@ export interface ShopSettings {
   deliveryLeadTimeAr: string;
   /** @nullable */
   heroImageUrl: string | null;
+  seasonalTheme: SeasonalTheme;
+  winterSnowEnabled: boolean;
 }
 
 export interface ShopSettingsInput {
@@ -680,6 +724,8 @@ export interface ShopSettingsInput {
      * @nullable
      */
   heroImageUrl: string | null;
+  seasonalTheme: SeasonalTheme;
+  winterSnowEnabled: boolean;
 }
 
 export interface OrderCycleStageCount {

@@ -41,6 +41,7 @@ export function saveShowroomFinish(hex: string) {
 }
 
 export const FINISHES: Finish[] = [
+  { id: 'latte', nameAr: 'لاتيه', hex: '#C9B59A' },
   { id: 'burnt-brown', nameAr: 'البني المحروق', hex: '#3B281C' },
   { id: 'black', nameAr: 'الأسود', hex: '#191919' },
   { id: 'white', nameAr: 'الأبيض', hex: '#F4F2EC' },
@@ -59,4 +60,4 @@ export const FINISHES: Finish[] = [
 
 export const findFinish = (hex?: string) =>
   FINISHES.find((f) => f.hex.toLowerCase() === hex?.toLowerCase()) ??
-  (hex && /^#[0-9a-f]{6}$/i.test(hex) ? { id: 'custom', nameAr: 'لون مخصص', hex } : FINISHES[2]);
+  (hex && /^#[0-9a-f]{6}$/i.test(hex) ? { id: 'custom', nameAr: 'لون مخصص', hex } : FINISHES[0]);

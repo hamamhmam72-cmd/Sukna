@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultSettings, hasUniqueAccessoryColors, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions } from "./sukna-catalog.ts";
+import { defaultSettings, findVariantImage, hasUniqueAccessoryColors, hasValidVariantImages, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions } from "./sukna-catalog.ts";
 
 test("store WhatsApp defaults to the Sukna store number", () => {
   assert.equal(defaultSettings.whatsappPhone, "962798857367");
@@ -21,6 +21,25 @@ test("standard carpentry thickness choices are included and sorted", () => {
   assert.deepEqual(productThicknessOptions([18], 18), [18, 25]);
   assert.deepEqual(productThicknessOptions([25, 12, 25], null), [12, 18, 25]);
   assert.deepEqual(productThicknessOptions([], null), [18, 25]);
+});
+
+test("variant images prefer exact wood-and-handle matches, then wood-only matches", () => {
+  const mappings = [
+    { swatchId: "latte", accessoryColorId: null, imagePath: "/assets/latte.webp" },
+    { swatchId: "latte", accessoryColorId: "silver", imagePath: "/assets/latte-silver.webp" },
+  ];
+  assert.equal(findVariantImage(mappings, "latte", "silver"), "/assets/latte-silver.webp");
+  assert.equal(findVariantImage(mappings, "latte", "gold"), "/assets/latte.webp");
+  assert.equal(findVariantImage(mappings, "white", "silver"), null);
+});
+
+test("variant image mappings must reference existing options and gallery assets", () => {
+  const valid = [{ swatchId: "latte", accessoryColorId: "gold", imagePath: "/assets/latte-gold.webp" }];
+  assert.equal(hasValidVariantImages(valid, ["latte"], ["gold"], ["/assets/latte-gold.webp"]), true);
+  assert.equal(hasValidVariantImages(valid, ["white"], ["gold"], ["/assets/latte-gold.webp"]), false);
+  assert.equal(hasValidVariantImages(valid, ["latte"], ["silver"], ["/assets/latte-gold.webp"]), false);
+  assert.equal(hasValidVariantImages(valid, ["latte"], ["gold"], []), false);
+  assert.equal(hasValidVariantImages([...valid, ...valid], ["latte"], ["gold"], ["/assets/latte-gold.webp"]), false);
 });
 
 test("fixed product dimensions parse three positive centimeter values and reject custom text", () => {

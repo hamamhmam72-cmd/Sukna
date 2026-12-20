@@ -643,6 +643,21 @@ components:
           type: string
           maxLength: 40
       required: [id, nameAr, hex, finish]
+    ProductVariantImage:
+      type: object
+      properties:
+        swatchId:
+          type: string
+          minLength: 1
+          maxLength: 40
+        accessoryColorId:
+          type: ["string", "null"]
+          maxLength: 40
+        imageUrl:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required: [swatchId, accessoryColorId, imageUrl]
     AccessoryColor:
       type: object
       properties:
@@ -719,6 +734,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProductSwatch"
+        variantImages:
+          type: array
+          maxItems: 80
+          items:
+            $ref: "#/components/schemas/ProductVariantImage"
         createdAt:
           type: string
           format: date-time
@@ -742,6 +762,7 @@ components:
         - stockQuantity
         - featured
         - swatches
+        - variantImages
         - createdAt
     ProductInput:
       type: object
@@ -815,6 +836,11 @@ components:
           maxItems: 20
           items:
             $ref: "#/components/schemas/ProductSwatch"
+        variantImages:
+          type: array
+          maxItems: 80
+          items:
+            $ref: "#/components/schemas/ProductVariantImage"
       required:
         - slug
         - nameAr
@@ -868,11 +894,21 @@ components:
               standardDimensions:
                 type: string
             required: [id, nameAr, standardDimensions]
+        addedDefaultFinishProducts:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nameAr:
+                type: string
+            required: [id, nameAr]
         skippedProductIds:
           type: array
           items:
             type: string
-      required: [insertedProducts, updatedDimensions, skippedProductIds]
+      required: [insertedProducts, updatedDimensions, addedDefaultFinishProducts, skippedProductIds]
     ProductUpdate:
       type: object
       properties:
@@ -945,6 +981,11 @@ components:
           maxItems: 20
           items:
             $ref: "#/components/schemas/ProductSwatch"
+        variantImages:
+          type: array
+          maxItems: 80
+          items:
+            $ref: "#/components/schemas/ProductVariantImage"
     ShowroomSummary:
       type: object
       properties:
@@ -1225,7 +1266,11 @@ components:
           type: string
         heroImageUrl:
           type: ["string", "null"]
-      required: [whatsappPhone, backendReady, catalogPreview, setupMessage, cliqAlias, cliqInstructionsAr, cliqAvailable, deliveryLeadTimeAr, heroImageUrl]
+        seasonalTheme:
+          $ref: "#/components/schemas/SeasonalTheme"
+        winterSnowEnabled:
+          type: boolean
+      required: [whatsappPhone, backendReady, catalogPreview, setupMessage, cliqAlias, cliqInstructionsAr, cliqAvailable, deliveryLeadTimeAr, heroImageUrl, seasonalTheme, winterSnowEnabled]
     AdminLoginInput:
       type: object
       properties:
@@ -1397,7 +1442,11 @@ components:
           type: string
         heroImageUrl:
           type: ["string", "null"]
-      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr, heroImageUrl]
+        seasonalTheme:
+          $ref: "#/components/schemas/SeasonalTheme"
+        winterSnowEnabled:
+          type: boolean
+      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr, heroImageUrl, seasonalTheme, winterSnowEnabled]
     ShopSettingsInput:
       type: object
       properties:
@@ -1418,7 +1467,14 @@ components:
         heroImageUrl:
           type: ["string", "null"]
           maxLength: 300
-      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr, heroImageUrl]
+        seasonalTheme:
+          $ref: "#/components/schemas/SeasonalTheme"
+        winterSnowEnabled:
+          type: boolean
+      required: [whatsappPhone, cliqAlias, cliqInstructionsAr, deliveryLeadTimeAr, heroImageUrl, seasonalTheme, winterSnowEnabled]
+    SeasonalTheme:
+      type: string
+      enum: [default, winter, autumn, summer]
     OrderCycleStageCount:
       type: object
       properties:
