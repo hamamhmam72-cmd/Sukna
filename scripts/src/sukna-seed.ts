@@ -51,13 +51,13 @@ const sampleSwatches: SeedSwatch[] = ([
 
 const stages = ["received", "design", "carpentry", "finishing", "ready", "delivered"] as const;
 const stageLabels = [
-  "تم استلام الطلب", "مراجعة القياسات والتصميم", "مرحلة القص والنجارة",
+  "تم استلام الطلب", "مراجعة المواصفات والتصميم", "مرحلة القص والنجارة",
   "الدهان والتشطيب", "جاهز للتوصيل والتركيب", "تم التسليم",
 ];
 const defaultSettings = {
   cliqAlias: "",
   cliqInstructionsAr: "لم تضبط الورشة اسم كليك بعد. لا تحول أي مبلغ قبل تأكيد بيانات الدفع من الورشة.",
-  deliveryLeadTimeAr: "تحدد مدة التجهيز بعد مراجعة القياسات والتصميم.",
+  deliveryLeadTimeAr: "تُجهز القطع وفق المواصفات الثابتة المعروضة.",
 };
 const sampleProducts: SeedProduct[] = ([
   { id: "shelf-bed", slug: "shelf-bed", nameAr: "سرير سكنى بالرفوف", category: "beds", basePriceJod: 220, standardDimensions: "200 × 120 × 110", imageUrl: "/objects/uploads/242c23f3-c5e7-4c31-bc20-91f600572fc6", images: ["/objects/uploads/242c23f3-c5e7-4c31-bc20-91f600572fc6", "/objects/uploads/9b7fe7c9-efa3-4f29-a2e1-9e3d36f922c2", "/objects/uploads/4929ad17-8424-44cf-9649-610656336653"], descriptionAr: "سرير عملي بلوح خلفي ورفوف مدمجة، بأبعاد وسعر ثابتين." },
@@ -69,9 +69,9 @@ const sampleProducts: SeedProduct[] = ([
 ] as const).map((product) => ({
   ...product,
   images: [...product.images],
-  woodTypeAr: "MDF مغلف — يؤكد نوع الخشب قبل التنفيذ",
+  woodTypeAr: "MDF مغلف",
   thicknessMm: 18,
-  thicknessOptionsMm: [18, 25],
+  thicknessOptionsMm: [18],
   available: true,
   visible: true,
   discountPercent: 0,

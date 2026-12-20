@@ -711,14 +711,15 @@ components:
           items:
             $ref: "#/components/schemas/AccessoryColor"
         thicknessMm:
-          type: ["number", "null"]
+          type: integer
+          enum: [18]
         thicknessOptionsMm:
           type: array
-          maxItems: 10
+          minItems: 1
+          maxItems: 1
           items:
             type: integer
-            minimum: 1
-            maximum: 100
+            enum: [18]
         available:
           type: boolean
         visible:
@@ -811,15 +812,14 @@ components:
             $ref: "#/components/schemas/AccessoryColor"
         thicknessMm:
           type: ["number", "null"]
-          minimum: 1
-          maximum: 100
+          enum: [18, null]
         thicknessOptionsMm:
           type: array
-          maxItems: 10
+          minItems: 1
+          maxItems: 1
           items:
             type: integer
-            minimum: 1
-            maximum: 100
+            enum: [18]
         available:
           type: boolean
         visible:
@@ -916,11 +916,17 @@ components:
                 type: integer
                 minimum: 0
             required: [id, nameAr, addedImageCount]
+        normalizedThicknessProducts:
+          type: integer
+          minimum: 0
+        normalizedOrderItems:
+          type: integer
+          minimum: 0
         skippedProductIds:
           type: array
           items:
             type: string
-      required: [insertedProducts, updatedDimensions, addedDefaultFinishProducts, updatedMediaProducts, skippedProductIds]
+      required: [insertedProducts, updatedDimensions, addedDefaultFinishProducts, updatedMediaProducts, normalizedThicknessProducts, normalizedOrderItems, skippedProductIds]
     ProductUpdate:
       type: object
       properties:
@@ -969,15 +975,14 @@ components:
             $ref: "#/components/schemas/AccessoryColor"
         thicknessMm:
           type: ["number", "null"]
-          minimum: 1
-          maximum: 100
+          enum: [18, null]
         thicknessOptionsMm:
           type: array
-          maxItems: 10
+          minItems: 1
+          maxItems: 1
           items:
             type: integer
-            minimum: 1
-            maximum: 100
+            enum: [18]
         available:
           type: boolean
         visible:
@@ -1037,8 +1042,7 @@ components:
           maxLength: 40
         thicknessMm:
           type: ["integer", "null"]
-          minimum: 1
-          maximum: 100
+          enum: [18, null]
         notes:
           type: string
           maxLength: 1000
@@ -1124,31 +1128,20 @@ components:
                   heightCm:
                     type: number
                 required: [lengthCm, widthCm, heightCm]
-              roomDimensions:
-                type: ["object", "null"]
-                properties:
-                  lengthCm:
-                    type: number
-                  widthCm:
-                    type: number
-                  heightCm:
-                    type: number
-                required: [lengthCm, widthCm, heightCm]
-              roomPhotoUrl:
-                type: ["string", "null"]
               notes:
                 type: string
               woodTypeAr:
                 type: string
               thicknessMm:
-                type: ["integer", "null"]
+                type: integer
+                enum: [18]
               priceJod:
                 type: number
               quantity:
                 type: integer
               imageUrl:
                 type: ["string", "null"]
-            required: [productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensions, roomDimensions, roomPhotoUrl, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
+            required: [productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensions, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
         orderId:
           type: string
         status:
@@ -1162,18 +1155,6 @@ components:
           enum: [cash, cliq]
         cliqReference:
           type: ["string", "null"]
-        roomDimensions:
-          type: ["object", "null"]
-          properties:
-            lengthCm:
-              type: number
-            widthCm:
-              type: number
-            heightCm:
-              type: number
-          required: [lengthCm, widthCm, heightCm]
-        roomPhotoUrl:
-          type: ["string", "null"]
         notes:
           type: ["string", "null"]
         grandTotalJod:
@@ -1181,7 +1162,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [orderId, status, fullName, phone, paymentMethod, cliqReference, roomDimensions, roomPhotoUrl, notes, grandTotalJod, createdAt, items]
+      required: [orderId, status, fullName, phone, paymentMethod, cliqReference, notes, grandTotalJod, createdAt, items]
     OrderStage:
       type: string
       enum: [received, design, carpentry, finishing, ready, delivered]
@@ -1343,17 +1324,6 @@ components:
           type: ["string", "null"]
         receiptPath:
           type: ["string", "null"]
-        roomPhotoPath:
-          type: ["string", "null"]
-        roomDimensions:
-          type: ["object", "null"]
-          properties:
-            lengthCm:
-              type: number
-            widthCm:
-              type: number
-            heightCm:
-              type: number
         notes:
           type: ["string", "null"]
         items:
@@ -1385,18 +1355,6 @@ components:
                   heightCm:
                     type: number
                 required: [lengthCm, widthCm, heightCm]
-              roomDimensions:
-                type: ["object", "null"]
-                properties:
-                  lengthCm:
-                    type: number
-                  widthCm:
-                    type: number
-                  heightCm:
-                    type: number
-                required: [lengthCm, widthCm, heightCm]
-              roomPhotoPath:
-                type: ["string", "null"]
               notes:
                 type: string
               priceJod:
@@ -1408,8 +1366,9 @@ components:
               woodTypeAr:
                 type: string
               thicknessMm:
-                type: ["number", "null"]
-            required: [productId, productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensionsText, dimensions, roomDimensions, roomPhotoPath, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
+                type: integer
+                enum: [18]
+            required: [productId, productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensionsText, dimensions, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
         grandTotalJod:
           type: number
         stage:
@@ -1425,8 +1384,6 @@ components:
         - paymentMethod
         - cliqReference
         - receiptPath
-        - roomPhotoPath
-        - roomDimensions
         - notes
         - items
         - grandTotalJod

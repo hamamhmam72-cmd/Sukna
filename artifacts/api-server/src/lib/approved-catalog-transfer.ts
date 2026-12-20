@@ -47,7 +47,7 @@ const approvedSwatches: readonly ApprovedCatalogSwatch[] = [
 ];
 
 const uploadedImage = (id: string) => `/objects/uploads/${id}`;
-const standardThicknessOptionsMm = [18, 25] as const;
+const standardThicknessOptionsMm = [18] as const;
 const approvedAccessoryColors = [
   { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
   { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },

@@ -19,13 +19,10 @@ export function hasUniqueAccessoryColors(colors: readonly { id: string }[]): boo
   return colors.length >= 1 && colors.length <= 8 && new Set(colors.map((color) => color.id)).size === colors.length;
 }
 export function productThicknessOptions(
-  configured: readonly number[] | null | undefined,
-  defaultThickness: number | null | undefined,
+  _configured: readonly number[] | null | undefined,
+  _defaultThickness: number | null | undefined,
 ): number[] {
-  const existing = configured?.length ? configured : defaultThickness ? [defaultThickness] : [];
-  return [...new Set([...existing, 18, 25])]
-    .filter((value) => Number.isInteger(value) && value > 0 && value <= 100)
-    .sort((a, b) => a - b);
+  return [18];
 }
 export function priceAfterDiscount(basePriceJod: number, discountPercent = 0): number {
   return Math.round(basePriceJod * (1 - discountPercent / 100) * 100) / 100;

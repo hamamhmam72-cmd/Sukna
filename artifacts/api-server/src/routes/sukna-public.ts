@@ -41,9 +41,8 @@ import {
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
 import { categories, defaultSettings, findVariantImage, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
-import { createUploadTarget, getObjectReadUrl, inspectStoredObject } from "../lib/app-storage";
+import { createUploadTarget, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
-import { logger } from "../lib/logger";
 import { mapOrderConfirmation } from "../lib/order-confirmation";
 import { recoverOrderConfirmation } from "../lib/order-idempotency";
 import {
@@ -102,7 +101,7 @@ function mapProduct(
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
     accessoryColors: defaults.accessoryColors,
-    thicknessMm: row.thicknessMm,
+    thicknessMm: 18,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
     visible: row.visible,
@@ -157,23 +156,7 @@ async function orderConfirmation(orderId: string) {
     .from(suknaOrderItems)
     .where(eq(suknaOrderItems.orderId, order.id))
     .orderBy(asc(suknaOrderItems.id));
-  const photoPaths = [...new Set([order.roomPhotoPath, ...lineItems.map((item) => item.roomPhotoPath)]
-    .filter((path): path is string => Boolean(path)))];
-  const signedPhotos = new Map<string, string | null>();
-  await Promise.all(photoPaths.map(async (path) => {
-    try {
-      signedPhotos.set(path, await getObjectReadUrl(path, 24 * 60 * 60));
-    } catch (error) {
-      logger.warn({ errorType: error instanceof Error ? error.name : "UnknownError" }, "Temporary room photo link could not be generated");
-      signedPhotos.set(path, null);
-    }
-  }));
-  return CreateOrderResponse.parse(mapOrderConfirmation(
-    order,
-    lineItems,
-    publicImageUrl,
-    (path) => path ? signedPhotos.get(path) ?? null : null,
-  ));
+  return CreateOrderResponse.parse(mapOrderConfirmation(order, lineItems, publicImageUrl));
 }
 
 async function confirmationForAttempt(checkoutAttemptKey: string) {
@@ -334,8 +317,6 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           handleColorHex: handleColor.hex,
           dimensionsText: `${dimensions.lengthCm} × ${dimensions.widthCm} × ${dimensions.heightCm} سم`,
           dimensions,
-          roomDimensions: null,
-          roomPhotoPath: null,
           notes: item.notes ?? "",
           quantity: item.quantity,
           priceJod: priceAfterDiscount(Number(product.basePriceJod), Number(product.discountPercent)),
@@ -360,8 +341,6 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         paymentMethod: input.paymentMethod,
         cliqReference: input.cliqReference?.trim() || null,
         receiptPath: input.receiptPath ?? null,
-        roomPhotoPath: null,
-        roomDimensions: null,
         notes: input.notes?.trim() || null,
         grandTotalJod: total.toFixed(2),
         stage: "received",

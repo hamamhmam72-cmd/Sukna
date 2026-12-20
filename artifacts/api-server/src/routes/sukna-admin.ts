@@ -8,6 +8,7 @@ import {
   inArray,
   isNull,
   lt,
+  ne,
   or,
 } from "drizzle-orm";
 import { Router, type IRouter, type Request } from "express";
@@ -118,7 +119,7 @@ function productResponse(
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
     accessoryColors: row.accessoryColors,
-    thicknessMm: row.thicknessMm,
+    thicknessMm: 18,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
     visible: row.visible,
@@ -175,8 +176,6 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
     paymentMethod: order.paymentMethod,
     cliqReference: order.cliqReference,
     receiptPath: privateFileUrl(order.receiptPath),
-    roomPhotoPath: privateFileUrl(order.roomPhotoPath),
-    roomDimensions: order.roomDimensions,
     notes: order.notes,
     items: (itemsByOrder.get(order.id) ?? []).map((item) => ({
       productId: item.productId,
@@ -187,14 +186,12 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
       handleColorHex: item.handleColorHex ?? null,
       dimensionsText: item.dimensionsText,
       dimensions: item.dimensions,
-      roomDimensions: item.roomDimensions,
-      roomPhotoPath: privateFileUrl(item.roomPhotoPath),
       notes: item.notes,
       priceJod: Number(item.priceJod),
       quantity: item.quantity,
       imageUrl: publicImageUrl(item.imageUrl),
       woodTypeAr: item.woodTypeAr,
-      thicknessMm: item.thicknessMm,
+      thicknessMm: 18,
     })),
     grandTotalJod: Number(order.grandTotalJod),
     stage: order.stage,
@@ -623,6 +620,8 @@ router.post(
     const updatedDimensions: Array<{ id: string; nameAr: string; standardDimensions: string }> = [];
     const addedDefaultFinishProducts: Array<{ id: string; nameAr: string }> = [];
     const updatedMediaProducts: Array<{ id: string; nameAr: string; addedImageCount: number }> = [];
+    let normalizedThicknessProducts = 0;
+    let normalizedOrderItems = 0;
     const skippedDuringInsert: string[] = [];
     await db.transaction(async (tx) => {
       const existingApprovedIds = [...new Set(existing.filter((row) => ids.includes(row.id)).map((row) => row.id))];
@@ -756,13 +755,39 @@ router.post(
           imageCount: product.imagePaths.length,
         });
       }
+
+      const storedProducts = await tx.select({
+        id: suknaProducts.id,
+        thicknessMm: suknaProducts.thicknessMm,
+        thicknessOptionsMm: suknaProducts.thicknessOptionsMm,
+      }).from(suknaProducts);
+      for (const product of storedProducts) {
+        const isNormalized = product.thicknessMm === 18
+          && product.thicknessOptionsMm.length === 1
+          && product.thicknessOptionsMm[0] === 18;
+        if (isNormalized) continue;
+        await tx.update(suknaProducts).set({
+          thicknessMm: 18,
+          thicknessOptionsMm: [18],
+          updatedAt: new Date(),
+        }).where(eq(suknaProducts.id, product.id));
+        normalizedThicknessProducts += 1;
+      }
+
+      const normalizedItems = await tx.update(suknaOrderItems)
+        .set({ thicknessMm: 18 })
+        .where(or(isNull(suknaOrderItems.thicknessMm), ne(suknaOrderItems.thicknessMm, 18)))
+        .returning({ id: suknaOrderItems.id });
+      normalizedOrderItems = normalizedItems.length;
     });
 
     const result = TransferApprovedCatalogResponse.parse({
       insertedProducts,
       updatedDimensions,
       addedDefaultFinishProducts,
-        updatedMediaProducts,
+      updatedMediaProducts,
+      normalizedThicknessProducts,
+      normalizedOrderItems,
       skippedProductIds: [...new Set([...skippedProductIds, ...skippedDuringInsert])],
     });
     req.log.info({
@@ -770,6 +795,8 @@ router.post(
       skippedCount: result.skippedProductIds.length,
       addedDefaultFinishCount: result.addedDefaultFinishProducts.length,
       updatedMediaCount: result.updatedMediaProducts.length,
+      normalizedThicknessProducts: result.normalizedThicknessProducts,
+      normalizedOrderItems: result.normalizedOrderItems,
     }, "Approved product catalog transferred");
     res.set("Cache-Control", "no-store").json(result);
   },
@@ -814,8 +841,8 @@ router.post("/admin/products", async (req, res): Promise<void> => {
       woodTypeAr: input.woodTypeAr.trim(),
       accessoryColors: input.accessoryColors,
       variantImages,
-      thicknessMm: input.thicknessMm ?? null,
-      thicknessOptionsMm: input.thicknessOptionsMm,
+      thicknessMm: 18,
+      thicknessOptionsMm: [18],
       available: input.available,
       visible: input.visible,
       stockQuantity: input.stockQuantity,
@@ -893,8 +920,8 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
       ...(update.woodTypeAr !== undefined ? { woodTypeAr: update.woodTypeAr.trim() } : {}),
       ...(update.accessoryColors !== undefined ? { accessoryColors: update.accessoryColors } : {}),
       variantImages,
-      ...(update.thicknessMm !== undefined ? { thicknessMm: update.thicknessMm } : {}),
-      ...(update.thicknessOptionsMm !== undefined ? { thicknessOptionsMm: update.thicknessOptionsMm } : {}),
+      thicknessMm: 18,
+      thicknessOptionsMm: [18],
       ...(update.available !== undefined ? { available: update.available } : {}),
       ...(update.visible !== undefined ? { visible: update.visible } : {}),
       ...(update.stockQuantity !== undefined ? { stockQuantity: update.stockQuantity } : {}),
