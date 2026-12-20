@@ -8,10 +8,10 @@
 
 export interface ProductVariantImage {
   /**
-     * @minLength 1
      * @maxLength 40
+     * @nullable
      */
-  swatchId: string;
+  swatchId: string | null;
   /**
      * @maxLength 40
      * @nullable

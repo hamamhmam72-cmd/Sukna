@@ -122,7 +122,7 @@ export const ListProductsResponseItem = zod.object({
   "finish": zod.string().max(listProductsResponseSwatchesItemFinishMax)
 })),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(listProductsResponseVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(listProductsResponseVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(listProductsResponseVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(listProductsResponseVariantImagesItemImageUrlMax)
 })).max(listProductsResponseVariantImagesMax),
@@ -210,7 +210,7 @@ export const GetProductResponse = zod.object({
   "finish": zod.string().max(getProductResponseSwatchesItemFinishMax)
 })),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(getProductResponseVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(getProductResponseVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(getProductResponseVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(getProductResponseVariantImagesItemImageUrlMax)
 })).max(getProductResponseVariantImagesMax),
@@ -295,7 +295,7 @@ export const GetShowroomSummaryResponse = zod.object({
   "finish": zod.string().max(getShowroomSummaryResponseFeaturedProductsItemSwatchesItemFinishMax)
 })),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesItemImageUrlMax)
 })).max(getShowroomSummaryResponseFeaturedProductsItemVariantImagesMax),
@@ -954,7 +954,7 @@ export const ListAdminProductsResponseItem = zod.object({
   "finish": zod.string().max(listAdminProductsResponseSwatchesItemFinishMax)
 })),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(listAdminProductsResponseVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(listAdminProductsResponseVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(listAdminProductsResponseVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(listAdminProductsResponseVariantImagesItemImageUrlMax)
 })).max(listAdminProductsResponseVariantImagesMax),
@@ -1056,7 +1056,7 @@ export const CreateProductBody = zod.object({
   "finish": zod.string().max(createProductBodySwatchesItemFinishMax)
 })).max(createProductBodySwatchesMax),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(createProductBodyVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(createProductBodyVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(createProductBodyVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(createProductBodyVariantImagesItemImageUrlMax)
 })).max(createProductBodyVariantImagesMax).optional()
@@ -1130,7 +1130,7 @@ export const CreateProductResponse = zod.object({
   "finish": zod.string().max(createProductResponseSwatchesItemFinishMax)
 })),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(createProductResponseVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(createProductResponseVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(createProductResponseVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(createProductResponseVariantImagesItemImageUrlMax)
 })).max(createProductResponseVariantImagesMax),
@@ -1239,7 +1239,7 @@ export const UpdateProductBody = zod.object({
   "finish": zod.string().max(updateProductBodySwatchesItemFinishMax)
 })).max(updateProductBodySwatchesMax).optional(),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(updateProductBodyVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(updateProductBodyVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(updateProductBodyVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(updateProductBodyVariantImagesItemImageUrlMax)
 })).max(updateProductBodyVariantImagesMax).optional()
@@ -1313,7 +1313,7 @@ export const UpdateProductResponse = zod.object({
   "finish": zod.string().max(updateProductResponseSwatchesItemFinishMax)
 })),
   "variantImages": zod.array(zod.object({
-  "swatchId": zod.string().min(1).max(updateProductResponseVariantImagesItemSwatchIdMax),
+  "swatchId": zod.string().max(updateProductResponseVariantImagesItemSwatchIdMax).nullable(),
   "accessoryColorId": zod.string().max(updateProductResponseVariantImagesItemAccessoryColorIdMax).nullable(),
   "imageUrl": zod.string().min(1).max(updateProductResponseVariantImagesItemImageUrlMax)
 })).max(updateProductResponseVariantImagesMax),
@@ -1343,6 +1343,8 @@ export const TransferApprovedCatalogBody = zod.object({
 })
 
 
+export const transferApprovedCatalogResponseUpdatedMediaProductsItemAddedImageCountMin = 0;
+
 
 
 export const TransferApprovedCatalogResponse = zod.object({
@@ -1359,6 +1361,11 @@ export const TransferApprovedCatalogResponse = zod.object({
   "addedDefaultFinishProducts": zod.array(zod.object({
   "id": zod.string(),
   "nameAr": zod.string()
+})),
+  "updatedMediaProducts": zod.array(zod.object({
+  "id": zod.string(),
+  "nameAr": zod.string(),
+  "addedImageCount": zod.int().min(transferApprovedCatalogResponseUpdatedMediaProductsItemAddedImageCountMin)
 })),
   "skippedProductIds": zod.array(zod.string())
 })

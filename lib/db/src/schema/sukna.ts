@@ -53,7 +53,7 @@ export type AccessoryColor = {
   hex: string;
 };
 export type ProductVariantImage = {
-  swatchId: string;
+  swatchId: string | null;
   accessoryColorId: string | null;
   imagePath: string;
 };

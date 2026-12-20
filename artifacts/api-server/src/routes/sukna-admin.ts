@@ -57,6 +57,8 @@ import { hasUniqueAccessoryColors, hasValidVariantImages, normalizeWhatsappPhone
 import {
   approvedCatalogProducts,
   approvedDimensionRepairs,
+  mergeApprovedVariantImages,
+  missingApprovedImagePaths,
   partitionApprovedCatalog,
 } from "../lib/approved-catalog-transfer";
 import {
@@ -600,11 +602,12 @@ router.post(
     const dimensionRepairs = approvedDimensionRepairs(existing);
 
     if (pending.length) {
-      const imagesToVerify = pending.flatMap((product) => product.imagePaths);
+      const pendingImagePaths = pending.flatMap((product) => product.imagePaths);
+      if (pendingImagePaths.some((path) => safeImagePath(path) !== path)) {
+        throw new ShopError(503, "مسارات صور المنتجات غير صالحة في إعداد النقل.");
+      }
+      const imagesToVerify = pendingImagePaths.filter((path) => path.startsWith("/objects/uploads/"));
       const metadata = await Promise.all(imagesToVerify.map(async (path) => {
-        if (safeImagePath(path) !== path) {
-          throw new ShopError(503, "مسارات صور المنتجات غير صالحة في إعداد النقل.");
-        }
         return { path, metadata: await inspectStoredObject(path) };
       }));
       const invalidImage = metadata.find(({ metadata: image }) =>
@@ -619,34 +622,77 @@ router.post(
     const insertedProducts: Array<{ id: string; nameAr: string; imageCount: number }> = [];
     const updatedDimensions: Array<{ id: string; nameAr: string; standardDimensions: string }> = [];
     const addedDefaultFinishProducts: Array<{ id: string; nameAr: string }> = [];
+    const updatedMediaProducts: Array<{ id: string; nameAr: string; addedImageCount: number }> = [];
     const skippedDuringInsert: string[] = [];
     await db.transaction(async (tx) => {
       const existingApprovedIds = [...new Set(existing.filter((row) => ids.includes(row.id)).map((row) => row.id))];
       if (existingApprovedIds.length) {
         const [defaultFinishProduct] = approvedCatalogProducts;
         const latteSwatch = defaultFinishProduct?.swatches.find((swatch) => swatch.id === "latte");
-        if (latteSwatch) {
-          const [currentProducts, currentSwatches] = await Promise.all([
-            tx.select({ id: suknaProducts.id, nameAr: suknaProducts.nameAr })
-              .from(suknaProducts)
-              .where(inArray(suknaProducts.id, existingApprovedIds))
-              .for("update"),
-            tx.select({ productId: suknaProductSwatches.productId })
-              .from(suknaProductSwatches)
-              .where(and(
-                inArray(suknaProductSwatches.productId, existingApprovedIds),
-                eq(suknaProductSwatches.id, "latte"),
-              )),
-          ]);
-          const productsWithLatte = new Set(currentSwatches.map((swatch) => swatch.productId));
-          for (const product of currentProducts) {
-            if (productsWithLatte.has(product.id)) continue;
+        const [currentProducts, currentSwatches, currentImages] = await Promise.all([
+          tx.select({
+            id: suknaProducts.id,
+            nameAr: suknaProducts.nameAr,
+            imageUrl: suknaProducts.imageUrl,
+            variantImages: suknaProducts.variantImages,
+          })
+            .from(suknaProducts)
+            .where(inArray(suknaProducts.id, existingApprovedIds))
+            .for("update"),
+          tx.select({ productId: suknaProductSwatches.productId })
+            .from(suknaProductSwatches)
+            .where(and(
+              inArray(suknaProductSwatches.productId, existingApprovedIds),
+              eq(suknaProductSwatches.id, "latte"),
+            )),
+          tx.select({
+            productId: suknaProductImages.productId,
+            objectPath: suknaProductImages.objectPath,
+            sortOrder: suknaProductImages.sortOrder,
+          }).from(suknaProductImages)
+            .where(inArray(suknaProductImages.productId, existingApprovedIds)),
+        ]);
+        const productsWithLatte = new Set(currentSwatches.map((swatch) => swatch.productId));
+        const imagesByProduct = new Map<string, typeof currentImages>();
+        for (const image of currentImages) {
+          const grouped = imagesByProduct.get(image.productId) ?? [];
+          grouped.push(image);
+          imagesByProduct.set(image.productId, grouped);
+        }
+        for (const product of currentProducts) {
+          if (latteSwatch && !productsWithLatte.has(product.id)) {
             await tx.insert(suknaProductSwatches).values({
               ...latteSwatch,
               productId: product.id,
               createdAt: new Date(),
             }).onConflictDoNothing();
             addedDefaultFinishProducts.push(product);
+          }
+          const approvedProduct = approvedCatalogProducts.find((candidate) => candidate.id === product.id);
+          if (!approvedProduct) continue;
+          const existingProductImages = imagesByProduct.get(product.id) ?? [];
+          const existingPaths = new Set(existingProductImages.map((image) => image.objectPath));
+          const newPaths = missingApprovedImagePaths([...existingPaths], approvedProduct.imagePaths);
+          if (newPaths.length) {
+            const nextSortOrder = Math.max(-1, ...existingProductImages.map((image) => image.sortOrder)) + 1;
+            await tx.insert(suknaProductImages).values(newPaths.map((objectPath, index) => ({
+              productId: product.id,
+              objectPath,
+              sortOrder: nextSortOrder + index,
+            }))).onConflictDoNothing();
+          }
+          const existingMappings = product.variantImages ?? [];
+          const mergedMappings = mergeApprovedVariantImages(existingMappings, approvedProduct.variantImages);
+          const newMappings = mergedMappings.slice(existingMappings.length);
+          const nextImageUrl = approvedProduct.imagePaths[0] ?? product.imageUrl;
+          const imageUrlChanged = Boolean(nextImageUrl && nextImageUrl !== product.imageUrl);
+          if (newPaths.length || newMappings.length || imageUrlChanged) {
+            await tx.update(suknaProducts).set({
+              ...(imageUrlChanged ? { imageUrl: nextImageUrl } : {}),
+              ...(newMappings.length ? { variantImages: mergedMappings } : {}),
+              updatedAt: new Date(),
+            }).where(eq(suknaProducts.id, product.id));
+            updatedMediaProducts.push({ id: product.id, nameAr: product.nameAr, addedImageCount: newPaths.length });
           }
         }
       }
@@ -673,6 +719,7 @@ router.post(
           category: product.category,
           descriptionAr: product.descriptionAr,
           imageUrl: product.imagePaths[0],
+          variantImages: product.variantImages.map((image) => ({ ...image })),
           basePriceJod: product.basePriceJod.toFixed(2),
           discountPercent: "0.00",
           standardDimensions: product.standardDimensions,
@@ -715,12 +762,14 @@ router.post(
       insertedProducts,
       updatedDimensions,
       addedDefaultFinishProducts,
+        updatedMediaProducts,
       skippedProductIds: [...new Set([...skippedProductIds, ...skippedDuringInsert])],
     });
     req.log.info({
       insertedCount: result.insertedProducts.length,
       skippedCount: result.skippedProductIds.length,
       addedDefaultFinishCount: result.addedDefaultFinishProducts.length,
+      updatedMediaCount: result.updatedMediaProducts.length,
     }, "Approved product catalog transferred");
     res.set("Cache-Control", "no-store").json(result);
   },
@@ -738,7 +787,7 @@ router.post("/admin/products", async (req, res): Promise<void> => {
   const safeImages = [...new Set((input.images ?? []).map((path) => safeImagePath(path)).filter((path): path is string => Boolean(path)))];
   const imageUrl = safeImagePath(input.imageUrl) ?? safeImages[0] ?? null;
   const images = [...new Set([...safeImages, ...(imageUrl ? [imageUrl] : [])])];
-  let variantImages: Array<{ swatchId: string; accessoryColorId: string | null; imagePath: string }>;
+  let variantImages: Array<{ swatchId: string | null; accessoryColorId: string | null; imagePath: string }>;
   try {
     variantImages = (input.variantImages ?? []).map((image) => {
       const imagePath = safeImagePath(image.imageUrl);
@@ -749,7 +798,7 @@ router.post("/admin/products", async (req, res): Promise<void> => {
     throw new ShopError(400, "اختر صورة محفوظة من معرض المنتج لكل توليفة.");
   }
   if (!hasValidVariantImages(variantImages, input.swatches.map((swatch) => swatch.id), input.accessoryColors.map((color) => color.id), images)) {
-    throw new ShopError(400, "تحقق من صور التوليفات: يجب أن ترتبط بلون خشب وأيادي موجودين وصورة ضمن المعرض.");
+    throw new ShopError(400, "اربط كل صورة بتشطيب أو لون أيادٍ موجودين واختر صورة من المعرض.");
   }
   const product = await db.transaction(async (tx) => {
     const [row] = await tx.insert(suknaProducts).values({
@@ -815,7 +864,7 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
     const imageUrl = nextImageUrl ?? safeImages[0] ?? null;
     const images = [...new Set([...safeImages, ...(imageUrl ? [imageUrl] : [])])];
     const accessoryColors = update.accessoryColors ?? current.accessoryColors;
-    let variantImages: Array<{ swatchId: string; accessoryColorId: string | null; imagePath: string }>;
+    let variantImages: Array<{ swatchId: string | null; accessoryColorId: string | null; imagePath: string }>;
     try {
       if (update.variantImages !== undefined) {
         variantImages = update.variantImages.map((image) => {
@@ -830,7 +879,7 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
       throw new ShopError(400, "اختر صورة محفوظة من معرض المنتج لكل توليفة.");
     }
     if (!hasValidVariantImages(variantImages, currentSwatches.map((swatch) => swatch.id), accessoryColors.map((color) => color.id), images)) {
-      throw new ShopError(400, "تحقق من صور التوليفات: يجب أن ترتبط بلون خشب وأيادي موجودين وصورة ضمن المعرض.");
+      throw new ShopError(400, "اربط كل صورة بتشطيب أو لون أيادٍ موجودين واختر صورة من المعرض.");
     }
     const [row] = await tx.update(suknaProducts).set({
       ...(update.slug !== undefined ? { slug: update.slug } : {}),

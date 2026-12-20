@@ -8,10 +8,12 @@
 import type { ApprovedCatalogTransferProduct } from './approvedCatalogTransferProduct';
 import type { ApprovedCatalogTransferResultAddedDefaultFinishProductsItem } from './approvedCatalogTransferResultAddedDefaultFinishProductsItem';
 import type { ApprovedCatalogTransferResultUpdatedDimensionsItem } from './approvedCatalogTransferResultUpdatedDimensionsItem';
+import type { ApprovedCatalogTransferResultUpdatedMediaProductsItem } from './approvedCatalogTransferResultUpdatedMediaProductsItem';
 
 export interface ApprovedCatalogTransferResult {
   insertedProducts: ApprovedCatalogTransferProduct[];
   updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
   addedDefaultFinishProducts: ApprovedCatalogTransferResultAddedDefaultFinishProductsItem[];
+  updatedMediaProducts: ApprovedCatalogTransferResultUpdatedMediaProductsItem[];
   skippedProductIds: string[];
 }

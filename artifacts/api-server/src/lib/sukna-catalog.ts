@@ -41,7 +41,7 @@ export const defaultSettings = {
 };
 
 export function findVariantImage<T extends {
-  swatchId: string;
+  swatchId: string | null;
   accessoryColorId: string | null;
   imagePath: string;
 }>(
@@ -50,21 +50,23 @@ export function findVariantImage<T extends {
   accessoryColorId: string,
 ): string | null {
   return images.find((image) => image.swatchId === swatchId && image.accessoryColorId === accessoryColorId)?.imagePath
+    ?? images.find((image) => image.swatchId === null && image.accessoryColorId === accessoryColorId)?.imagePath
     ?? images.find((image) => image.swatchId === swatchId && image.accessoryColorId === null)?.imagePath
     ?? null;
 }
 
 export function hasValidVariantImages(
-  images: readonly { swatchId: string; accessoryColorId: string | null; imagePath: string }[],
+  images: readonly { swatchId: string | null; accessoryColorId: string | null; imagePath: string }[],
   swatchIds: readonly string[],
   accessoryColorIds: readonly string[],
   imagePaths: readonly string[],
 ): boolean {
   const combinations = new Set<string>();
   for (const image of images) {
-    const combination = `${image.swatchId}:${image.accessoryColorId ?? "*"}`;
+    const combination = `${image.swatchId ?? "*"}:${image.accessoryColorId ?? "*"}`;
     if (
-      !swatchIds.includes(image.swatchId)
+      (image.swatchId === null && image.accessoryColorId === null)
+      || (image.swatchId !== null && !swatchIds.includes(image.swatchId))
       || (image.accessoryColorId !== null && !accessoryColorIds.includes(image.accessoryColorId))
       || !imagePaths.includes(image.imagePath)
       || combinations.has(combination)

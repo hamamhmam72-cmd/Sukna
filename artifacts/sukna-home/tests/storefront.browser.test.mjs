@@ -70,6 +70,45 @@ const products = [
     swatches,
     createdAt: "2026-11-27T00:00:00.000Z",
   },
+  {
+    id: "shoe-cabinet",
+    slug: "shoe-cabinet",
+    nameAr: "خزانة مدخل وأحذية",
+    category: "shoe-cabinets",
+    descriptionAr: "خزانة مدخل ببابين ومقاس ثابت.",
+    imageUrl: "/assets/preset-entry-cabinet.webp",
+    images: [
+      "/assets/preset-entry-cabinet.webp",
+      "/assets/preset-shoe-cabinet.webp",
+      "/assets/shoe-cabinet-handles-black.webp",
+      "/assets/shoe-cabinet-handles-silver.webp",
+      "/assets/shoe-cabinet-handles-bronze.webp",
+    ],
+    basePriceJod: 130,
+    discountPercent: 0,
+    standardDimensions: "90 × 35 × 100",
+    woodTypeAr: "MDF مغلف",
+    accessoryColors: [
+      { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
+      { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
+      { id: "silver", nameAr: "فضي", hex: "#B9BEC4" },
+      { id: "bronze", nameAr: "برونزي", hex: "#9B6A43" },
+    ],
+    thicknessMm: 18,
+    thicknessOptionsMm: [18, 25],
+    available: true,
+    visible: true,
+    stockQuantity: null,
+    featured: false,
+    swatches,
+    variantImages: [
+      { swatchId: null, accessoryColorId: "gold", imageUrl: "/assets/preset-entry-cabinet.webp" },
+      { swatchId: null, accessoryColorId: "matte-black", imageUrl: "/assets/shoe-cabinet-handles-black.webp" },
+      { swatchId: null, accessoryColorId: "silver", imageUrl: "/assets/shoe-cabinet-handles-silver.webp" },
+      { swatchId: null, accessoryColorId: "bronze", imageUrl: "/assets/shoe-cabinet-handles-bronze.webp" },
+    ],
+    createdAt: "2026-11-27T00:00:00.000Z",
+  },
 ];
 
 let server;
@@ -165,6 +204,22 @@ test("Latte and 18mm are defaults, and images switch with wood and handle colors
   assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-frame.webp"));
   await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
   assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-headboard.webp"));
+});
+
+test("shoe cabinet handle selection switches to the matching product photo across wood finishes", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(baseUrl);
+  await page.getByRole("link", { name: "خزائن أحذية", exact: true }).click();
+  const productCard = page.getByTestId("card-product-shoe-cabinet");
+  await productCard.getByRole("button", { name: "خصص القطعة", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
+  const mainPhoto = dialog.locator(".aspect-square img").first();
+  await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
+  assert.ok((await mainPhoto.getAttribute("src")).includes("shoe-cabinet-handles-black.webp"));
+  await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
+  assert.ok((await mainPhoto.getAttribute("src")).includes("shoe-cabinet-handles-black.webp"));
+  await dialog.getByRole("button", { name: "فضي", exact: true }).click();
+  assert.ok((await mainPhoto.getAttribute("src")).includes("shoe-cabinet-handles-silver.webp"));
 });
 
 test("seasonal theme is applied and winter snow respects screen and motion preferences", async () => {

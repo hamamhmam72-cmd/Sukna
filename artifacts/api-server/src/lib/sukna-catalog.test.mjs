@@ -23,12 +23,14 @@ test("standard carpentry thickness choices are included and sorted", () => {
   assert.deepEqual(productThicknessOptions([], null), [18, 25]);
 });
 
-test("variant images prefer exact wood-and-handle matches, then wood-only matches", () => {
+test("variant images prefer exact matches, then handle-only, then wood-only matches", () => {
   const mappings = [
     { swatchId: "latte", accessoryColorId: null, imagePath: "/assets/latte.webp" },
+    { swatchId: null, accessoryColorId: "bronze", imagePath: "/assets/bronze.webp" },
     { swatchId: "latte", accessoryColorId: "silver", imagePath: "/assets/latte-silver.webp" },
   ];
   assert.equal(findVariantImage(mappings, "latte", "silver"), "/assets/latte-silver.webp");
+  assert.equal(findVariantImage(mappings, "walnut", "bronze"), "/assets/bronze.webp");
   assert.equal(findVariantImage(mappings, "latte", "gold"), "/assets/latte.webp");
   assert.equal(findVariantImage(mappings, "white", "silver"), null);
 });
@@ -36,9 +38,12 @@ test("variant images prefer exact wood-and-handle matches, then wood-only matche
 test("variant image mappings must reference existing options and gallery assets", () => {
   const valid = [{ swatchId: "latte", accessoryColorId: "gold", imagePath: "/assets/latte-gold.webp" }];
   assert.equal(hasValidVariantImages(valid, ["latte"], ["gold"], ["/assets/latte-gold.webp"]), true);
+  const handleOnly = [{ swatchId: null, accessoryColorId: "gold", imagePath: "/assets/latte-gold.webp" }];
+  assert.equal(hasValidVariantImages(handleOnly, ["latte"], ["gold"], ["/assets/latte-gold.webp"]), true);
   assert.equal(hasValidVariantImages(valid, ["white"], ["gold"], ["/assets/latte-gold.webp"]), false);
   assert.equal(hasValidVariantImages(valid, ["latte"], ["silver"], ["/assets/latte-gold.webp"]), false);
   assert.equal(hasValidVariantImages(valid, ["latte"], ["gold"], []), false);
+  assert.equal(hasValidVariantImages([{ swatchId: null, accessoryColorId: null, imagePath: "/assets/latte-gold.webp" }], ["latte"], ["gold"], ["/assets/latte-gold.webp"]), false);
   assert.equal(hasValidVariantImages([...valid, ...valid], ["latte"], ["gold"], ["/assets/latte-gold.webp"]), false);
 });
 

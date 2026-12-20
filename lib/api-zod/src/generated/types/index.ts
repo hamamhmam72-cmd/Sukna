@@ -22,6 +22,7 @@ export * from './approvedCatalogTransferProduct';
 export * from './approvedCatalogTransferResult';
 export * from './approvedCatalogTransferResultAddedDefaultFinishProductsItem';
 export * from './approvedCatalogTransferResultUpdatedDimensionsItem';
+export * from './approvedCatalogTransferResultUpdatedMediaProductsItem';
 export * from './checkoutRecoveryInput';
 export * from './checkoutRecoveryResult';
 export * from './completeUploadInput';

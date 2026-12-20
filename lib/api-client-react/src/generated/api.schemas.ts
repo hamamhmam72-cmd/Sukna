@@ -48,10 +48,10 @@ export interface ProductSwatch {
 
 export interface ProductVariantImage {
   /**
-     * @minLength 1
      * @maxLength 40
+     * @nullable
      */
-  swatchId: string;
+  swatchId: string | null;
   /**
      * @maxLength 40
      * @nullable
@@ -220,10 +220,18 @@ export type ApprovedCatalogTransferResultAddedDefaultFinishProductsItem = {
   nameAr: string;
 };
 
+export type ApprovedCatalogTransferResultUpdatedMediaProductsItem = {
+  id: string;
+  nameAr: string;
+  /** @minimum 0 */
+  addedImageCount: number;
+};
+
 export interface ApprovedCatalogTransferResult {
   insertedProducts: ApprovedCatalogTransferProduct[];
   updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
   addedDefaultFinishProducts: ApprovedCatalogTransferResultAddedDefaultFinishProductsItem[];
+  updatedMediaProducts: ApprovedCatalogTransferResultUpdatedMediaProductsItem[];
   skippedProductIds: string[];
 }
 

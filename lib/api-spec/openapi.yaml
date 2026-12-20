@@ -647,8 +647,7 @@ components:
       type: object
       properties:
         swatchId:
-          type: string
-          minLength: 1
+          type: ["string", "null"]
           maxLength: 40
         accessoryColorId:
           type: ["string", "null"]
@@ -904,11 +903,24 @@ components:
               nameAr:
                 type: string
             required: [id, nameAr]
+        updatedMediaProducts:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nameAr:
+                type: string
+              addedImageCount:
+                type: integer
+                minimum: 0
+            required: [id, nameAr, addedImageCount]
         skippedProductIds:
           type: array
           items:
             type: string
-      required: [insertedProducts, updatedDimensions, addedDefaultFinishProducts, skippedProductIds]
+      required: [insertedProducts, updatedDimensions, addedDefaultFinishProducts, updatedMediaProducts, skippedProductIds]
     ProductUpdate:
       type: object
       properties:

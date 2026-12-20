@@ -5,6 +5,12 @@ export type ApprovedCatalogSwatch = {
   finish: string;
 };
 
+export type ApprovedCatalogVariantImage = {
+  swatchId: string | null;
+  accessoryColorId: string | null;
+  imagePath: string;
+};
+
 export type ApprovedCatalogProduct = {
   id: string;
   slug: string;
@@ -17,6 +23,7 @@ export type ApprovedCatalogProduct = {
   accessoryColors: readonly { id: string; nameAr: string; hex: string }[];
   thicknessOptionsMm: readonly number[];
   imagePaths: readonly string[];
+  variantImages: readonly ApprovedCatalogVariantImage[];
   swatches: readonly ApprovedCatalogSwatch[];
   featured: boolean;
 };
@@ -61,9 +68,15 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     accessoryColors: approvedAccessoryColors,
     thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
+      "/assets/bed-white.webp",
+      "/assets/preset-bed-headboard.webp",
+      "/assets/preset-bed-frame.webp",
       uploadedImage("242c23f3-c5e7-4c31-bc20-91f600572fc6"),
       uploadedImage("9b7fe7c9-efa3-4f29-a2e1-9e3d36f922c2"),
       uploadedImage("4929ad17-8424-44cf-9649-610656336653"),
+    ],
+    variantImages: [
+      { swatchId: "latte", accessoryColorId: null, imagePath: "/assets/bed-white.webp" },
     ],
     swatches: approvedSwatches,
     featured: true,
@@ -80,10 +93,21 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     accessoryColors: approvedAccessoryColors,
     thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
+      "/assets/preset-entry-cabinet.webp",
+      "/assets/preset-shoe-cabinet.webp",
+      "/assets/shoe-cabinet-handles-black.webp",
+      "/assets/shoe-cabinet-handles-silver.webp",
+      "/assets/shoe-cabinet-handles-bronze.webp",
       uploadedImage("11e90949-b31f-4746-a7a2-d3c4d02fe18b"),
       uploadedImage("37528527-297c-42c5-8557-0331a9f3c467"),
       uploadedImage("e606dcca-f3bc-44c1-86f5-0cd0e7683240"),
       uploadedImage("8cd74519-b34b-48d8-99b5-b03fbaf2287f"),
+    ],
+    variantImages: [
+      { swatchId: null, accessoryColorId: "gold", imagePath: "/assets/preset-entry-cabinet.webp" },
+      { swatchId: null, accessoryColorId: "matte-black", imagePath: "/assets/shoe-cabinet-handles-black.webp" },
+      { swatchId: null, accessoryColorId: "silver", imagePath: "/assets/shoe-cabinet-handles-silver.webp" },
+      { swatchId: null, accessoryColorId: "bronze", imagePath: "/assets/shoe-cabinet-handles-bronze.webp" },
     ],
     swatches: approvedSwatches,
     featured: false,
@@ -100,14 +124,41 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     accessoryColors: approvedAccessoryColors,
     thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: [
+      "/assets/preset-display-shelf.webp",
+      "/assets/preset-styled-shelf.webp",
       uploadedImage("76abe0a4-6203-4a80-8dbc-f5c303d64d43"),
       uploadedImage("3d293a63-5024-4f62-afaa-a27686af7b4f"),
       uploadedImage("9dacb975-698a-46be-a569-c0fa49696d7e"),
+    ],
+    variantImages: [
+      { swatchId: "latte", accessoryColorId: null, imagePath: "/assets/preset-display-shelf.webp" },
     ],
     swatches: approvedSwatches,
     featured: false,
   },
 ];
+
+export function missingApprovedImagePaths(currentPaths: readonly string[], approvedPaths: readonly string[]) {
+  const current = new Set(currentPaths);
+  return approvedPaths.filter((path) => !current.has(path));
+}
+
+export function mergeApprovedVariantImages(
+  current: readonly ApprovedCatalogVariantImage[],
+  approved: readonly ApprovedCatalogVariantImage[],
+) {
+  const key = (image: ApprovedCatalogVariantImage) =>
+    `${image.swatchId ?? "*"}:${image.accessoryColorId ?? "*"}`;
+  const keys = new Set(current.map(key));
+  const merged = [...current];
+  for (const image of approved) {
+    const imageKey = key(image);
+    if (keys.has(imageKey)) continue;
+    merged.push(image);
+    keys.add(imageKey);
+  }
+  return merged;
+}
 
 export function partitionApprovedCatalog(
   existing: readonly { id: string; slug: string }[],
