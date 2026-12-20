@@ -15,5 +15,9 @@ export interface ApprovedCatalogTransferResult {
   updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
   addedDefaultFinishProducts: ApprovedCatalogTransferResultAddedDefaultFinishProductsItem[];
   updatedMediaProducts: ApprovedCatalogTransferResultUpdatedMediaProductsItem[];
+  /** @minimum 0 */
+  normalizedThicknessProducts: number;
+  /** @minimum 0 */
+  normalizedOrderItems: number;
   skippedProductIds: string[];
 }

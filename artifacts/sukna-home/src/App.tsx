@@ -149,7 +149,7 @@ function readCartItemsFromStorage(): CartItem[] {
       handleColorId: item.handleColorId,
       handleColorNameAr: item.handleColorNameAr,
       handleColorHex: item.handleColorHex,
-      thicknessMm: 18,
+      thicknessMm: 18 as const,
       ...(item.dimensions ? { dimensions: item.dimensions } : {}),
       notes: item.notes,
       quantity: item.quantity,
@@ -236,6 +236,7 @@ function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   useEffect(() => {
+    try { localStorage.removeItem('sukna-room'); } catch { /* Ignore unavailable browser storage. */ }
     const update = () => {
       try { setCartCount((JSON.parse(localStorage.getItem('sukna-cart') || '[]') as CartItem[]).reduce((sum, item) => sum + item.quantity, 0)); }
       catch { setCartCount(0); }
@@ -404,7 +405,6 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
     const savedHex = readShowroomPreferences().finishHex;
     return product.swatches.find((item) => item.hex.toLowerCase() === savedHex?.toLowerCase()) ?? defaultSwatch(product);
   });
-  const thicknessOptions = [18];
   const selectedThickness = 18;
   const [accessoryColor, setAccessoryColor] = useState<AccessoryColor>(
     product.accessoryColors[0] ?? ACCESSORY_COLOR_PRESETS[0],
@@ -477,7 +477,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
         <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr}{currentProduct.thicknessMm ? ` · سماكة ${currentProduct.thicknessMm} ملم` : ''}{currentProduct.stockQuantity !== null && currentProduct.stockQuantity !== undefined ? ` · المتاح ${currentProduct.stockQuantity} قطعة` : ' · متاحة للطلب'}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>
             <fieldset className="mt-6"><legend className="mb-3 text-sm font-semibold">اللون والتشطيب</legend><div className="flex flex-wrap gap-3">{currentProduct.swatches.map(s => <button key={s.id} type="button" onClick={() => { setSwatch(s); setManualImageOverride(null); saveShowroomFinish(s.hex); }} aria-pressed={swatch?.id === s.id} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs shadow-sm transition-all hover:-translate-y-px hover:shadow-md active:translate-y-0 ${swatch?.id === s.id ? 'border-[#203b5e] bg-[#e8ddcb] shadow-md ring-1 ring-[#203b5e]/15' : 'border-[#d8cdbb] bg-white/70'}`}><span className="h-5 w-5 rounded-full border border-black/10 shadow-sm" style={{ background: s.hex }} />{s.nameAr}</button>)}</div></fieldset>
           <fieldset className="mt-5"><legend className="text-sm font-semibold">ألوان الإكسسوارات / الأيادي</legend><div className="mt-2 flex flex-wrap gap-2">{currentProduct.accessoryColors.map((color) => <button key={color.id} type="button" aria-pressed={accessoryColor.id === color.id} onClick={() => { setAccessoryColor(color); setManualImageOverride(null); }} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm shadow-sm transition-all hover:-translate-y-px hover:shadow-md ${accessoryColor.id === color.id ? 'border-[#203b5e] bg-[#eee4d4] ring-1 ring-[#203b5e]/20' : 'border-[#d8cdbb] bg-white'}`}><span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: color.hex }} />{color.nameAr}</button>)}</div></fieldset>
-          <fieldset className="mt-5"><legend className="text-sm font-semibold">سماكة الخشب</legend><div className="mt-2"><span aria-pressed="true" className="inline-flex rounded-full border border-[#203b5e] bg-[#203b5e] px-4 py-2 text-sm text-white shadow-sm">18 ملم</span></div></fieldset>
+          <fieldset className="mt-5"><legend className="text-sm font-semibold">سماكة الخشب</legend><div className="mt-2"><span className="inline-flex rounded-full border border-[#203b5e] bg-[#203b5e] px-4 py-2 text-sm text-white shadow-sm">18 ملم</span></div></fieldset>
             <div className="mt-6 rounded-xl border border-[#e1d7c7] bg-white/75 p-4">
               <p className="text-sm font-semibold">الأبعاد الثابتة</p>
               <p className="mt-2 text-base text-[#203b5e]">{dimensions ? formatDimensions(dimensions) : 'الأبعاد غير متاحة حالياً'}</p>
@@ -613,7 +613,6 @@ function CartPage() {
   }, [payment, config?.cliqAvailable]);
   useEffect(() => {
     setCart(readCartItemsFromStorage());
-    try { localStorage.removeItem('sukna-room'); } catch { /* Optional old planner data cleanup. */ }
   }, []);
   useEffect(() => {
     if (!recoveryAttemptKey || recoveryRequested.current === recoveryAttemptKey) return;
@@ -1034,7 +1033,8 @@ function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,sta
     sheetWindow.document.close();
   };
   return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> ورقة الإنتاج · طباعة / PDF</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
-      <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><SafeProductImage src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg bg-white object-contain"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · الخشب: {item.colorNameAr} · الأيادي: {item.handleColorNameAr || '—'} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
+      {(order.roomDimensions||order.roomPhotoUrl)&&<div className="mt-4 rounded-xl border border-dashed border-[#c9baa4] bg-[#f5efe4] p-3 text-sm"><b>بيانات مساحة محفوظة في الأرشيف الإداري</b>{order.roomDimensions&&<p className="mt-1 text-xs text-[#766b5c]">الطول × العرض × الارتفاع: {order.roomDimensions.lengthCm} × {order.roomDimensions.widthCm} × {order.roomDimensions.heightCm} سم</p>}{order.roomPhotoUrl&&<a href={order.roomPhotoUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-xs underline">عرض صورة المساحة المحفوظة</a>}</div>}
+      <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><SafeProductImage src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg bg-white object-contain"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · الخشب: {item.colorNameAr} · الأيادي: {item.handleColorNameAr || '—'} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p>{(item.roomDimensions||item.roomPhotoUrl)&&<div className="mt-2 rounded-lg bg-[#f5efe4] p-2 text-xs text-[#766b5c]"><b>قياس قديم محفوظ</b>{item.roomDimensions&&<p>الطول × العرض × الارتفاع: {item.roomDimensions.lengthCm} × {item.roomDimensions.widthCm} × {item.roomDimensions.heightCm} سم</p>}{item.roomPhotoUrl&&<a href={item.roomPhotoUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">عرض الصورة المحفوظة</a>}</div>}</div></div>)}</div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.internalOrderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
     {order.notes&&<p className="mt-3 rounded-lg bg-[#eee8dd] p-3 text-sm"><b>ملاحظات:</b> {order.notes}</p>}
   </article>;
@@ -1260,7 +1260,7 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
        <label className="text-sm">المخزون (فارغ = حسب الطلب)<input type="number" min="0" max="100000" step="1" value={form.stockQuantity??''} onChange={e=>setForm({...form,stockQuantity:e.target.value===''?null:Number(e.target.value)})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
        <label className="text-sm">الأبعاد الثابتة (الطول × العرض × الارتفاع، سم)<input required maxLength={120} pattern="\s*\d{1,4}(?:\.\d{1,2})?\s*[×x]\s*\d{1,4}(?:\.\d{1,2})?\s*[×x]\s*\d{1,4}(?:\.\d{1,2})?\s*(?:سم)?\s*" title="أدخل ثلاثة أبعاد ثابتة مثل 200 × 160 × 45 سم" placeholder="200 × 160 × 45 سم" value={form.standardDimensions} onChange={e=>setForm({...form,standardDimensions:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/><span className="mt-1 block text-xs text-[#766b5c]">يُعرض هذا المقاس للعميل ولا يمكن تغييره في الطلب.</span></label>
       <label className="text-sm">نوع الخشب<input maxLength={80} value={form.woodTypeAr} onChange={e=>setForm({...form,woodTypeAr:e.target.value})} className="mt-1 h-11 w-full rounded-lg border border-[#d8cdbb] bg-white/60 px-3"/></label>
-       <div className="flex items-center justify-between rounded-lg border border-[#d8cdbb] bg-white/60 px-3 py-3 text-sm"><span>سماكة اللوح</span><b dir="ltr">18 mm</b></div>
+       <div className="flex items-center justify-between rounded-lg border border-[#d8cdbb] bg-white/60 px-3 py-3 text-sm"><span>سماكة اللوح</span><b>18 ملم</b></div>
     </div>
     <label className="mt-4 block text-sm">الوصف<textarea maxLength={2000} value={form.descriptionAr} onChange={e=>setForm({...form,descriptionAr:e.target.value})} rows={3} className="mt-1 w-full rounded-lg border border-[#d8cdbb] bg-white/60 p-3"/></label>
     <fieldset className="mt-4 rounded-xl border border-[#ded4c3] bg-white/55 p-4"><legend className="px-2 text-sm font-semibold">ألوان وتشطيبات القطعة</legend><p className="mb-3 text-xs text-[#766b5c]">اختر الاسم العربي؛ يربط النظام اللون المعتمد تلقائياً دون إدخال رمز HEX.</p>

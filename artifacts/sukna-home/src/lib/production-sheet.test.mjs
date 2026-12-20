@@ -9,8 +9,6 @@ const order = {
   paymentMethod: "cliq",
   cliqReference: "CLIQ-123",
   receiptPath: "/api/storage/private/uploads/receipt-123",
-  roomPhotoPath: "/api/storage/private/uploads/room-123",
-  roomDimensions: { lengthCm: 400, widthCm: 350, heightCm: 280 },
   notes: "يرجى الاتصال قبل التوصيل",
   items: [{
     productId: "bed-001",
@@ -42,8 +40,6 @@ test("production sheet includes saved specifications, images, stage, and payment
     "كليك",
     order.cliqReference,
     "فتح إيصال الدفع",
-    "قياسات الغرفة",
-    "400 × 350 × 280 سم",
     "الطول 200 × العرض 160 × الارتفاع 45 سم",
     order.items[0].colorNameAr,
     order.items[0].colorHex,
@@ -57,7 +53,6 @@ test("production sheet includes saved specifications, images, stage, and payment
     assert.ok(html.includes(value), `production sheet should include: ${value}`);
   }
   assert.match(html, /src="https:\/\/sukna\.example\/api\/storage\/products\/uploads\/bed-123"/);
-  assert.match(html, /href="https:\/\/sukna\.example\/api\/storage\/private\/uploads\/room-123"/);
   assert.match(html, /طباعة الورقة أو حفظها PDF/);
 });
 
@@ -66,7 +61,6 @@ test("production sheet escapes order text and excludes external attachments", ()
     ...order,
     fullName: '<img src=x onerror="alert(1)">',
     receiptPath: "https://external.example/receipt.pdf",
-    roomPhotoPath: "javascript:alert(1)",
     items: [{ ...order.items[0], imageUrl: "https://external.example/product.jpg" }],
   }, "https://sukna.example");
 

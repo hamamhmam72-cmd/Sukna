@@ -7,7 +7,6 @@
  */
 import type { OrderConfirmationItemsItem } from './orderConfirmationItemsItem';
 import type { OrderConfirmationPaymentMethod } from './orderConfirmationPaymentMethod';
-import type { OrderConfirmationRoomDimensions } from './orderConfirmationRoomDimensions';
 import type { OrderStage } from './orderStage';
 
 export interface OrderConfirmation {
@@ -19,10 +18,6 @@ export interface OrderConfirmation {
   paymentMethod: OrderConfirmationPaymentMethod;
   /** @nullable */
   cliqReference: string | null;
-  /** @nullable */
-  roomDimensions: OrderConfirmationRoomDimensions;
-  /** @nullable */
-  roomPhotoUrl: string | null;
   /** @nullable */
   notes: string | null;
   grandTotalJod: number;

@@ -1324,6 +1324,18 @@ components:
           type: ["string", "null"]
         receiptPath:
           type: ["string", "null"]
+        roomDimensions:
+          type: ["object", "null"]
+          properties:
+            lengthCm:
+              type: number
+            widthCm:
+              type: number
+            heightCm:
+              type: number
+          required: [lengthCm, widthCm, heightCm]
+        roomPhotoUrl:
+          type: ["string", "null"]
         notes:
           type: ["string", "null"]
         items:
@@ -1355,6 +1367,18 @@ components:
                   heightCm:
                     type: number
                 required: [lengthCm, widthCm, heightCm]
+              roomDimensions:
+                type: ["object", "null"]
+                properties:
+                  lengthCm:
+                    type: number
+                  widthCm:
+                    type: number
+                  heightCm:
+                    type: number
+                required: [lengthCm, widthCm, heightCm]
+              roomPhotoUrl:
+                type: ["string", "null"]
               notes:
                 type: string
               priceJod:
@@ -1368,7 +1392,7 @@ components:
               thicknessMm:
                 type: integer
                 enum: [18]
-            required: [productId, productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensionsText, dimensions, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
+            required: [productId, productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensionsText, dimensions, roomDimensions, roomPhotoUrl, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
         grandTotalJod:
           type: number
         stage:
@@ -1384,6 +1408,8 @@ components:
         - paymentMethod
         - cliqReference
         - receiptPath
+        - roomDimensions
+        - roomPhotoUrl
         - notes
         - items
         - grandTotalJod

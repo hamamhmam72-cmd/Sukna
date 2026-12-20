@@ -127,7 +127,6 @@ async function confirmationForAttempt(checkoutAttemptKey) {
     phone: order.phone,
     paymentMethod: order.payment_method,
     cliqReference: order.cliq_reference,
-    roomDimensions: order.room_dimensions,
     notes: order.notes,
     grandTotalJod: order.grand_total_jod,
     createdAt: order.created_at,
@@ -149,7 +148,6 @@ async function insertOrder(checkoutAttemptKey, input, options = {}) {
   const {
     stockReservation = null,
     receiptPath = null,
-    roomPhotoPath = null,
     failAfterUploadClaim = false,
   } = options;
   const client = await pool.connect();
@@ -168,8 +166,8 @@ async function insertOrder(checkoutAttemptKey, input, options = {}) {
     await client.query(
       `INSERT INTO ${qualified("sukna_orders")}
         (id, checkout_attempt_key, full_name, phone, payment_method, cliq_reference,
-         receipt_path, room_photo_path, room_dimensions, notes, grand_total_jod, stage)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'received')`,
+         receipt_path, notes, grand_total_jod, stage)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'received')`,
       [
         orderId,
         checkoutAttemptKey,
@@ -178,13 +176,11 @@ async function insertOrder(checkoutAttemptKey, input, options = {}) {
         input.paymentMethod,
         input.cliqReference,
         receiptPath,
-        roomPhotoPath,
-        input.roomDimensions ?? null,
         input.notes ?? null,
         input.grandTotalJod,
       ],
     );
-    const uploadPaths = [...new Set([receiptPath, roomPhotoPath].filter(Boolean))];
+    const uploadPaths = [...new Set([receiptPath].filter(Boolean))];
     if (uploadPaths.length) {
       const { rows: claimed } = await client.query(
         `UPDATE ${qualified("sukna_uploads")}
@@ -287,7 +283,6 @@ function sampleConfirmation(orderId) {
     phone: "+962790000000",
     paymentMethod: "cash",
     cliqReference: null,
-    roomDimensions: null,
     notes: null,
     grandTotalJod: 240,
     createdAt: new Date().toISOString(),

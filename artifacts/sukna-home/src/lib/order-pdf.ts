@@ -43,7 +43,6 @@ function safeAdminAssetUrl(value: string | null, origin: string): string | null 
 
 export function buildProductionSheetHtml(order: AdminOrder, origin = window.location.origin): string {
   const imageUrl = (value: string | null) => safeAdminAssetUrl(value, origin);
-  const roomPhotoUrl = imageUrl(order.roomPhotoPath);
   const receiptUrl = imageUrl(order.receiptPath);
   const itemCards = order.items.map((item, index) => {
     const productImageUrl = imageUrl(item.imageUrl);
@@ -67,10 +66,6 @@ export function buildProductionSheetHtml(order: AdminOrder, origin = window.loca
       </div>
     </section>`;
   }).join("");
-  const roomDimensions = order.roomDimensions
-    ? `${order.roomDimensions.lengthCm} × ${order.roomDimensions.widthCm} × ${order.roomDimensions.heightCm} سم`
-    : "غير مرفقة";
-
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -105,7 +100,6 @@ export function buildProductionSheetHtml(order: AdminOrder, origin = window.loca
     <div class="summary">
       <section class="panel"><b>بيانات العميل</b><p>${escapeHtml(order.fullName)}</p><p dir="ltr">${escapeHtml(order.phone)}</p><p>تاريخ الطلب: ${escapeHtml(new Date(order.createdAt).toLocaleString("ar-JO"))}</p></section>
       <section class="panel"><b>الدفع</b><p>الطريقة: ${order.paymentMethod === "cliq" ? "كليك" : "كاش عند الاستلام"}</p><p>مرجع كليك: ${escapeHtml(order.cliqReference?.trim() || "—")}</p><p>الإيصال: ${receiptUrl ? `<a class="link" href="${escapeHtml(receiptUrl)}" target="_blank" rel="noopener">فتح إيصال الدفع</a>` : "غير مرفق"}</p></section>
-      ${(order.roomDimensions || roomPhotoUrl) ? `<section class="panel"><b>معلومات مرفقة من طلب سابق</b><p>${order.roomDimensions ? `قياسات الغرفة: ${roomDimensions}` : "لا توجد قياسات محفوظة"}</p><p>${roomPhotoUrl ? `<a class="link" href="${escapeHtml(roomPhotoUrl)}" target="_blank" rel="noopener">فتح صورة الغرفة</a>` : "لا توجد صورة مرفقة"}</p></section>` : ""}
       <section class="panel"><b>ملاحظات الطلب</b><p class="notes">${escapeHtml(order.notes?.trim() || "—")}</p></section>
     </div>
     <h2>مواصفات القطع (${order.items.length})</h2>

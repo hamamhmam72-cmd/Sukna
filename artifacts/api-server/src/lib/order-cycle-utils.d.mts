@@ -14,6 +14,8 @@ export type CycleSnapshotOrder = {
   paymentMethod: string;
   cliqReference: string | null;
   notes: string | null;
+  roomDimensions: { lengthCm: number; widthCm: number; heightCm: number } | null;
+  roomPhotoPath: string | null;
   items: Array<{
     productNameAr: string;
     colorNameAr: string;
@@ -21,6 +23,7 @@ export type CycleSnapshotOrder = {
     handleColorHex: string | null;
     dimensions: { lengthCm: number; widthCm: number; heightCm: number };
     roomDimensions: { lengthCm: number; widthCm: number; heightCm: number } | null;
+    roomPhotoPath: string | null;
     quantity: number;
     priceJod: string;
     woodTypeAr: string;

@@ -32,7 +32,7 @@ const products = [
       { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
     ],
     thicknessMm: 18,
-    thicknessOptionsMm: [18, 25],
+    thicknessOptionsMm: [18],
     available: true,
     visible: true,
     stockQuantity: null,
@@ -62,7 +62,7 @@ const products = [
       { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
     ],
     thicknessMm: 18,
-    thicknessOptionsMm: [18, 25],
+    thicknessOptionsMm: [18],
     available: true,
     visible: true,
     stockQuantity: null,
@@ -95,7 +95,7 @@ const products = [
       { id: "bronze", nameAr: "برونزي", hex: "#9B6A43" },
     ],
     thicknessMm: 18,
-    thicknessOptionsMm: [18, 25],
+    thicknessOptionsMm: [18],
     available: true,
     visible: true,
     stockQuantity: null,
@@ -196,7 +196,7 @@ test("Latte and 18mm are defaults, and images switch with wood and handle colors
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   await dialog.waitFor();
   assert.equal(await dialog.getByRole("button", { name: "لاتيه", exact: true }).getAttribute("aria-pressed"), "true");
-  assert.equal(await dialog.getByRole("button", { name: "18 ملم", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await dialog.getByText("18 ملم", { exact: true }).count(), 1);
   const mainPhoto = dialog.locator(".aspect-square img").first();
   assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-headboard.webp"));
 
@@ -225,6 +225,10 @@ test("shoe cabinet handle selection switches to the matching product photo acros
 
 test("seasonal theme is applied and winter snow respects screen and motion preferences", async () => {
   seasonalTheme = "winter";
+  winterSnowEnabled = false;
+  await page.goto(baseUrl);
+  assert.equal(await page.getByTestId("winter-snowfall").count(), 0);
+
   winterSnowEnabled = true;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
@@ -233,11 +237,27 @@ test("seasonal theme is applied and winter snow respects screen and motion prefe
   assert.equal(await shell.getAttribute("data-snow"), "true");
   const primary = await shell.evaluate((element) => getComputedStyle(element).getPropertyValue("--primary"));
   assert.ok(primary.trim());
-  assert.equal(await shell.evaluate((element) => getComputedStyle(element, "::before").display), "none");
+  assert.notEqual(await shell.evaluate((element) => getComputedStyle(element, "::before").backgroundImage), "none");
+  const snowfall = page.getByTestId("winter-snowfall");
+  await page.waitForFunction(() => document.querySelector("[data-testid='winter-snowfall']")?.getAttribute("data-motion-enabled") === "true");
+  const mobileSnow = await snowfall.evaluate((canvas) => ({
+    fixed: getComputedStyle(canvas).position,
+    pointerEvents: getComputedStyle(canvas).pointerEvents,
+    width: canvas.getBoundingClientRect().width,
+    count: Number(canvas.dataset.particleCount),
+    motion: canvas.dataset.motionEnabled,
+  }));
+  assert.equal(mobileSnow.fixed, "fixed");
+  assert.equal(mobileSnow.pointerEvents, "none");
+  assert.equal(mobileSnow.width, 390);
+  assert.ok(mobileSnow.count <= 32);
+  assert.equal(mobileSnow.motion, "true");
+
   await page.setViewportSize({ width: 768, height: 900 });
-  assert.notEqual(await shell.evaluate((element) => getComputedStyle(element, "::before").display), "none");
+  await page.waitForFunction(() => Number(document.querySelector("[data-testid='winter-snowfall']")?.getAttribute("data-particle-count")) > 32);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await shell.evaluate((element) => getComputedStyle(element, "::before").display), "none");
+  await page.waitForFunction(() => document.querySelector("[data-testid='winter-snowfall']")?.getAttribute("data-motion-enabled") === "false");
+  assert.equal(await snowfall.getAttribute("data-particle-count"), "0");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   seasonalTheme = "default";
   winterSnowEnabled = false;
@@ -253,6 +273,7 @@ test("product detail keeps fixed dimensions, accessory choice, and selected fini
   await page.getByRole("button", { name: "خصص القطعة", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   await dialog.waitFor();
+  assert.equal(await dialog.getByText("18 ملم", { exact: true }).count(), 1);
   const mainPhoto = dialog.locator(".aspect-square img").first();
   const photoBox = await dialog.locator(".aspect-square").first().boundingBox();
   assert.ok(photoBox && Math.abs(photoBox.width - photoBox.height) <= 1);
@@ -260,18 +281,24 @@ test("product detail keeps fixed dimensions, accessory choice, and selected fini
   assert.equal(await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).getAttribute("aria-pressed"), "true");
   await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
   await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
-  await dialog.getByRole("button", { name: "25 ملم", exact: true }).click();
   assert.equal(await dialog.getByText("الأبعاد الثابتة").count(), 1);
   assert.equal(await dialog.getByLabel("الطول بالسنتيمتر").count(), 0);
   await dialog.getByRole("button", { name: "أضف إلى السلة", exact: true }).click();
 
   const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]"));
   assert.equal(cart.length, 1);
-  assert.equal(cart[0].thicknessMm, 25);
+  assert.equal(cart[0].thicknessMm, 18);
   assert.equal(cart[0].colorNameAr, "العسلي الجوزي");
   assert.equal(cart[0].handleColorId, "matte-black");
   assert.equal(cart[0].handleColorNameAr, "أسود مطفي");
   assert.deepEqual([cart[0].dimensions.lengthCm, cart[0].dimensions.widthCm, cart[0].dimensions.heightCm], [200, 120, 110]);
+  await page.evaluate(() => {
+    const oldCart = JSON.parse(localStorage.getItem("sukna-cart") || "[]");
+    oldCart[0].thicknessMm = 27;
+    localStorage.setItem("sukna-cart", JSON.stringify(oldCart));
+  });
+  await page.goto(`${baseUrl}/cart`);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]")[0].thicknessMm), 18);
      assert.equal(await page.locator("canvas").count(), 0);
 });
 
@@ -289,8 +316,6 @@ test("checkout disables CliQ when the workshop has not configured payment detail
     colorHex: "#F4F2EC",
     thicknessMm: 18,
     dimensions: { lengthCm: 200, widthCm: 120, heightCm: 110 },
-    roomDimensions: null,
-    roomPhotoPath: null,
     notes: "",
     quantity: 1,
   }])));

@@ -7,6 +7,7 @@
  */
 import type { AdminOrderItemsItemDimensions } from './adminOrderItemsItemDimensions';
 import type { AdminOrderItemsItemRoomDimensions } from './adminOrderItemsItemRoomDimensions';
+import type { AdminOrderItemsItemThicknessMm } from './adminOrderItemsItemThicknessMm';
 
 export type AdminOrderItemsItem = {
   productId: string;
@@ -22,13 +23,12 @@ export type AdminOrderItemsItem = {
   /** @nullable */
   roomDimensions: AdminOrderItemsItemRoomDimensions;
   /** @nullable */
-  roomPhotoPath: string | null;
+  roomPhotoUrl: string | null;
   notes: string;
   priceJod: number;
   quantity: number;
   /** @nullable */
   imageUrl: string | null;
   woodTypeAr: string;
-  /** @nullable */
-  thicknessMm: number | null;
+  thicknessMm: AdminOrderItemsItemThicknessMm;
 };

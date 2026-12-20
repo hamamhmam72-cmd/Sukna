@@ -8,6 +8,8 @@
 import type { AccessoryColor } from './accessoryColor';
 import type { ProductCategory } from './productCategory';
 import type { ProductSwatch } from './productSwatch';
+import type { ProductThicknessMm } from './productThicknessMm';
+import type { ProductThicknessOptionsMmItem } from './productThicknessOptionsMmItem';
 import type { ProductVariantImage } from './productVariantImage';
 
 export interface Product {
@@ -34,14 +36,12 @@ export interface Product {
      * @maxItems 8
      */
   accessoryColors: AccessoryColor[];
-  /** @nullable */
-  thicknessMm: number | null;
+  thicknessMm: ProductThicknessMm;
   /**
-     * @maxItems 10
-     * @items.minimum 1
-     * @items.maximum 100
+     * @minItems 1
+     * @maxItems 1
      */
-  thicknessOptionsMm: number[];
+  thicknessOptionsMm: ProductThicknessOptionsMmItem[];
   available: boolean;
   visible: boolean;
   /**

@@ -70,9 +70,7 @@ export const listProductsResponseAccessoryColorsItemNameArMax = 40;
 export const listProductsResponseAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const listProductsResponseAccessoryColorsMax = 8;
 
-export const listProductsResponseThicknessOptionsMmItemMax = 100;
-
-export const listProductsResponseThicknessOptionsMmMax = 10;
+export const listProductsResponseThicknessOptionsMmMax = 1;
 
 export const listProductsResponseStockQuantityMin = 0;
 export const listProductsResponseStockQuantityMax = 100000;
@@ -109,8 +107,8 @@ export const ListProductsResponseItem = zod.object({
   "nameAr": zod.string().min(1).max(listProductsResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(listProductsResponseAccessoryColorsItemHexRegExp)
 })).min(1).max(listProductsResponseAccessoryColorsMax),
-  "thicknessMm": zod.number().nullable(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(listProductsResponseThicknessOptionsMmItemMax)).max(listProductsResponseThicknessOptionsMmMax),
+  "thicknessMm": zod.literal(18),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(listProductsResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
   "visible": zod.boolean(),
   "stockQuantity": zod.int().min(listProductsResponseStockQuantityMin).max(listProductsResponseStockQuantityMax).nullable(),
@@ -158,9 +156,7 @@ export const getProductResponseAccessoryColorsItemNameArMax = 40;
 export const getProductResponseAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const getProductResponseAccessoryColorsMax = 8;
 
-export const getProductResponseThicknessOptionsMmItemMax = 100;
-
-export const getProductResponseThicknessOptionsMmMax = 10;
+export const getProductResponseThicknessOptionsMmMax = 1;
 
 export const getProductResponseStockQuantityMin = 0;
 export const getProductResponseStockQuantityMax = 100000;
@@ -197,8 +193,8 @@ export const GetProductResponse = zod.object({
   "nameAr": zod.string().min(1).max(getProductResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(getProductResponseAccessoryColorsItemHexRegExp)
 })).min(1).max(getProductResponseAccessoryColorsMax),
-  "thicknessMm": zod.number().nullable(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(getProductResponseThicknessOptionsMmItemMax)).max(getProductResponseThicknessOptionsMmMax),
+  "thicknessMm": zod.literal(18),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(getProductResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
   "visible": zod.boolean(),
   "stockQuantity": zod.int().min(getProductResponseStockQuantityMin).max(getProductResponseStockQuantityMax).nullable(),
@@ -237,9 +233,7 @@ export const getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemNa
 export const getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsMax = 8;
 
-export const getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmItemMax = 100;
-
-export const getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmMax = 10;
+export const getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmMax = 1;
 
 export const getShowroomSummaryResponseFeaturedProductsItemStockQuantityMin = 0;
 export const getShowroomSummaryResponseFeaturedProductsItemStockQuantityMax = 100000;
@@ -282,8 +276,8 @@ export const GetShowroomSummaryResponse = zod.object({
   "nameAr": zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemHexRegExp)
 })).min(1).max(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsMax),
-  "thicknessMm": zod.number().nullable(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmItemMax)).max(getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmMax),
+  "thicknessMm": zod.literal(18),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmMax),
   "available": zod.boolean(),
   "visible": zod.boolean(),
   "stockQuantity": zod.int().min(getShowroomSummaryResponseFeaturedProductsItemStockQuantityMin).max(getShowroomSummaryResponseFeaturedProductsItemStockQuantityMax).nullable(),
@@ -328,8 +322,6 @@ export const createOrderBodyItemsItemColorNameArMax = 40;
 export const createOrderBodyItemsItemColorHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createOrderBodyItemsItemHandleColorIdMax = 40;
 
-export const createOrderBodyItemsItemThicknessMmMax = 100;
-
 export const createOrderBodyItemsItemNotesMax = 1000;
 
 export const createOrderBodyItemsItemQuantityMax = 10;
@@ -351,7 +343,7 @@ export const CreateOrderBody = zod.object({
   "colorNameAr": zod.string().max(createOrderBodyItemsItemColorNameArMax),
   "colorHex": zod.string().regex(createOrderBodyItemsItemColorHexRegExp),
   "handleColorId": zod.string().min(1).max(createOrderBodyItemsItemHandleColorIdMax),
-  "thicknessMm": zod.int().min(1).max(createOrderBodyItemsItemThicknessMmMax).nullish(),
+  "thicknessMm": zod.union([zod.literal(18),zod.literal(null)]).nullish(),
   "notes": zod.string().max(createOrderBodyItemsItemNotesMax).optional(),
   "quantity": zod.int().min(1).max(createOrderBodyItemsItemQuantityMax)
 })).min(1).max(createOrderBodyItemsMax)
@@ -369,15 +361,9 @@ export const CreateOrderResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "woodTypeAr": zod.string(),
-  "thicknessMm": zod.int().nullable(),
+  "thicknessMm": zod.literal(18),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable()
@@ -388,12 +374,6 @@ export const CreateOrderResponse = zod.object({
   "phone": zod.string(),
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "grandTotalJod": zod.number(),
   "createdAt": zod.coerce.date()
@@ -420,15 +400,9 @@ export const RecoverOrderResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "woodTypeAr": zod.string(),
-  "thicknessMm": zod.int().nullable(),
+  "thicknessMm": zod.literal(18),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable()
@@ -439,12 +413,6 @@ export const RecoverOrderResponse = zod.object({
   "phone": zod.string(),
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "grandTotalJod": zod.number(),
   "createdAt": zod.coerce.date()
@@ -571,12 +539,12 @@ export const GetAdminDashboardResponse = zod.object({
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
   "receiptPath": zod.string().nullable(),
-  "roomPhotoPath": zod.string().nullable(),
   "roomDimensions": zod.object({
-  "lengthCm": zod.number().optional(),
-  "widthCm": zod.number().optional(),
-  "heightCm": zod.number().optional()
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
 }).nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "items": zod.array(zod.object({
   "productId": zod.string(),
@@ -596,13 +564,13 @@ export const GetAdminDashboardResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }).nullable(),
-  "roomPhotoPath": zod.string().nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable(),
   "woodTypeAr": zod.string(),
-  "thicknessMm": zod.number().nullable()
+  "thicknessMm": zod.literal(18)
 })),
   "grandTotalJod": zod.number(),
   "stage": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
@@ -626,12 +594,12 @@ export const ListAdminOrdersResponseItem = zod.object({
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
   "receiptPath": zod.string().nullable(),
-  "roomPhotoPath": zod.string().nullable(),
   "roomDimensions": zod.object({
-  "lengthCm": zod.number().optional(),
-  "widthCm": zod.number().optional(),
-  "heightCm": zod.number().optional()
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
 }).nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "items": zod.array(zod.object({
   "productId": zod.string(),
@@ -651,13 +619,13 @@ export const ListAdminOrdersResponseItem = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }).nullable(),
-  "roomPhotoPath": zod.string().nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable(),
   "woodTypeAr": zod.string(),
-  "thicknessMm": zod.number().nullable()
+  "thicknessMm": zod.literal(18)
 })),
   "grandTotalJod": zod.number(),
   "stage": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
@@ -844,12 +812,12 @@ export const UpdateOrderStageResponse = zod.object({
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
   "receiptPath": zod.string().nullable(),
-  "roomPhotoPath": zod.string().nullable(),
   "roomDimensions": zod.object({
-  "lengthCm": zod.number().optional(),
-  "widthCm": zod.number().optional(),
-  "heightCm": zod.number().optional()
+  "lengthCm": zod.number(),
+  "widthCm": zod.number(),
+  "heightCm": zod.number()
 }).nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "items": zod.array(zod.object({
   "productId": zod.string(),
@@ -869,13 +837,13 @@ export const UpdateOrderStageResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }).nullable(),
-  "roomPhotoPath": zod.string().nullable(),
+  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
   "imageUrl": zod.string().nullable(),
   "woodTypeAr": zod.string(),
-  "thicknessMm": zod.number().nullable()
+  "thicknessMm": zod.literal(18)
 })),
   "grandTotalJod": zod.number(),
   "stage": zod.enum(['received', 'design', 'carpentry', 'finishing', 'ready', 'delivered']),
@@ -902,9 +870,7 @@ export const listAdminProductsResponseAccessoryColorsItemNameArMax = 40;
 export const listAdminProductsResponseAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const listAdminProductsResponseAccessoryColorsMax = 8;
 
-export const listAdminProductsResponseThicknessOptionsMmItemMax = 100;
-
-export const listAdminProductsResponseThicknessOptionsMmMax = 10;
+export const listAdminProductsResponseThicknessOptionsMmMax = 1;
 
 export const listAdminProductsResponseStockQuantityMin = 0;
 export const listAdminProductsResponseStockQuantityMax = 100000;
@@ -941,8 +907,8 @@ export const ListAdminProductsResponseItem = zod.object({
   "nameAr": zod.string().min(1).max(listAdminProductsResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(listAdminProductsResponseAccessoryColorsItemHexRegExp)
 })).min(1).max(listAdminProductsResponseAccessoryColorsMax),
-  "thicknessMm": zod.number().nullable(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(listAdminProductsResponseThicknessOptionsMmItemMax)).max(listAdminProductsResponseThicknessOptionsMmMax),
+  "thicknessMm": zod.literal(18),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(listAdminProductsResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
   "visible": zod.boolean(),
   "stockQuantity": zod.int().min(listAdminProductsResponseStockQuantityMin).max(listAdminProductsResponseStockQuantityMax).nullable(),
@@ -1001,11 +967,7 @@ export const createProductBodyAccessoryColorsItemNameArMax = 40;
 export const createProductBodyAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createProductBodyAccessoryColorsMax = 8;
 
-export const createProductBodyThicknessMmMax = 100;
-
-export const createProductBodyThicknessOptionsMmItemMax = 100;
-
-export const createProductBodyThicknessOptionsMmMax = 10;
+export const createProductBodyThicknessOptionsMmMax = 1;
 
 export const createProductBodyStockQuantityMin = 0;
 export const createProductBodyStockQuantityMax = 100000;
@@ -1043,8 +1005,8 @@ export const CreateProductBody = zod.object({
   "nameAr": zod.string().min(1).max(createProductBodyAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(createProductBodyAccessoryColorsItemHexRegExp)
 })).min(1).max(createProductBodyAccessoryColorsMax),
-  "thicknessMm": zod.number().min(1).max(createProductBodyThicknessMmMax).nullish(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(createProductBodyThicknessOptionsMmItemMax)).max(createProductBodyThicknessOptionsMmMax),
+  "thicknessMm": zod.union([zod.literal(18),zod.literal(null)]).nullish(),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(createProductBodyThicknessOptionsMmMax),
   "available": zod.boolean(),
   "visible": zod.boolean(),
   "stockQuantity": zod.int().min(createProductBodyStockQuantityMin).max(createProductBodyStockQuantityMax).nullable(),
@@ -1078,9 +1040,7 @@ export const createProductResponseAccessoryColorsItemNameArMax = 40;
 export const createProductResponseAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createProductResponseAccessoryColorsMax = 8;
 
-export const createProductResponseThicknessOptionsMmItemMax = 100;
-
-export const createProductResponseThicknessOptionsMmMax = 10;
+export const createProductResponseThicknessOptionsMmMax = 1;
 
 export const createProductResponseStockQuantityMin = 0;
 export const createProductResponseStockQuantityMax = 100000;
@@ -1117,8 +1077,8 @@ export const CreateProductResponse = zod.object({
   "nameAr": zod.string().min(1).max(createProductResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(createProductResponseAccessoryColorsItemHexRegExp)
 })).min(1).max(createProductResponseAccessoryColorsMax),
-  "thicknessMm": zod.number().nullable(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(createProductResponseThicknessOptionsMmItemMax)).max(createProductResponseThicknessOptionsMmMax),
+  "thicknessMm": zod.literal(18),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(createProductResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
   "visible": zod.boolean(),
   "stockQuantity": zod.int().min(createProductResponseStockQuantityMin).max(createProductResponseStockQuantityMax).nullable(),
@@ -1184,11 +1144,7 @@ export const updateProductBodyAccessoryColorsItemNameArMax = 40;
 export const updateProductBodyAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const updateProductBodyAccessoryColorsMax = 8;
 
-export const updateProductBodyThicknessMmMax = 100;
-
-export const updateProductBodyThicknessOptionsMmItemMax = 100;
-
-export const updateProductBodyThicknessOptionsMmMax = 10;
+export const updateProductBodyThicknessOptionsMmMax = 1;
 
 export const updateProductBodyStockQuantityMin = 0;
 export const updateProductBodyStockQuantityMax = 100000;
@@ -1226,8 +1182,8 @@ export const UpdateProductBody = zod.object({
   "nameAr": zod.string().min(1).max(updateProductBodyAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(updateProductBodyAccessoryColorsItemHexRegExp)
 })).min(1).max(updateProductBodyAccessoryColorsMax).optional(),
-  "thicknessMm": zod.number().min(1).max(updateProductBodyThicknessMmMax).nullish(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(updateProductBodyThicknessOptionsMmItemMax)).max(updateProductBodyThicknessOptionsMmMax).optional(),
+  "thicknessMm": zod.union([zod.literal(18),zod.literal(null)]).nullish(),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(updateProductBodyThicknessOptionsMmMax).optional(),
   "available": zod.boolean().optional(),
   "visible": zod.boolean().optional(),
   "stockQuantity": zod.int().min(updateProductBodyStockQuantityMin).max(updateProductBodyStockQuantityMax).nullish(),
@@ -1261,9 +1217,7 @@ export const updateProductResponseAccessoryColorsItemNameArMax = 40;
 export const updateProductResponseAccessoryColorsItemHexRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const updateProductResponseAccessoryColorsMax = 8;
 
-export const updateProductResponseThicknessOptionsMmItemMax = 100;
-
-export const updateProductResponseThicknessOptionsMmMax = 10;
+export const updateProductResponseThicknessOptionsMmMax = 1;
 
 export const updateProductResponseStockQuantityMin = 0;
 export const updateProductResponseStockQuantityMax = 100000;
@@ -1300,8 +1254,8 @@ export const UpdateProductResponse = zod.object({
   "nameAr": zod.string().min(1).max(updateProductResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(updateProductResponseAccessoryColorsItemHexRegExp)
 })).min(1).max(updateProductResponseAccessoryColorsMax),
-  "thicknessMm": zod.number().nullable(),
-  "thicknessOptionsMm": zod.array(zod.int().min(1).max(updateProductResponseThicknessOptionsMmItemMax)).max(updateProductResponseThicknessOptionsMmMax),
+  "thicknessMm": zod.literal(18),
+  "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(updateProductResponseThicknessOptionsMmMax),
   "available": zod.boolean(),
   "visible": zod.boolean(),
   "stockQuantity": zod.int().min(updateProductResponseStockQuantityMin).max(updateProductResponseStockQuantityMax).nullable(),
@@ -1345,6 +1299,10 @@ export const TransferApprovedCatalogBody = zod.object({
 
 export const transferApprovedCatalogResponseUpdatedMediaProductsItemAddedImageCountMin = 0;
 
+export const transferApprovedCatalogResponseNormalizedThicknessProductsMin = 0;
+
+export const transferApprovedCatalogResponseNormalizedOrderItemsMin = 0;
+
 
 
 export const TransferApprovedCatalogResponse = zod.object({
@@ -1367,6 +1325,8 @@ export const TransferApprovedCatalogResponse = zod.object({
   "nameAr": zod.string(),
   "addedImageCount": zod.int().min(transferApprovedCatalogResponseUpdatedMediaProductsItemAddedImageCountMin)
 })),
+  "normalizedThicknessProducts": zod.int().min(transferApprovedCatalogResponseNormalizedThicknessProductsMin),
+  "normalizedOrderItems": zod.int().min(transferApprovedCatalogResponseNormalizedOrderItemsMin),
   "skippedProductIds": zod.array(zod.string())
 })
 

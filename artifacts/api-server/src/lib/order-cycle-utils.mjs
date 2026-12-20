@@ -110,7 +110,7 @@ export function buildCycleArchiveCsv(orders, reportSummary) {
       ["إجمالي الشهر د.أ", reportSummary.month.totalJod],
       [],
     ] : []),
-    ["رقم الطلب", "تاريخ الطلب", "اسم العميل", "الهاتف", "الدفع", "المرحلة", "الإجمالي د.أ", "القطع والأبعاد", "مرجع كليك", "ملاحظات"],
+    ["رقم الطلب", "تاريخ الطلب", "اسم العميل", "الهاتف", "الدفع", "المرحلة", "الإجمالي د.أ", "القطع والأبعاد", "مرجع كليك", "ملاحظات", "قياسات الغرفة السابقة", "مسار صورة الغرفة السابقة"],
     ...orders.map((order) => [
       formatDisplayOrderCode(order.displayNumber, order.id),
       order.createdAt.toISOString(),
@@ -125,7 +125,8 @@ export function buildCycleArchiveCsv(orders, reportSummary) {
         accessoryColor: item.handleColorNameAr ?? null,
         accessoryColorHex: item.handleColorHex ?? null,
         dimensionsCm: item.dimensions,
-        roomDimensionsCm: item.roomDimensions,
+        legacyRoomDimensionsCm: item.roomDimensions ?? null,
+        legacyRoomPhotoPath: item.roomPhotoPath ?? null,
         quantity: item.quantity,
         unitPriceJod: item.priceJod,
         wood: item.woodTypeAr,
@@ -133,6 +134,8 @@ export function buildCycleArchiveCsv(orders, reportSummary) {
       }))),
       order.cliqReference ?? "",
       order.notes ?? "",
+      JSON.stringify(order.roomDimensions ?? null),
+      order.roomPhotoPath ?? "",
     ]),
   ];
   return `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;

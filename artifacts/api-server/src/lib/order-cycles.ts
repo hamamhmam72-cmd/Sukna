@@ -105,6 +105,8 @@ export async function loadCycleOrders(
     paymentMethod: order.paymentMethod,
     cliqReference: order.cliqReference,
     notes: order.notes,
+    roomDimensions: order.roomDimensions,
+    roomPhotoPath: order.roomPhotoPath,
     items: [],
   }));
 }
@@ -127,6 +129,7 @@ export async function appendCycleOrderItems(
         handleColorHex: item.handleColorHex,
         dimensions: item.dimensions,
         roomDimensions: item.roomDimensions,
+        roomPhotoPath: item.roomPhotoPath,
         quantity: item.quantity,
         priceJod: item.priceJod,
         woodTypeAr: item.woodTypeAr,

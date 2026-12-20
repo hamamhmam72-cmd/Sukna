@@ -17,10 +17,10 @@ test("WhatsApp phone normalization rejects incomplete and invalid destinations",
   assert.throws(() => normalizeWhatsappPhone("+000 1234567"), /واتساب/);
 });
 
-test("standard carpentry thickness choices are included and sorted", () => {
-  assert.deepEqual(productThicknessOptions([18], 18), [18, 25]);
-  assert.deepEqual(productThicknessOptions([25, 12, 25], null), [12, 18, 25]);
-  assert.deepEqual(productThicknessOptions([], null), [18, 25]);
+test("all stored product thickness options normalize to the fixed 18mm board", () => {
+  assert.deepEqual(productThicknessOptions([18], 18), [18]);
+  assert.deepEqual(productThicknessOptions([12, 18, 27], 27), [18]);
+  assert.deepEqual(productThicknessOptions([], null), [18]);
 });
 
 test("variant images prefer exact matches, then handle-only, then wood-only matches", () => {

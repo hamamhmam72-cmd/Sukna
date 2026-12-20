@@ -21,9 +21,9 @@ export interface AdminOrder {
   /** @nullable */
   receiptPath: string | null;
   /** @nullable */
-  roomPhotoPath: string | null;
-  /** @nullable */
   roomDimensions: AdminOrderRoomDimensions;
+  /** @nullable */
+  roomPhotoUrl: string | null;
   /** @nullable */
   notes: string | null;
   items: AdminOrderItemsItem[];

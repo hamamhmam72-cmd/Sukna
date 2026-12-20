@@ -22,13 +22,16 @@ function sampleOrder(overrides = {}) {
     paymentMethod: "cash",
     cliqReference: null,
     notes: null,
+    roomDimensions: { lengthCm: 320, widthCm: 280, heightCm: 250 },
+    roomPhotoPath: "/objects/uploads/legacy-room-photo",
     items: [{
       productNameAr: "سرير",
       colorNameAr: "أبيض",
       handleColorNameAr: "ذهبي",
       handleColorHex: "#C9A54A",
       dimensions: { lengthCm: 200, widthCm: 160, heightCm: 90 },
-      roomDimensions: null,
+      roomDimensions: { lengthCm: 320, widthCm: 280, heightCm: 250 },
+      roomPhotoPath: "/objects/uploads/legacy-room-item-photo",
       quantity: 1,
       priceJod: "200.00",
       woodTypeAr: "MDF",
@@ -95,6 +98,9 @@ test("archive CSV quotes fields and neutralizes spreadsheet formulas", () => {
   assert.match(csv, /"'@command"/);
   assert.match(csv, /"القطع والأبعاد"/);
   assert.match(csv, /""accessoryColor"":""ذهبي""/);
+  assert.match(csv, /"قياسات الغرفة السابقة"/);
+  assert.match(csv, /""legacyRoomDimensionsCm"":\{""lengthCm"":320,""widthCm"":280,""heightCm"":250\}/);
+  assert.match(csv, /"\/objects\/uploads\/legacy-room-photo"/);
 });
 
 test("archive preview token is stable for the same snapshot and changes after an order update", () => {

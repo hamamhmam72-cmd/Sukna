@@ -10,6 +10,7 @@ import {
   lt,
   ne,
   or,
+  sql,
 } from "drizzle-orm";
 import { Router, type IRouter, type Request } from "express";
 import {
@@ -176,6 +177,8 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
     paymentMethod: order.paymentMethod,
     cliqReference: order.cliqReference,
     receiptPath: privateFileUrl(order.receiptPath),
+    roomDimensions: order.roomDimensions,
+    roomPhotoUrl: privateFileUrl(order.roomPhotoPath),
     notes: order.notes,
     items: (itemsByOrder.get(order.id) ?? []).map((item) => ({
       productId: item.productId,
@@ -186,6 +189,8 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
       handleColorHex: item.handleColorHex ?? null,
       dimensionsText: item.dimensionsText,
       dimensions: item.dimensions,
+      roomDimensions: item.roomDimensions,
+      roomPhotoUrl: privateFileUrl(item.roomPhotoPath),
       notes: item.notes,
       priceJod: Number(item.priceJod),
       quantity: item.quantity,
@@ -756,23 +761,15 @@ router.post(
         });
       }
 
-      const storedProducts = await tx.select({
-        id: suknaProducts.id,
-        thicknessMm: suknaProducts.thicknessMm,
-        thicknessOptionsMm: suknaProducts.thicknessOptionsMm,
-      }).from(suknaProducts);
-      for (const product of storedProducts) {
-        const isNormalized = product.thicknessMm === 18
-          && product.thicknessOptionsMm.length === 1
-          && product.thicknessOptionsMm[0] === 18;
-        if (isNormalized) continue;
-        await tx.update(suknaProducts).set({
-          thicknessMm: 18,
-          thicknessOptionsMm: [18],
-          updatedAt: new Date(),
-        }).where(eq(suknaProducts.id, product.id));
-        normalizedThicknessProducts += 1;
-      }
+      const normalizedProducts = await tx.update(suknaProducts)
+        .set({ thicknessMm: 18, thicknessOptionsMm: [18], updatedAt: new Date() })
+        .where(or(
+          isNull(suknaProducts.thicknessMm),
+          ne(suknaProducts.thicknessMm, 18),
+          sql`${suknaProducts.thicknessOptionsMm} IS DISTINCT FROM ARRAY[18]::integer[]`,
+        ))
+        .returning({ id: suknaProducts.id });
+      normalizedThicknessProducts = normalizedProducts.length;
 
       const normalizedItems = await tx.update(suknaOrderItems)
         .set({ thicknessMm: 18 })

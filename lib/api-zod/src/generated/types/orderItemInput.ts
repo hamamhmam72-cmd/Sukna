@@ -5,6 +5,7 @@
  * Sukna Home product, order, tracking, and workshop API
  * OpenAPI spec version: 0.1.0
  */
+import type { OrderItemInputThicknessMm } from './orderItemInputThicknessMm';
 
 export interface OrderItemInput {
   /**
@@ -21,12 +22,8 @@ export interface OrderItemInput {
      * @maxLength 40
      */
   handleColorId: string;
-  /**
-     * @minimum 1
-     * @maximum 100
-     * @nullable
-     */
-  thicknessMm?: number | null;
+  /** @nullable */
+  thicknessMm?: OrderItemInputThicknessMm;
   /** @maxLength 1000 */
   notes?: string;
   /**

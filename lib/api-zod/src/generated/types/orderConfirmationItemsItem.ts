@@ -6,7 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderConfirmationItemsItemDimensions } from './orderConfirmationItemsItemDimensions';
-import type { OrderConfirmationItemsItemRoomDimensions } from './orderConfirmationItemsItemRoomDimensions';
+import type { OrderConfirmationItemsItemThicknessMm } from './orderConfirmationItemsItemThicknessMm';
 
 export type OrderConfirmationItemsItem = {
   productNameAr: string;
@@ -17,14 +17,9 @@ export type OrderConfirmationItemsItem = {
   /** @nullable */
   handleColorHex: string | null;
   dimensions: OrderConfirmationItemsItemDimensions;
-  /** @nullable */
-  roomDimensions: OrderConfirmationItemsItemRoomDimensions;
-  /** @nullable */
-  roomPhotoUrl: string | null;
   notes: string;
   woodTypeAr: string;
-  /** @nullable */
-  thicknessMm: number | null;
+  thicknessMm: OrderConfirmationItemsItemThicknessMm;
   priceJod: number;
   quantity: number;
   /** @nullable */

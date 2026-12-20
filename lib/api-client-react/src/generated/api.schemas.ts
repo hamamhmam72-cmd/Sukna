@@ -80,6 +80,20 @@ export interface AccessoryColor {
   hex: string;
 }
 
+export type ProductThicknessMm = typeof ProductThicknessMm[keyof typeof ProductThicknessMm];
+
+
+export const ProductThicknessMm = {
+  NUMBER_18: 18,
+} as const;
+
+export type ProductThicknessOptionsMmItem = typeof ProductThicknessOptionsMmItem[keyof typeof ProductThicknessOptionsMmItem];
+
+
+export const ProductThicknessOptionsMmItem = {
+  NUMBER_18: 18,
+} as const;
+
 export interface Product {
   id: string;
   slug: string;
@@ -104,14 +118,12 @@ export interface Product {
      * @maxItems 8
      */
   accessoryColors: AccessoryColor[];
-  /** @nullable */
-  thicknessMm: number | null;
+  thicknessMm: ProductThicknessMm;
   /**
-     * @maxItems 10
-     * @items.minimum 1
-     * @items.maximum 100
+     * @minItems 1
+     * @maxItems 1
      */
-  thicknessOptionsMm: number[];
+  thicknessOptionsMm: ProductThicknessOptionsMmItem[];
   available: boolean;
   visible: boolean;
   /**
@@ -126,6 +138,23 @@ export interface Product {
   variantImages: ProductVariantImage[];
   createdAt: string;
 }
+
+/**
+ * @nullable
+ */
+export type ProductInputThicknessMm = typeof ProductInputThicknessMm[keyof typeof ProductInputThicknessMm] | null;
+
+
+export const ProductInputThicknessMm = {
+  NUMBER_18: 18,
+} as const;
+
+export type ProductInputThicknessOptionsMmItem = typeof ProductInputThicknessOptionsMmItem[keyof typeof ProductInputThicknessOptionsMmItem];
+
+
+export const ProductInputThicknessOptionsMmItem = {
+  NUMBER_18: 18,
+} as const;
 
 export interface ProductInput {
   /**
@@ -171,18 +200,13 @@ export interface ProductInput {
      * @maxItems 8
      */
   accessoryColors: AccessoryColor[];
+  /** @nullable */
+  thicknessMm?: ProductInputThicknessMm;
   /**
-     * @minimum 1
-     * @maximum 100
-     * @nullable
+     * @minItems 1
+     * @maxItems 1
      */
-  thicknessMm?: number | null;
-  /**
-     * @maxItems 10
-     * @items.minimum 1
-     * @items.maximum 100
-     */
-  thicknessOptionsMm: number[];
+  thicknessOptionsMm: ProductInputThicknessOptionsMmItem[];
   available: boolean;
   visible: boolean;
   /**
@@ -232,8 +256,29 @@ export interface ApprovedCatalogTransferResult {
   updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
   addedDefaultFinishProducts: ApprovedCatalogTransferResultAddedDefaultFinishProductsItem[];
   updatedMediaProducts: ApprovedCatalogTransferResultUpdatedMediaProductsItem[];
+  /** @minimum 0 */
+  normalizedThicknessProducts: number;
+  /** @minimum 0 */
+  normalizedOrderItems: number;
   skippedProductIds: string[];
 }
+
+/**
+ * @nullable
+ */
+export type ProductUpdateThicknessMm = typeof ProductUpdateThicknessMm[keyof typeof ProductUpdateThicknessMm] | null;
+
+
+export const ProductUpdateThicknessMm = {
+  NUMBER_18: 18,
+} as const;
+
+export type ProductUpdateThicknessOptionsMmItem = typeof ProductUpdateThicknessOptionsMmItem[keyof typeof ProductUpdateThicknessOptionsMmItem];
+
+
+export const ProductUpdateThicknessOptionsMmItem = {
+  NUMBER_18: 18,
+} as const;
 
 export interface ProductUpdate {
   /**
@@ -279,18 +324,13 @@ export interface ProductUpdate {
      * @maxItems 8
      */
   accessoryColors?: AccessoryColor[];
+  /** @nullable */
+  thicknessMm?: ProductUpdateThicknessMm;
   /**
-     * @minimum 1
-     * @maximum 100
-     * @nullable
+     * @minItems 1
+     * @maxItems 1
      */
-  thicknessMm?: number | null;
-  /**
-     * @maxItems 10
-     * @items.minimum 1
-     * @items.maximum 100
-     */
-  thicknessOptionsMm?: number[];
+  thicknessOptionsMm?: ProductUpdateThicknessOptionsMmItem[];
   available?: boolean;
   visible?: boolean;
   /**
@@ -317,6 +357,16 @@ export interface ShowroomSummary {
   featuredProducts: Product[];
 }
 
+/**
+ * @nullable
+ */
+export type OrderItemInputThicknessMm = typeof OrderItemInputThicknessMm[keyof typeof OrderItemInputThicknessMm] | null;
+
+
+export const OrderItemInputThicknessMm = {
+  NUMBER_18: 18,
+} as const;
+
 export interface OrderItemInput {
   /**
      * @minLength 1
@@ -332,12 +382,8 @@ export interface OrderItemInput {
      * @maxLength 40
      */
   handleColorId: string;
-  /**
-     * @minimum 1
-     * @maximum 100
-     * @nullable
-     */
-  thicknessMm?: number | null;
+  /** @nullable */
+  thicknessMm?: OrderItemInputThicknessMm;
   /** @maxLength 1000 */
   notes?: string;
   /**
@@ -392,6 +438,13 @@ export interface CheckoutRecoveryInput {
   checkoutAttemptKey: string;
 }
 
+export type OrderConfirmationItemsItemThicknessMm = typeof OrderConfirmationItemsItemThicknessMm[keyof typeof OrderConfirmationItemsItemThicknessMm];
+
+
+export const OrderConfirmationItemsItemThicknessMm = {
+  NUMBER_18: 18,
+} as const;
+
 export type OrderStage = typeof OrderStage[keyof typeof OrderStage];
 
 
@@ -418,15 +471,6 @@ export type OrderConfirmationItemsItemDimensions = {
   heightCm: number;
 };
 
-/**
- * @nullable
- */
-export type OrderConfirmationItemsItemRoomDimensions = {
-  lengthCm: number;
-  widthCm: number;
-  heightCm: number;
-} | null;
-
 export type OrderConfirmationItemsItem = {
   productNameAr: string;
   colorNameAr: string;
@@ -436,28 +480,14 @@ export type OrderConfirmationItemsItem = {
   /** @nullable */
   handleColorHex: string | null;
   dimensions: OrderConfirmationItemsItemDimensions;
-  /** @nullable */
-  roomDimensions: OrderConfirmationItemsItemRoomDimensions;
-  /** @nullable */
-  roomPhotoUrl: string | null;
   notes: string;
   woodTypeAr: string;
-  /** @nullable */
-  thicknessMm: number | null;
+  thicknessMm: OrderConfirmationItemsItemThicknessMm;
   priceJod: number;
   quantity: number;
   /** @nullable */
   imageUrl: string | null;
 };
-
-/**
- * @nullable
- */
-export type OrderConfirmationRoomDimensions = {
-  lengthCm: number;
-  widthCm: number;
-  heightCm: number;
-} | null;
 
 export interface OrderConfirmation {
   items: OrderConfirmationItemsItem[];
@@ -468,10 +498,6 @@ export interface OrderConfirmation {
   paymentMethod: OrderConfirmationPaymentMethod;
   /** @nullable */
   cliqReference: string | null;
-  /** @nullable */
-  roomDimensions: OrderConfirmationRoomDimensions;
-  /** @nullable */
-  roomPhotoUrl: string | null;
   /** @nullable */
   notes: string | null;
   grandTotalJod: number;
@@ -615,13 +641,20 @@ export const AdminOrderPaymentMethod = {
   cliq: 'cliq',
 } as const;
 
+export type AdminOrderItemsItemThicknessMm = typeof AdminOrderItemsItemThicknessMm[keyof typeof AdminOrderItemsItemThicknessMm];
+
+
+export const AdminOrderItemsItemThicknessMm = {
+  NUMBER_18: 18,
+} as const;
+
 /**
  * @nullable
  */
 export type AdminOrderRoomDimensions = {
-  lengthCm?: number;
-  widthCm?: number;
-  heightCm?: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
 } | null;
 
 export type AdminOrderItemsItemDimensions = {
@@ -653,15 +686,14 @@ export type AdminOrderItemsItem = {
   /** @nullable */
   roomDimensions: AdminOrderItemsItemRoomDimensions;
   /** @nullable */
-  roomPhotoPath: string | null;
+  roomPhotoUrl: string | null;
   notes: string;
   priceJod: number;
   quantity: number;
   /** @nullable */
   imageUrl: string | null;
   woodTypeAr: string;
-  /** @nullable */
-  thicknessMm: number | null;
+  thicknessMm: AdminOrderItemsItemThicknessMm;
 };
 
 export interface AdminOrder {
@@ -675,9 +707,9 @@ export interface AdminOrder {
   /** @nullable */
   receiptPath: string | null;
   /** @nullable */
-  roomPhotoPath: string | null;
-  /** @nullable */
   roomDimensions: AdminOrderRoomDimensions;
+  /** @nullable */
+  roomPhotoUrl: string | null;
   /** @nullable */
   notes: string | null;
   items: AdminOrderItemsItem[];

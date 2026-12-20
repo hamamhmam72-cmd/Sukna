@@ -303,9 +303,8 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         if (!handleColor) throw new ShopError(400, "لون الإكسسوارات غير متاح للقطعة المختارة.");
         const dimensions = parseStandardDimensions(product.standardDimensions);
         if (!dimensions) throw new ShopError(409, "أبعاد هذه القطعة الثابتة تحتاج إلى مراجعة من الإدارة.");
-        const thicknessOptions = productThicknessOptions(product.thicknessOptionsMm, product.thicknessMm);
-        const thicknessMm = item.thicknessMm ?? product.thicknessMm ?? 18;
-        if (thicknessMm !== null && !thicknessOptions.includes(thicknessMm)) {
+        const thicknessMm = item.thicknessMm ?? 18;
+        if (thicknessMm !== 18) {
           throw new ShopError(400, "سماكة الخشب المختارة غير متاحة لهذه القطعة.");
         }
         return {

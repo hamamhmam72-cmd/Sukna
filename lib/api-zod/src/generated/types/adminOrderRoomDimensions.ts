@@ -10,7 +10,7 @@
  * @nullable
  */
 export type AdminOrderRoomDimensions = {
-  lengthCm?: number;
-  widthCm?: number;
-  heightCm?: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
 } | null;
