@@ -1,0 +1,19 @@
+{
+  "buildCommand": "pnpm run build",
+  "outputDirectory": "dist/public",
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/cart",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/track-order",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin-portal",
+      "destination": "/index.html"
+    }
+  ]
+}
