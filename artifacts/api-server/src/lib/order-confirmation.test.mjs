@@ -20,6 +20,9 @@ test("confirmation omits legacy room data and snapshots handle color", () => {
     colorHex: "#FFFFFF",
     handleColorNameAr: "ذهبي",
     handleColorHex: "#C9A54A",
+    suggestedFinishId: "walnut-honey",
+    suggestedFinishNameAr: "العسلي الجوزي",
+    suggestedFinishHex: "#8B3A14",
     dimensions: { lengthCm: 200, widthCm: 160, heightCm: 110 },
     notes: "",
     woodTypeAr: "خشب",
@@ -40,5 +43,7 @@ test("confirmation omits legacy room data and snapshots handle color", () => {
   assert.equal("roomPhotoUrl" in confirmation.items[0], false);
   assert.equal(confirmation.items[0].handleColorNameAr, "ذهبي");
   assert.equal(confirmation.items[0].handleColorHex, "#C9A54A");
+  assert.equal(confirmation.items[0].suggestedFinishNameAr, "العسلي الجوزي");
+  assert.equal(confirmation.items[0].suggestedFinishHex, "#8B3A14");
   assert.equal(confirmation.items[0].thicknessMm, 18);
 });

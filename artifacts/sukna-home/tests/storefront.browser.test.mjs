@@ -31,6 +31,7 @@ const products = [
       { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
       { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
     ],
+    suggestedFinishes: ["burnt-brown", "black", "white", "beige", "off-white-cream", "walnut-honey"],
     thicknessMm: 18,
     thicknessOptionsMm: [18],
     available: true,
@@ -61,6 +62,7 @@ const products = [
       { id: "gold", nameAr: "ذهبي", hex: "#C9A54A" },
       { id: "matte-black", nameAr: "أسود مطفي", hex: "#292929" },
     ],
+    suggestedFinishes: ["black", "white", "wooden", "walnut-honey", "sakni", "greige"],
     thicknessMm: 18,
     thicknessOptionsMm: [18],
     available: true,
@@ -94,6 +96,7 @@ const products = [
       { id: "silver", nameAr: "فضي", hex: "#B9BEC4" },
       { id: "bronze", nameAr: "برونزي", hex: "#9B6A43" },
     ],
+    suggestedFinishes: ["white", "black", "off-white-cream", "medium-grey", "deep-black"],
     thicknessMm: 18,
     thicknessOptionsMm: [18],
     available: true,
@@ -122,6 +125,7 @@ const products = [
     standardDimensions: "160 × 25 × 80",
     woodTypeAr: "خشب لاتيه 100%",
     accessoryColors: [],
+    suggestedFinishes: ["wooden", "rustic", "walnut-honey", "greige"],
     thicknessMm: 18,
     thicknessOptionsMm: [18],
     available: true,
@@ -209,7 +213,7 @@ test("storefront category shortcuts filter products and keep the page within mob
   }
 });
 
-test("Latte and 18mm are fixed defaults with handle-only product choices", async () => {
+test("Latte and 18mm stay fixed alongside suggested finish and handle options", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
   await page.evaluate(() => localStorage.removeItem("sukna-showroom-preferences"));
@@ -219,7 +223,8 @@ test("Latte and 18mm are fixed defaults with handle-only product choices", async
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   await dialog.waitFor();
   assert.equal(await dialog.getByText("التشطيب الثابت", { exact: true }).count(), 1);
-  assert.equal(await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).count(), 0);
+  assert.equal(await dialog.getByRole("radiogroup", { name: "الألوان المقترحة" }).count(), 1);
+  assert.equal(await dialog.getByRole("radio", { name: /العسلي الجوزي/ }).count(), 1);
   assert.equal(await productCard.getByRole("group", { name: /اختر لون/ }).count(), 0);
   assert.equal(await dialog.getByText("18 ملم", { exact: true }).count(), 1);
   const mainPhoto = dialog.locator(".aspect-square img").first();
@@ -310,7 +315,11 @@ test("product detail keeps fixed dimensions, handle choice, and Latte in cart", 
   const photoBox = await dialog.locator(".aspect-square").first().boundingBox();
   assert.ok(photoBox && Math.abs(photoBox.width - photoBox.height) <= 1);
   assert.equal(await mainPhoto.evaluate((image) => getComputedStyle(image).objectFit), "contain");
-  assert.equal(await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).count(), 0);
+  const firstFinish = dialog.getByRole("radio").first();
+  await firstFinish.focus();
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await dialog.getByRole("radio", { name: /الأسود/ }).getAttribute("aria-checked"), "true");
+  await dialog.getByRole("radio", { name: /العسلي الجوزي/ }).click();
   await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
   assert.equal(await dialog.getByText("الأبعاد الثابتة").count(), 1);
   assert.equal(await dialog.getByLabel("الطول بالسنتيمتر").count(), 0);
@@ -323,6 +332,9 @@ test("product detail keeps fixed dimensions, handle choice, and Latte in cart", 
   assert.equal(cart[0].colorHex, "#C9B59A");
   assert.equal(cart[0].handleColorId, "matte-black");
   assert.equal(cart[0].handleColorNameAr, "أسود مطفي");
+  assert.equal(cart[0].suggestedFinishId, "walnut-honey");
+  assert.equal(cart[0].suggestedFinishNameAr, "العسلي الجوزي");
+  assert.equal(cart[0].suggestedFinishHex, "#8B3A14");
   assert.deepEqual([cart[0].dimensions.lengthCm, cart[0].dimensions.widthCm, cart[0].dimensions.heightCm], [200, 120, 110]);
   await page.evaluate(() => {
     const oldCart = JSON.parse(localStorage.getItem("sukna-cart") || "[]");

@@ -43,6 +43,7 @@ export function formatOrderWhatsAppMessage(
       `الصورة: ${imageUrl ?? "غير متوفرة في الكتالوج"}`,
       `الأبعاد الثابتة: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
       `التشطيب الثابت: ${item.colorNameAr}`,
+      `اللون المقترح: ${item.suggestedFinishNameAr || "—"}`,
       `لون الإكسسوارات / الأيادي: ${item.handleColorNameAr || "—"}`,
       `السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "—"}`,
       `سعر القطعة: ${item.priceJod.toFixed(2)} د.أ × ${item.quantity} = ${(item.priceJod * item.quantity).toFixed(2)} د.أ`,

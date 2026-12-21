@@ -20,6 +20,9 @@ const confirmation = {
       colorHex: "#72543A",
       handleColorNameAr: "أسود مطفي",
       handleColorHex: "#292929",
+      suggestedFinishId: "walnut-honey",
+      suggestedFinishNameAr: "العسلي الجوزي",
+      suggestedFinishHex: "#8B3A14",
       dimensions: { lengthCm: 200, widthCm: 160, heightCm: 45 },
       notes: "درجان جانبيان",
       woodTypeAr: "خشب زان",
@@ -55,7 +58,8 @@ test("PDF content includes customer, payment, fixed dimensions, handle color, an
     confirmation.cliqReference,
     "مراجعة المواصفات والتصميم",
     "200 × 160 × 45 سم",
-    "اللون: جوزي",
+    "التشطيب الثابت: جوزي",
+    "اللون المقترح: العسلي الجوزي",
     "الإكسسوارات / الأيادي: أسود مطفي",
     "18 ملم",
     "245.50 د.أ",
@@ -110,5 +114,6 @@ test("WhatsApp links use one normalized store destination and prefill manual PDF
   assert.match(decodeURIComponent(link), /يرجى إرفاق الملف يدوياً/);
   assert.match(message, /الاسم الثلاثي: محمد أحمد خالد/);
   assert.match(message, /طريقة الدفع: كليك/);
+  assert.match(message, /اللون المقترح: العسلي الجوزي/);
   assert.match(message, /245\.50 د\.أ/);
 });
