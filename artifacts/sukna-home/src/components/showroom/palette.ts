@@ -1,45 +1,5 @@
 export type Finish = { id: string; nameAr: string; hex: string };
 
-const SHOWROOM_PREFERENCES_KEY = 'sukna-showroom-preferences';
-
-function readStoredShowroomPreferences(): { finishHex?: string } {
-  try {
-    if (typeof window === 'undefined') return {};
-    const stored = JSON.parse(window.localStorage.getItem(SHOWROOM_PREFERENCES_KEY) || '{}') as Record<string, unknown>;
-    const finishHex = typeof stored.finishHex === 'string' && /^#[0-9a-f]{6}$/i.test(stored.finishHex)
-      ? stored.finishHex
-      : undefined;
-    if (stored.dimensionsByProduct) {
-      window.localStorage.setItem(SHOWROOM_PREFERENCES_KEY, JSON.stringify({ ...(finishHex ? { finishHex } : {}) }));
-    }
-    return { finishHex };
-  } catch {
-    return {};
-  }
-}
-
-export function readShowroomPreferences(): { finishHex?: string } {
-  const stored = readStoredShowroomPreferences();
-  return stored.finishHex ? { finishHex: stored.finishHex } : {};
-}
-
-function saveShowroomPreferences(preferences: { finishHex?: string }): boolean {
-  try {
-    if (typeof window === 'undefined') return false;
-    window.localStorage.setItem(SHOWROOM_PREFERENCES_KEY, JSON.stringify(preferences));
-    return true;
-  } catch {
-    // Browser storage can be disabled or full; the showroom remains usable for this visit.
-    return false;
-  }
-}
-
-export function saveShowroomFinish(hex: string) {
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
-  const stored = readStoredShowroomPreferences();
-  saveShowroomPreferences({ ...stored, finishHex: hex });
-}
-
 export const FINISHES: Finish[] = [
   { id: 'latte', nameAr: 'لاتيه', hex: '#C9B59A' },
   { id: 'burnt-brown', nameAr: 'البني المحروق', hex: '#3B281C' },
@@ -57,7 +17,3 @@ export const FINISHES: Finish[] = [
   { id: 'striped-grey', nameAr: 'المخطط الرمادي', hex: '#73736C' },
   { id: 'deep-black', nameAr: 'أسود غامق', hex: '#101112' },
 ];
-
-export const findFinish = (hex?: string) =>
-  FINISHES.find((f) => f.hex.toLowerCase() === hex?.toLowerCase()) ??
-  (hex && /^#[0-9a-f]{6}$/i.test(hex) ? { id: 'custom', nameAr: 'لون مخصص', hex } : FINISHES[0]);

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultSettings, findVariantImage, hasUniqueAccessoryColors, hasValidVariantImages, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions } from "./sukna-catalog.ts";
+import { defaultFinishSwatch, defaultSettings, findVariantImage, hasUniqueAccessoryColors, hasValidVariantImages, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions } from "./sukna-catalog.ts";
+
+test("the only public finish default is Latte", () => {
+  assert.deepEqual(defaultFinishSwatch, { id: "latte", nameAr: "لاتيه", hex: "#C9B59A", finish: "مطفي" });
+});
 
 test("store WhatsApp defaults to the Sukna store number", () => {
   assert.equal(defaultSettings.whatsappPhone, "962798857367");

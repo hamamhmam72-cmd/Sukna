@@ -648,29 +648,11 @@ export const AdminOrderItemsItemThicknessMm = {
   NUMBER_18: 18,
 } as const;
 
-/**
- * @nullable
- */
-export type AdminOrderRoomDimensions = {
-  lengthCm: number;
-  widthCm: number;
-  heightCm: number;
-} | null;
-
 export type AdminOrderItemsItemDimensions = {
   lengthCm: number;
   widthCm: number;
   heightCm: number;
 };
-
-/**
- * @nullable
- */
-export type AdminOrderItemsItemRoomDimensions = {
-  lengthCm: number;
-  widthCm: number;
-  heightCm: number;
-} | null;
 
 export type AdminOrderItemsItem = {
   productId: string;
@@ -683,10 +665,6 @@ export type AdminOrderItemsItem = {
   handleColorHex: string | null;
   dimensionsText: string;
   dimensions: AdminOrderItemsItemDimensions;
-  /** @nullable */
-  roomDimensions: AdminOrderItemsItemRoomDimensions;
-  /** @nullable */
-  roomPhotoUrl: string | null;
   notes: string;
   priceJod: number;
   quantity: number;
@@ -706,10 +684,6 @@ export interface AdminOrder {
   cliqReference: string | null;
   /** @nullable */
   receiptPath: string | null;
-  /** @nullable */
-  roomDimensions: AdminOrderRoomDimensions;
-  /** @nullable */
-  roomPhotoUrl: string | null;
   /** @nullable */
   notes: string | null;
   items: AdminOrderItemsItem[];

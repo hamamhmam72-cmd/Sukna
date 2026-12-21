@@ -40,7 +40,7 @@ import {
   suknaUploads,
 } from "@workspace/db";
 import { randomUUID } from "node:crypto";
-import { categories, defaultSettings, findVariantImage, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
+import { categories, defaultFinishSwatch, defaultSettings, findVariantImage, isCliqConfigured, normalizeWhatsappPhone, parseStandardDimensions, priceAfterDiscount, productThicknessOptions } from "../lib/sukna-catalog";
 import { createUploadTarget, inspectStoredObject } from "../lib/app-storage";
 import { getAdminSession } from "../lib/admin-auth";
 import { mapOrderConfirmation } from "../lib/order-confirmation";
@@ -107,7 +107,7 @@ function mapProduct(
     visible: row.visible,
     stockQuantity: row.stockQuantity,
     featured: row.featured,
-    swatches: defaults.swatches,
+    swatches: [defaultFinishSwatch],
     variantImages: defaults.variantImages.map((image) => ({
       swatchId: image.swatchId,
       accessoryColorId: image.accessoryColorId,
@@ -291,7 +291,7 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         const databaseSwatch = (swatchesByProduct.get(product.id) ?? []).find((entry) =>
           entry.hex.toLowerCase() === item.colorHex.toLowerCase() && entry.nameAr === item.colorNameAr,
         );
-        const fallbackSwatch = defaults?.latteSwatch;
+        const fallbackSwatch = defaults?.latteSwatch ?? defaultFinishSwatch;
         const swatch = databaseSwatch ?? (fallbackSwatch
           && fallbackSwatch.hex.toLowerCase() === item.colorHex.toLowerCase()
           && fallbackSwatch.nameAr === item.colorNameAr

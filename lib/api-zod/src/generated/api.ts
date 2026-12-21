@@ -539,12 +539,6 @@ export const GetAdminDashboardResponse = zod.object({
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
   "receiptPath": zod.string().nullable(),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "items": zod.array(zod.object({
   "productId": zod.string(),
@@ -559,12 +553,6 @@ export const GetAdminDashboardResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
@@ -594,12 +582,6 @@ export const ListAdminOrdersResponseItem = zod.object({
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
   "receiptPath": zod.string().nullable(),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "items": zod.array(zod.object({
   "productId": zod.string(),
@@ -614,12 +596,6 @@ export const ListAdminOrdersResponseItem = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),
@@ -812,12 +788,6 @@ export const UpdateOrderStageResponse = zod.object({
   "paymentMethod": zod.enum(['cash', 'cliq']),
   "cliqReference": zod.string().nullable(),
   "receiptPath": zod.string().nullable(),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string().nullable(),
   "items": zod.array(zod.object({
   "productId": zod.string(),
@@ -832,12 +802,6 @@ export const UpdateOrderStageResponse = zod.object({
   "widthCm": zod.number(),
   "heightCm": zod.number()
 }),
-  "roomDimensions": zod.object({
-  "lengthCm": zod.number(),
-  "widthCm": zod.number(),
-  "heightCm": zod.number()
-}).nullable(),
-  "roomPhotoUrl": zod.string().nullable(),
   "notes": zod.string(),
   "priceJod": zod.number(),
   "quantity": zod.int(),

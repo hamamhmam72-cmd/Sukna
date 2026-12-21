@@ -6,6 +6,12 @@ export const defaultAccessoryColors = [
   { id: "silver", nameAr: "فضي", hex: "#B9BEC4" },
   { id: "bronze", nameAr: "برونزي", hex: "#9B6A43" },
 ] as const;
+export const defaultFinishSwatch = {
+  id: "latte",
+  nameAr: "لاتيه",
+  hex: "#C9B59A",
+  finish: "مطفي",
+} as const;
 
 export function parseStandardDimensions(value: string): { lengthCm: number; widthCm: number; heightCm: number } | null {
   const match = /^\s*(\d{1,4}(?:\.\d{1,2})?)\s*[×x]\s*(\d{1,4}(?:\.\d{1,2})?)\s*[×x]\s*(\d{1,4}(?:\.\d{1,2})?)\s*(?:سم)?\s*$/i.exec(value);

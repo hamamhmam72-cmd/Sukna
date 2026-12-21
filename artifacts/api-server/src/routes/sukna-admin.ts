@@ -177,8 +177,6 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
     paymentMethod: order.paymentMethod,
     cliqReference: order.cliqReference,
     receiptPath: privateFileUrl(order.receiptPath),
-    roomDimensions: order.roomDimensions,
-    roomPhotoUrl: privateFileUrl(order.roomPhotoPath),
     notes: order.notes,
     items: (itemsByOrder.get(order.id) ?? []).map((item) => ({
       productId: item.productId,
@@ -189,8 +187,6 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
       handleColorHex: item.handleColorHex ?? null,
       dimensionsText: item.dimensionsText,
       dimensions: item.dimensions,
-      roomDimensions: item.roomDimensions,
-      roomPhotoUrl: privateFileUrl(item.roomPhotoPath),
       notes: item.notes,
       priceJod: Number(item.priceJod),
       quantity: item.quantity,

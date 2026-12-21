@@ -196,10 +196,14 @@
 .winter-snowfall-canvas {
   position: fixed;
   inset: 0;
-  z-index: 35;
+  z-index: 1;
   width: 100vw;
   height: 100vh;
   pointer-events: none;
+}
+.storefront-shell > :not(.winter-snowfall-canvas) {
+  position: relative;
+  z-index: 2;
 }
 @media (max-width: 640px) {
   .storefront-shell[data-season="winter"]::before { height: 13rem; }

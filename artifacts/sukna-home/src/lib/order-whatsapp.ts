@@ -42,7 +42,7 @@ export function formatOrderWhatsAppMessage(
       `• ${item.productNameAr}`,
       `الصورة: ${imageUrl ?? "غير متوفرة في الكتالوج"}`,
       `الأبعاد الثابتة: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`,
-      `لون الخشب: ${item.colorNameAr}`,
+      `التشطيب الثابت: ${item.colorNameAr}`,
       `لون الإكسسوارات / الأيادي: ${item.handleColorNameAr || "—"}`,
       `السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "—"}`,
       `سعر القطعة: ${item.priceJod.toFixed(2)} د.أ × ${item.quantity} = ${(item.priceJod * item.quantity).toFixed(2)} د.أ`,

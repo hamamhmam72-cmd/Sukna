@@ -56,7 +56,7 @@ export function buildProductionSheetHtml(order: AdminOrder, origin = window.loca
         <div class="item-details">
           <h2>${escapeHtml(item.productNameAr)}</h2>
           <p><b>المقاسات:</b> الطول ${dimensions.lengthCm} × العرض ${dimensions.widthCm} × الارتفاع ${dimensions.heightCm} سم</p>
-          <p><b>اللون والتشطيب:</b> <span class="swatch" style="background:${swatchColor}"></span>${escapeHtml(item.colorNameAr)} <span dir="ltr">(${escapeHtml(item.colorHex)})</span></p>
+          <p><b>التشطيب الثابت:</b> <span class="swatch" style="background:${swatchColor}"></span>${escapeHtml(item.colorNameAr)} <span dir="ltr">(${escapeHtml(item.colorHex)})</span></p>
           <p><b>لون الإكسسوارات / الأيادي:</b> ${escapeHtml(item.handleColorNameAr || "—")} <span dir="ltr">(${escapeHtml(item.handleColorHex || "")})</span></p>
           <p><b>الخشب:</b> ${escapeHtml(item.woodTypeAr)} · <b>السماكة:</b> ${item.thicknessMm ? `${item.thicknessMm} ملم` : "تحددها الورشة"}</p>
           <p><b>رقم المنتج:</b> <span dir="ltr">${escapeHtml(item.productId)}</span></p>

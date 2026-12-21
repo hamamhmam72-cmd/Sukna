@@ -68,7 +68,7 @@ test("Amman calendar month range follows local month boundaries", () => {
   assert.ok(end > new Date("2026-06-15T12:00:00.000Z"));
 });
 
-test("archive CSV quotes fields and neutralizes spreadsheet formulas", () => {
+test("archive CSV omits legacy room details and neutralizes spreadsheet formulas", () => {
   const csv = buildCycleArchiveCsv([sampleOrder({
     fullName: "=HYPERLINK(\"https://example.invalid\")",
     notes: "  +SUM(1,1)",
@@ -98,9 +98,7 @@ test("archive CSV quotes fields and neutralizes spreadsheet formulas", () => {
   assert.match(csv, /"'@command"/);
   assert.match(csv, /"القطع والأبعاد"/);
   assert.match(csv, /""accessoryColor"":""ذهبي""/);
-  assert.match(csv, /"قياسات الغرفة السابقة"/);
-  assert.match(csv, /""legacyRoomDimensionsCm"":\{""lengthCm"":320,""widthCm"":280,""heightCm"":250\}/);
-  assert.match(csv, /"\/objects\/uploads\/legacy-room-photo"/);
+  assert.doesNotMatch(csv, /قياسات الغرفة السابقة|legacyRoom|legacy-room-photo/);
 });
 
 test("archive preview token is stable for the same snapshot and changes after an order update", () => {

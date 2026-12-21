@@ -7,7 +7,6 @@
  */
 import type { AdminOrderItemsItem } from './adminOrderItemsItem';
 import type { AdminOrderPaymentMethod } from './adminOrderPaymentMethod';
-import type { AdminOrderRoomDimensions } from './adminOrderRoomDimensions';
 import type { OrderStage } from './orderStage';
 
 export interface AdminOrder {
@@ -20,10 +19,6 @@ export interface AdminOrder {
   cliqReference: string | null;
   /** @nullable */
   receiptPath: string | null;
-  /** @nullable */
-  roomDimensions: AdminOrderRoomDimensions;
-  /** @nullable */
-  roomPhotoUrl: string | null;
   /** @nullable */
   notes: string | null;
   items: AdminOrderItemsItem[];

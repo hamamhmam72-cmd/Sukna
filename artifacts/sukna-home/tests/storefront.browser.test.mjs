@@ -109,6 +109,29 @@ const products = [
     ],
     createdAt: "2026-11-27T00:00:00.000Z",
   },
+  {
+    id: "shelf-winter-display",
+    slug: "shelf-winter-display",
+    nameAr: "وحدة رفوف عرض",
+    category: "shelves",
+    descriptionAr: "وحدة رفوف عرض خشب لاتيه. الأبعاد المعتمدة: العرض 80 سم، الارتفاع 160 سم، العمق 25 سم.",
+    imageUrl: "/assets/shelf-winter-display.webp",
+    images: ["/assets/shelf-winter-display.webp"],
+    basePriceJod: 75,
+    discountPercent: 0,
+    standardDimensions: "160 × 25 × 80",
+    woodTypeAr: "خشب لاتيه 100%",
+    accessoryColors: [],
+    thicknessMm: 18,
+    thicknessOptionsMm: [18],
+    available: true,
+    visible: true,
+    stockQuantity: null,
+    featured: false,
+    swatches,
+    variantImages: [{ swatchId: "latte", accessoryColorId: null, imageUrl: "/assets/shelf-winter-display.webp" }],
+    createdAt: "2026-12-21T00:00:00.000Z",
+  },
 ];
 
 let server;
@@ -186,7 +209,7 @@ test("storefront category shortcuts filter products and keep the page within mob
   }
 });
 
-test("Latte and 18mm are defaults, and images switch with wood and handle colors", async () => {
+test("Latte and 18mm are fixed defaults with handle-only product choices", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
   await page.evaluate(() => localStorage.removeItem("sukna-showroom-preferences"));
@@ -195,18 +218,18 @@ test("Latte and 18mm are defaults, and images switch with wood and handle colors
   await productCard.getByRole("button", { name: "خصص القطعة", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   await dialog.waitFor();
-  assert.equal(await dialog.getByRole("button", { name: "لاتيه", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await dialog.getByText("التشطيب الثابت", { exact: true }).count(), 1);
+  assert.equal(await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).count(), 0);
+  assert.equal(await productCard.getByRole("group", { name: /اختر لون/ }).count(), 0);
   assert.equal(await dialog.getByText("18 ملم", { exact: true }).count(), 1);
   const mainPhoto = dialog.locator(".aspect-square img").first();
   assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-headboard.webp"));
 
-  await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
-  assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-frame.webp"));
   await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
-  assert.ok((await mainPhoto.getAttribute("src")).includes("preset-bed-headboard.webp"));
+  assert.ok((await mainPhoto.getAttribute("src")).includes("bed-white.webp"));
 });
 
-test("shoe cabinet handle selection switches to the matching product photo across wood finishes", async () => {
+test("shoe cabinet handle selection switches to the matching fixed-finish photo", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
   await page.getByRole("link", { name: "خزائن أحذية", exact: true }).click();
@@ -217,10 +240,20 @@ test("shoe cabinet handle selection switches to the matching product photo acros
   const mainPhoto = dialog.locator(".aspect-square img").first();
   await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
   assert.ok((await mainPhoto.getAttribute("src")).includes("shoe-cabinet-handles-black.webp"));
-  await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
-  assert.ok((await mainPhoto.getAttribute("src")).includes("shoe-cabinet-handles-black.webp"));
   await dialog.getByRole("button", { name: "فضي", exact: true }).click();
   assert.ok((await mainPhoto.getAttribute("src")).includes("shoe-cabinet-handles-silver.webp"));
+});
+
+test("the new shelf product and its uploaded image appear in the gallery", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(baseUrl);
+  const productCard = page.getByTestId("card-product-shelf-winter-display");
+  await productCard.scrollIntoViewIfNeeded();
+  const image = productCard.locator("img").first();
+  await page.waitForFunction((element) => element.complete && element.naturalWidth > 0, await image.elementHandle());
+  assert.ok((await image.getAttribute("src")).includes("shelf-winter-display.webp"));
+  assert.equal(await productCard.getByText("75.00 د.أ").count(), 1);
+  assert.equal(await productCard.getByText("لاتيه · 18 ملم").count(), 1);
 });
 
 test("seasonal theme is applied and winter snow respects screen and motion preferences", async () => {
@@ -243,12 +276,14 @@ test("seasonal theme is applied and winter snow respects screen and motion prefe
   const mobileSnow = await snowfall.evaluate((canvas) => ({
     fixed: getComputedStyle(canvas).position,
     pointerEvents: getComputedStyle(canvas).pointerEvents,
+    zIndex: Number(getComputedStyle(canvas).zIndex),
     width: canvas.getBoundingClientRect().width,
     count: Number(canvas.dataset.particleCount),
     motion: canvas.dataset.motionEnabled,
   }));
   assert.equal(mobileSnow.fixed, "fixed");
   assert.equal(mobileSnow.pointerEvents, "none");
+  assert.ok(mobileSnow.zIndex < Number(await page.locator("header").first().evaluate((header) => getComputedStyle(header).zIndex)));
   assert.equal(mobileSnow.width, 390);
   assert.ok(mobileSnow.count <= 32);
   assert.equal(mobileSnow.motion, "true");
@@ -263,13 +298,10 @@ test("seasonal theme is applied and winter snow respects screen and motion prefe
   winterSnowEnabled = false;
 });
 
-test("product detail keeps fixed dimensions, accessory choice, and selected finish in cart", async () => {
+test("product detail keeps fixed dimensions, handle choice, and Latte in cart", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
   const productCard = page.getByTestId("card-product-shelf-bed");
-  await productCard.getByRole("button", { name: "عرض اللون العسلي الجوزي" }).click();
-  assert.equal(await productCard.getByText("تصور لوني تقريبي · ليس صورة للملمس").count(), 1);
-  assert.equal(await productCard.locator("button").first().locator('[aria-hidden="true"]').evaluate((overlay) => overlay.style.backgroundColor), "rgb(120, 68, 32)");
   await page.getByRole("button", { name: "خصص القطعة", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
   await dialog.waitFor();
@@ -278,8 +310,7 @@ test("product detail keeps fixed dimensions, accessory choice, and selected fini
   const photoBox = await dialog.locator(".aspect-square").first().boundingBox();
   assert.ok(photoBox && Math.abs(photoBox.width - photoBox.height) <= 1);
   assert.equal(await mainPhoto.evaluate((image) => getComputedStyle(image).objectFit), "contain");
-  assert.equal(await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).getAttribute("aria-pressed"), "true");
-  await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).click();
+  assert.equal(await dialog.getByRole("button", { name: "العسلي الجوزي", exact: true }).count(), 0);
   await dialog.getByRole("button", { name: "أسود مطفي", exact: true }).click();
   assert.equal(await dialog.getByText("الأبعاد الثابتة").count(), 1);
   assert.equal(await dialog.getByLabel("الطول بالسنتيمتر").count(), 0);
@@ -288,18 +319,23 @@ test("product detail keeps fixed dimensions, accessory choice, and selected fini
   const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]"));
   assert.equal(cart.length, 1);
   assert.equal(cart[0].thicknessMm, 18);
-  assert.equal(cart[0].colorNameAr, "العسلي الجوزي");
+  assert.equal(cart[0].colorNameAr, "لاتيه");
+  assert.equal(cart[0].colorHex, "#C9B59A");
   assert.equal(cart[0].handleColorId, "matte-black");
   assert.equal(cart[0].handleColorNameAr, "أسود مطفي");
   assert.deepEqual([cart[0].dimensions.lengthCm, cart[0].dimensions.widthCm, cart[0].dimensions.heightCm], [200, 120, 110]);
   await page.evaluate(() => {
     const oldCart = JSON.parse(localStorage.getItem("sukna-cart") || "[]");
     oldCart[0].thicknessMm = 27;
+    oldCart[0].colorNameAr = "العسلي الجوزي";
+    oldCart[0].colorHex = "#784420";
     localStorage.setItem("sukna-cart", JSON.stringify(oldCart));
   });
   await page.goto(`${baseUrl}/cart`);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]")[0].thicknessMm), 18);
-     assert.equal(await page.locator("canvas").count(), 0);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]")[0].colorNameAr), "لاتيه");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]")[0].colorHex), "#C9B59A");
+  assert.equal(await page.locator("canvas").count(), 0);
 });
 
 test("checkout disables CliQ when the workshop has not configured payment details", async () => {
