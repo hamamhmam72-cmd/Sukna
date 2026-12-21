@@ -61,7 +61,7 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     slug: "shelf-bed",
     nameAr: "سرير سكنى بالرفوف",
     category: "beds",
-    descriptionAr: "سرير عملي بلوح خلفي ورفوف مدمجة، بمقاس ثابت وتشطيب تختاره من خيارات المتجر.",
+    descriptionAr: "سرير عملي بلوح خلفي ورفوف مدمجة، بمقاس ثابت وتشطيب لاتيه وألوان أيادٍ واضحة.",
     basePriceJod: 220,
     standardDimensions: "200 × 120 × 110",
     woodTypeAr: "MDF مغلف",
@@ -163,7 +163,7 @@ export const approvedCatalogProducts: readonly ApprovedCatalogProduct[] = [
     basePriceJod: 100,
     standardDimensions: "80 × 24 × 160",
     woodTypeAr: "خشب لاتيه 100%",
-    accessoryColors: approvedAccessoryColors,
+    accessoryColors: [approvedAccessoryColors[1]],
     thicknessOptionsMm: standardThicknessOptionsMm,
     imagePaths: ["/assets/three-drawer-shoe-cabinet.webp"],
     variantImages: [
@@ -190,6 +190,84 @@ export function approvedCatalogDefaults(productId: string, slug: string) {
   };
 }
 
+const legacyDescriptionPattern = /(?:حسب\s+القياس|السعر\s+استرشادي|سعر\s+استرشادي|قابل(?:ة)?\s+للتعديل)/u;
+
+export function normalizeApprovedDescription(productId: string, slug: string, descriptionAr: string) {
+  const approvedProduct = approvedCatalogProducts.find((product) => product.id === productId || product.slug === slug);
+  return approvedProduct && legacyDescriptionPattern.test(descriptionAr)
+    ? approvedProduct.descriptionAr
+    : descriptionAr;
+}
+
+export function normalizeApprovedAccessoryColors(
+  productId: string,
+  slug: string,
+  currentColors: ApprovedCatalogProduct["accessoryColors"][number][],
+  currentMappings: readonly ApprovedCatalogVariantImage[],
+) {
+  const defaults = approvedCatalogDefaults(productId, slug);
+  if (!defaults) return currentColors;
+
+  const mappedColorIds = new Set([
+    ...currentMappings,
+    ...defaults.variantImages,
+  ].flatMap((image) => image.accessoryColorId ? [image.accessoryColorId] : []));
+  if (!mappedColorIds.size) {
+    return currentColors.length ? currentColors : [...defaults.accessoryColors];
+  }
+
+  const matchingColors = currentColors.filter((color) => mappedColorIds.has(color.id));
+  if (matchingColors.length) return matchingColors;
+
+  const currentContainsCustomColor = currentColors.some((color) =>
+    !approvedAccessoryColors.some((approvedColor) => approvedColor.id === color.id),
+  );
+  if (currentContainsCustomColor) return currentColors;
+
+  const supportedDefaults = defaults.accessoryColors.filter((color) => mappedColorIds.has(color.id));
+  return supportedDefaults.length ? [...supportedDefaults] : currentColors;
+}
+
+export function approvedDescriptionRepairs(
+  existing: readonly { id: string; slug: string; nameAr: string; descriptionAr: string }[],
+) {
+  const existingById = new Map(existing.map((row) => [row.id, row]));
+  const existingBySlug = new Map(existing.map((row) => [row.slug, row]));
+  return approvedCatalogProducts.flatMap((product) => {
+    const row = existingById.get(product.id) ?? existingBySlug.get(product.slug);
+    if (!row) return [];
+    const descriptionAr = normalizeApprovedDescription(row.id, row.slug, row.descriptionAr);
+    return descriptionAr === row.descriptionAr ? [] : [{ id: row.id, slug: row.slug, nameAr: row.nameAr, descriptionAr }];
+  });
+}
+
+export function approvedAccessoryRepairs(
+  existing: readonly {
+    id: string;
+    slug: string;
+    nameAr: string;
+    accessoryColors: ApprovedCatalogProduct["accessoryColors"][number][];
+    variantImages: readonly ApprovedCatalogVariantImage[];
+  }[],
+) {
+  const existingById = new Map(existing.map((row) => [row.id, row]));
+  const existingBySlug = new Map(existing.map((row) => [row.slug, row]));
+  return approvedCatalogProducts.flatMap((product) => {
+    const row = existingById.get(product.id) ?? existingBySlug.get(product.slug);
+    if (!row) return [];
+    const accessoryColors = normalizeApprovedAccessoryColors(
+      row.id,
+      row.slug,
+      row.accessoryColors,
+      row.variantImages,
+    );
+    return accessoryColors.length === row.accessoryColors.length
+      && accessoryColors.every((color, index) => color.id === row.accessoryColors[index]?.id)
+      ? []
+      : [{ id: row.id, slug: row.slug, nameAr: row.nameAr, accessoryColors }];
+  });
+}
+
 export function applyApprovedCatalogDefaults(input: {
   id: string;
   slug: string;
@@ -213,7 +291,12 @@ export function applyApprovedCatalogDefaults(input: {
       ...missingApprovedImagePaths(input.imagePaths, defaults.imagePaths),
     ],
     swatches,
-    accessoryColors: input.accessoryColors.length ? input.accessoryColors : [...defaults.accessoryColors],
+    accessoryColors: normalizeApprovedAccessoryColors(
+      input.id,
+      input.slug,
+      input.accessoryColors,
+      input.variantImages,
+    ),
     variantImages: mergeApprovedVariantImages(input.variantImages, defaults.variantImages),
   };
 }

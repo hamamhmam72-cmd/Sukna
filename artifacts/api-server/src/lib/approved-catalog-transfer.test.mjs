@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyApprovedCatalogDefaults,
+  approvedAccessoryRepairs,
   approvedCatalogDefaults,
   approvedCatalogProducts,
+  approvedDescriptionRepairs,
   approvedDimensionRepairs,
   mergeApprovedVariantImages,
   missingApprovedImagePaths,
+  normalizeApprovedDescription,
   partitionApprovedCatalog,
 } from "./approved-catalog-transfer.ts";
 
@@ -39,6 +42,7 @@ test("approved product transfer contains the requested catalog products", () => 
   const newShoeCabinet = approvedCatalogProducts.find((product) => product.id === "three-drawer-shoe-cabinet");
   assert.equal(newShoeCabinet?.standardDimensions, "80 × 24 × 160");
   assert.equal(newShoeCabinet?.woodTypeAr, "خشب لاتيه 100%");
+  assert.deepEqual(newShoeCabinet?.accessoryColors.map((color) => color.id), ["matte-black"]);
   assert.equal(newShoeCabinet?.variantImages[0]?.accessoryColorId, "matte-black");
   assert.ok(approvedCatalogProducts.every((product) =>
     product.imagePaths.every((path) =>
@@ -72,6 +76,64 @@ test("transfer repairs only invalid dimensions on matching approved products", (
       standardDimensions: "30 × 30 × 180",
     }],
   );
+});
+
+test("legacy sizing and indicative-price descriptions are replaced with fixed-copy defaults", () => {
+  const existing = [
+    {
+      id: "display-shelves",
+      slug: "display-shelves",
+      nameAr: "رفوف عرض متعددة",
+      descriptionAr: "تتوفر بألوان وتشطيبات متعددة وتنفذ حسب القياس.",
+    },
+    {
+      id: "shoe-cabinet",
+      slug: "shoe-cabinet",
+      nameAr: "خزانة مدخل وأحذية",
+      descriptionAr: "السعر استرشادي.",
+    },
+    {
+      id: "unrelated-product",
+      slug: "unrelated-product",
+      nameAr: "منتج آخر",
+      descriptionAr: "وصف ثابت.",
+    },
+  ];
+
+  assert.deepEqual(approvedDescriptionRepairs(existing), [
+    {
+      id: "shoe-cabinet",
+      slug: "shoe-cabinet",
+      nameAr: "خزانة مدخل وأحذية",
+      descriptionAr: "خزانة مدخل وأحذية بواجهة هادئة ومقاس ثابت يناسب الاستخدام اليومي.",
+    },
+    {
+      id: "display-shelves",
+      slug: "display-shelves",
+      nameAr: "رفوف عرض متعددة",
+      descriptionAr: "وحدة رفوف عرض عمودية متعددة الطبقات بمقاس ثابت.",
+    },
+  ]);
+  assert.equal(normalizeApprovedDescription("shoe-cabinet", "shoe-cabinet", "وصف ثابت"), "وصف ثابت");
+});
+
+test("legacy accessory choices are corrected to match real mapped product images", () => {
+  const existing = [{
+    id: "three-drawer-shoe-cabinet",
+    slug: "three-drawer-shoe-cabinet",
+    nameAr: "خزانة أحذية ثلاثية",
+    accessoryColors: [{ id: "gold", nameAr: "ذهبي", hex: "#C9A54A" }],
+    variantImages: [{
+      swatchId: "latte",
+      accessoryColorId: "matte-black",
+      imagePath: "/assets/three-drawer-shoe-cabinet.webp",
+    }],
+  }];
+
+  assert.deepEqual(approvedAccessoryRepairs(existing).map((product) => ({
+    id: product.id,
+    accessoryColorIds: product.accessoryColors.map((color) => color.id),
+  })), [{ id: "three-drawer-shoe-cabinet", accessoryColorIds: ["matte-black"] }]);
 });
 
 test("catalog media transfer adds missing images and preserves existing custom mappings", () => {

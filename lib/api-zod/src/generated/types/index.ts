@@ -20,6 +20,8 @@ export * from './approvedCatalogTransferInput';
 export * from './approvedCatalogTransferProduct';
 export * from './approvedCatalogTransferResult';
 export * from './approvedCatalogTransferResultAddedDefaultFinishProductsItem';
+export * from './approvedCatalogTransferResultUpdatedAccessoryProductsItem';
+export * from './approvedCatalogTransferResultUpdatedDescriptionsItem';
 export * from './approvedCatalogTransferResultUpdatedDimensionsItem';
 export * from './approvedCatalogTransferResultUpdatedMediaProductsItem';
 export * from './checkoutRecoveryInput';

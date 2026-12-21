@@ -58,9 +58,13 @@ import { randomUUID } from "node:crypto";
 import { hasUniqueAccessoryColors, hasValidVariantImages, normalizeWhatsappPhone, parseStandardDimensions, productThicknessOptions, stages } from "../lib/sukna-catalog";
 import {
   approvedCatalogProducts,
+  approvedAccessoryRepairs,
+  approvedDescriptionRepairs,
   approvedDimensionRepairs,
   mergeApprovedVariantImages,
   missingApprovedImagePaths,
+  normalizeApprovedAccessoryColors,
+  normalizeApprovedDescription,
   partitionApprovedCatalog,
 } from "../lib/approved-catalog-transfer";
 import {
@@ -112,14 +116,14 @@ function productResponse(
     slug: row.slug,
     nameAr: row.nameAr,
     category: row.category,
-    descriptionAr: row.descriptionAr,
+    descriptionAr: normalizeApprovedDescription(row.id, row.slug, row.descriptionAr),
     imageUrl: publicImageUrl(row.imageUrl),
     images: imagePaths.map((path) => publicImageUrl(path)).filter((path): path is string => Boolean(path)),
     basePriceJod: Number(row.basePriceJod),
     discountPercent: Number(row.discountPercent),
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
-    accessoryColors: row.accessoryColors,
+    accessoryColors: normalizeApprovedAccessoryColors(row.id, row.slug, row.accessoryColors, row.variantImages),
     thicknessMm: 18,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
@@ -591,13 +595,19 @@ router.post(
     const existing = await db.select({
       id: suknaProducts.id,
       slug: suknaProducts.slug,
+      nameAr: suknaProducts.nameAr,
       standardDimensions: suknaProducts.standardDimensions,
+      descriptionAr: suknaProducts.descriptionAr,
+      accessoryColors: suknaProducts.accessoryColors,
+      variantImages: suknaProducts.variantImages,
     }).from(suknaProducts).where(or(
       inArray(suknaProducts.id, ids),
       inArray(suknaProducts.slug, slugs),
     ));
     const { pending, skippedProductIds } = partitionApprovedCatalog(existing);
     const dimensionRepairs = approvedDimensionRepairs(existing);
+    const descriptionRepairs = approvedDescriptionRepairs(existing);
+    const accessoryRepairs = approvedAccessoryRepairs(existing);
 
     if (pending.length) {
       const pendingImagePaths = pending.flatMap((product) => product.imagePaths);
@@ -619,6 +629,8 @@ router.post(
 
     const insertedProducts: Array<{ id: string; nameAr: string; imageCount: number }> = [];
     const updatedDimensions: Array<{ id: string; nameAr: string; standardDimensions: string }> = [];
+    const updatedDescriptions: Array<{ id: string; nameAr: string }> = [];
+    const updatedAccessoryProducts: Array<{ id: string; nameAr: string }> = [];
     const addedDefaultFinishProducts: Array<{ id: string; nameAr: string }> = [];
     const updatedMediaProducts: Array<{ id: string; nameAr: string; addedImageCount: number }> = [];
     let normalizedThicknessProducts = 0;
@@ -695,6 +707,48 @@ router.post(
             updatedMediaProducts.push({ id: product.id, nameAr: product.nameAr, addedImageCount: newPaths.length });
           }
         }
+      }
+      for (const repair of descriptionRepairs) {
+        const [current] = await tx.select({
+          id: suknaProducts.id,
+          slug: suknaProducts.slug,
+          descriptionAr: suknaProducts.descriptionAr,
+        }).from(suknaProducts)
+          .where(eq(suknaProducts.id, repair.id))
+          .for("update")
+          .limit(1);
+        if (!current) continue;
+        const descriptionAr = normalizeApprovedDescription(current.id, current.slug, current.descriptionAr);
+        if (descriptionAr === current.descriptionAr) continue;
+        await tx.update(suknaProducts)
+          .set({ descriptionAr, updatedAt: new Date() })
+          .where(eq(suknaProducts.id, current.id));
+        updatedDescriptions.push({ id: current.id, nameAr: repair.nameAr });
+      }
+      for (const repair of accessoryRepairs) {
+        const [current] = await tx.select({
+          id: suknaProducts.id,
+          slug: suknaProducts.slug,
+          accessoryColors: suknaProducts.accessoryColors,
+          variantImages: suknaProducts.variantImages,
+        }).from(suknaProducts)
+          .where(eq(suknaProducts.id, repair.id))
+          .for("update")
+          .limit(1);
+        if (!current) continue;
+        const accessoryColors = normalizeApprovedAccessoryColors(
+          current.id,
+          current.slug,
+          current.accessoryColors,
+          current.variantImages,
+        );
+        const unchanged = accessoryColors.length === current.accessoryColors.length
+          && accessoryColors.every((color, index) => color.id === current.accessoryColors[index]?.id);
+        if (unchanged) continue;
+        await tx.update(suknaProducts)
+          .set({ accessoryColors, updatedAt: new Date() })
+          .where(eq(suknaProducts.id, current.id));
+        updatedAccessoryProducts.push({ id: current.id, nameAr: repair.nameAr });
       }
       for (const repair of dimensionRepairs) {
         const [current] = await tx.select({
@@ -777,6 +831,8 @@ router.post(
     const result = TransferApprovedCatalogResponse.parse({
       insertedProducts,
       updatedDimensions,
+      updatedDescriptions,
+      updatedAccessoryProducts,
       addedDefaultFinishProducts,
       updatedMediaProducts,
       normalizedThicknessProducts,
@@ -788,6 +844,8 @@ router.post(
       skippedCount: result.skippedProductIds.length,
       addedDefaultFinishCount: result.addedDefaultFinishProducts.length,
       updatedMediaCount: result.updatedMediaProducts.length,
+      updatedDescriptionCount: result.updatedDescriptions.length,
+      updatedAccessoryProductCount: result.updatedAccessoryProducts.length,
       normalizedThicknessProducts: result.normalizedThicknessProducts,
       normalizedOrderItems: result.normalizedOrderItems,
     }, "Approved product catalog transferred");

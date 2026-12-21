@@ -239,6 +239,16 @@ export type ApprovedCatalogTransferResultUpdatedDimensionsItem = {
   standardDimensions: string;
 };
 
+export type ApprovedCatalogTransferResultUpdatedDescriptionsItem = {
+  id: string;
+  nameAr: string;
+};
+
+export type ApprovedCatalogTransferResultUpdatedAccessoryProductsItem = {
+  id: string;
+  nameAr: string;
+};
+
 export type ApprovedCatalogTransferResultAddedDefaultFinishProductsItem = {
   id: string;
   nameAr: string;
@@ -254,6 +264,8 @@ export type ApprovedCatalogTransferResultUpdatedMediaProductsItem = {
 export interface ApprovedCatalogTransferResult {
   insertedProducts: ApprovedCatalogTransferProduct[];
   updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
+  updatedDescriptions: ApprovedCatalogTransferResultUpdatedDescriptionsItem[];
+  updatedAccessoryProducts: ApprovedCatalogTransferResultUpdatedAccessoryProductsItem[];
   addedDefaultFinishProducts: ApprovedCatalogTransferResultAddedDefaultFinishProductsItem[];
   updatedMediaProducts: ApprovedCatalogTransferResultUpdatedMediaProductsItem[];
   /** @minimum 0 */

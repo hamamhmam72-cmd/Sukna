@@ -1280,6 +1280,14 @@ export const TransferApprovedCatalogResponse = zod.object({
   "nameAr": zod.string(),
   "standardDimensions": zod.string()
 })),
+  "updatedDescriptions": zod.array(zod.object({
+  "id": zod.string(),
+  "nameAr": zod.string()
+})),
+  "updatedAccessoryProducts": zod.array(zod.object({
+  "id": zod.string(),
+  "nameAr": zod.string()
+})),
   "addedDefaultFinishProducts": zod.array(zod.object({
   "id": zod.string(),
   "nameAr": zod.string()

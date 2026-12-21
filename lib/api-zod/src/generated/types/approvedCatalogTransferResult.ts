@@ -7,12 +7,16 @@
  */
 import type { ApprovedCatalogTransferProduct } from './approvedCatalogTransferProduct';
 import type { ApprovedCatalogTransferResultAddedDefaultFinishProductsItem } from './approvedCatalogTransferResultAddedDefaultFinishProductsItem';
+import type { ApprovedCatalogTransferResultUpdatedAccessoryProductsItem } from './approvedCatalogTransferResultUpdatedAccessoryProductsItem';
+import type { ApprovedCatalogTransferResultUpdatedDescriptionsItem } from './approvedCatalogTransferResultUpdatedDescriptionsItem';
 import type { ApprovedCatalogTransferResultUpdatedDimensionsItem } from './approvedCatalogTransferResultUpdatedDimensionsItem';
 import type { ApprovedCatalogTransferResultUpdatedMediaProductsItem } from './approvedCatalogTransferResultUpdatedMediaProductsItem';
 
 export interface ApprovedCatalogTransferResult {
   insertedProducts: ApprovedCatalogTransferProduct[];
   updatedDimensions: ApprovedCatalogTransferResultUpdatedDimensionsItem[];
+  updatedDescriptions: ApprovedCatalogTransferResultUpdatedDescriptionsItem[];
+  updatedAccessoryProducts: ApprovedCatalogTransferResultUpdatedAccessoryProductsItem[];
   addedDefaultFinishProducts: ApprovedCatalogTransferResultAddedDefaultFinishProductsItem[];
   updatedMediaProducts: ApprovedCatalogTransferResultUpdatedMediaProductsItem[];
   /** @minimum 0 */

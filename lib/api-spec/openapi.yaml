@@ -893,6 +893,26 @@ components:
               standardDimensions:
                 type: string
             required: [id, nameAr, standardDimensions]
+        updatedDescriptions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nameAr:
+                type: string
+            required: [id, nameAr]
+        updatedAccessoryProducts:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              nameAr:
+                type: string
+            required: [id, nameAr]
         addedDefaultFinishProducts:
           type: array
           items:
@@ -926,7 +946,7 @@ components:
           type: array
           items:
             type: string
-      required: [insertedProducts, updatedDimensions, addedDefaultFinishProducts, updatedMediaProducts, normalizedThicknessProducts, normalizedOrderItems, skippedProductIds]
+      required: [insertedProducts, updatedDimensions, updatedDescriptions, updatedAccessoryProducts, addedDefaultFinishProducts, updatedMediaProducts, normalizedThicknessProducts, normalizedOrderItems, skippedProductIds]
     ProductUpdate:
       type: object
       properties:

@@ -870,7 +870,7 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
   const removeProduct = async (p:Product) => { if(!window.confirm(`حذف ${p.nameAr} من المعرض؟`)) return; try { await deleteProduct.mutateAsync({productId:p.id}); invalidateProducts(); setNotice('تم حذف القطعة.'); } catch { setNotice('تعذر حذف القطعة.'); } };
   const toggleVisibility = async (p:Product) => { try { await updateProduct.mutateAsync({productId:p.id,data:{visible:!p.visible}}); invalidateProducts(); setNotice(p.visible?'تم إخفاء القطعة من المعرض.':'تم إظهار القطعة في المعرض.'); } catch { setNotice('تعذر تحديث ظهور القطعة.'); } };
   const transferApprovedCatalog = async () => {
-    if (!window.confirm('سيضيف المنتجات المعتمدة وصورها عند الحاجة، ويثبت سماكة المنتجات وطلبات الأرشيف على 18 ملم. لن يغير الأسعار أو الأبعاد أو الصور الموجودة. هل تريد المتابعة؟')) return;
+    if (!window.confirm('سيضيف المنتجات المعتمدة وصورها عند الحاجة، وينظف وصف المنتجات القديمة وخيارات الأيادي غير المطابقة لصورها، ويثبت سماكة المنتجات وطلبات الأرشيف على 18 ملم. لن يغير الأسعار أو الأبعاد الصحيحة أو الصور الموجودة. هل تريد المتابعة؟')) return;
     setNotice('');
     try {
       const result = await transferCatalogMutation.mutateAsync({ data: { confirm: true } });
@@ -878,10 +878,12 @@ function AdminDashboardPage({authenticated,tab,setTab}: {authenticated:boolean;t
       const messages = [
         result.insertedProducts.length ? `أضيفت ${result.insertedProducts.length} منتجات مع صورها وألوانها.` : '',
         result.updatedDimensions.length ? `ثُبّتت أبعاد ${result.updatedDimensions.length} منتجات: ${result.updatedDimensions.map((item) => `${item.nameAr} (${item.standardDimensions} سم)`).join('، ')}.` : '',
+        result.updatedDescriptions.length ? `نُظفت الأوصاف القديمة في ${result.updatedDescriptions.length} منتجات.` : '',
+        result.updatedAccessoryProducts.length ? `صُححت خيارات الأيادي لتطابق الصور في ${result.updatedAccessoryProducts.length} منتجات.` : '',
         result.addedDefaultFinishProducts.length ? `أضيف خيار لاتيه إلى ${result.addedDefaultFinishProducts.length} منتجات.` : '',
         result.updatedMediaProducts.length ? `أضيفت صور المعرض وخرائط الأيادي إلى ${result.updatedMediaProducts.length} منتجات.` : '',
         result.normalizedThicknessProducts ? `تم توحيد سماكة ${result.normalizedThicknessProducts} منتجاً و${result.normalizedOrderItems} بند طلب إلى 18 ملم.` : '',
-        !result.insertedProducts.length && !result.updatedDimensions.length && !result.addedDefaultFinishProducts.length && !result.updatedMediaProducts.length && !result.normalizedThicknessProducts && !result.normalizedOrderItems ? 'المنتجات والصور وخيار لاتيه وسماكة 18 ملم موجودة بالفعل؛ لم تتغير البيانات.' : 'تم الاحتفاظ بالأسعار والأبعاد والصور والألوان الموجودة.',
+        !result.insertedProducts.length && !result.updatedDimensions.length && !result.updatedDescriptions.length && !result.updatedAccessoryProducts.length && !result.addedDefaultFinishProducts.length && !result.updatedMediaProducts.length && !result.normalizedThicknessProducts && !result.normalizedOrderItems ? 'المنتجات والصور والأوصاف وخيارات الأيادي وسماكة 18 ملم موجودة بالفعل؛ لم تتغير البيانات.' : 'تم الاحتفاظ بالأسعار والأبعاد والصور الصحيحة الموجودة.',
       ].filter(Boolean);
       setNotice(messages.join(' '));
     } catch {

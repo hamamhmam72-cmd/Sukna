@@ -56,6 +56,7 @@ import {
   applyApprovedCatalogDefaults,
   approvedCatalogDefaults,
   mergeApprovedVariantImages,
+  normalizeApprovedDescription,
 } from "../lib/approved-catalog-transfer";
 import {
   databaseError,
@@ -93,13 +94,13 @@ function mapProduct(
     slug: row.slug,
     nameAr: row.nameAr,
     category: row.category,
-    descriptionAr: row.descriptionAr,
+    descriptionAr: normalizeApprovedDescription(row.id, row.slug, row.descriptionAr),
     imageUrl: publicImageUrl(row.imageUrl),
     images: defaults.imagePaths.map((path) => publicImageUrl(path)).filter((path): path is string => Boolean(path)),
     basePriceJod: Number(row.basePriceJod),
     discountPercent: Number(row.discountPercent),
     standardDimensions: row.standardDimensions,
-    woodTypeAr: row.woodTypeAr,
+    woodTypeAr: row.woodTypeAr.replace(/لاتي+ه/g, "لاتيه"),
     accessoryColors: defaults.accessoryColors,
     thicknessMm: 18,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
