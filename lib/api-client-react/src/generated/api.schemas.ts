@@ -118,6 +118,12 @@ export interface Product {
      * @maxItems 8
      */
   accessoryColors: AccessoryColor[];
+  /**
+     * @maxItems 14
+     * @items.minLength 1
+     * @items.maxLength 40
+     */
+  suggestedFinishes: string[];
   thicknessMm: ProductThicknessMm;
   /**
      * @minItems 1
@@ -200,6 +206,12 @@ export interface ProductInput {
      * @maxItems 8
      */
   accessoryColors: AccessoryColor[];
+  /**
+     * @maxItems 14
+     * @items.minLength 1
+     * @items.maxLength 40
+     */
+  suggestedFinishes: string[];
   /** @nullable */
   thicknessMm?: ProductInputThicknessMm;
   /**
@@ -336,6 +348,12 @@ export interface ProductUpdate {
      * @maxItems 8
      */
   accessoryColors?: AccessoryColor[];
+  /**
+     * @maxItems 14
+     * @items.minLength 1
+     * @items.maxLength 40
+     */
+  suggestedFinishes?: string[];
   /** @nullable */
   thicknessMm?: ProductUpdateThicknessMm;
   /**
@@ -394,6 +412,11 @@ export interface OrderItemInput {
      * @maxLength 40
      */
   handleColorId: string;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  suggestedFinishId?: string;
   /** @nullable */
   thicknessMm?: OrderItemInputThicknessMm;
   /** @maxLength 1000 */
@@ -491,6 +514,12 @@ export type OrderConfirmationItemsItem = {
   handleColorNameAr: string | null;
   /** @nullable */
   handleColorHex: string | null;
+  /** @nullable */
+  suggestedFinishId: string | null;
+  /** @nullable */
+  suggestedFinishNameAr: string | null;
+  /** @nullable */
+  suggestedFinishHex: string | null;
   dimensions: OrderConfirmationItemsItemDimensions;
   notes: string;
   woodTypeAr: string;
@@ -520,10 +549,22 @@ export interface CheckoutRecoveryResult {
   confirmation: OrderConfirmation | null;
 }
 
+export type OrderTrackingItemsItem = {
+  productNameAr: string;
+  /** @nullable */
+  suggestedFinishId: string | null;
+  /** @nullable */
+  suggestedFinishNameAr: string | null;
+  /** @nullable */
+  suggestedFinishHex: string | null;
+  quantity: number;
+};
+
 export interface OrderTracking {
   orderId: string;
   currentStage: OrderStage;
   updatedAt: string;
+  items: OrderTrackingItemsItem[];
 }
 
 export interface TrackingLookupInput {
@@ -675,6 +716,12 @@ export type AdminOrderItemsItem = {
   handleColorNameAr: string | null;
   /** @nullable */
   handleColorHex: string | null;
+  /** @nullable */
+  suggestedFinishId: string | null;
+  /** @nullable */
+  suggestedFinishNameAr: string | null;
+  /** @nullable */
+  suggestedFinishHex: string | null;
   dimensionsText: string;
   dimensions: AdminOrderItemsItemDimensions;
   notes: string;

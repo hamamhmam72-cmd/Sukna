@@ -69,6 +69,10 @@ import {
   verifyUpload,
 } from "../lib/sukna-service";
 import { rateLimit } from "../middlewares/shop-security";
+import {
+  getSuggestedFinish,
+  resolveSuggestedFinishIds,
+} from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
@@ -102,6 +106,7 @@ function mapProduct(
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr.replace(/لاتي+ه/g, "لاتيه"),
     accessoryColors: defaults.accessoryColors,
+    suggestedFinishes: resolveSuggestedFinishIds(row.category, row.suggestedFinishes),
     thicknessMm: 18,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
@@ -302,6 +307,15 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
         const handleColor = product.accessoryColors.find((entry) => entry.id === item.handleColorId)
           ?? defaults?.accessoryColors.find((entry) => entry.id === item.handleColorId);
         if (!handleColor) throw new ShopError(400, "لون الإكسسوارات غير متاح للقطعة المختارة.");
+        const suggestedFinishIds = resolveSuggestedFinishIds(product.category, product.suggestedFinishes);
+        if (item.suggestedFinishId && !suggestedFinishIds.includes(item.suggestedFinishId as (typeof suggestedFinishIds)[number])) {
+          throw new ShopError(400, "اللون المقترح غير متاح للقطعة المختارة.");
+        }
+        const suggestedFinishId = item.suggestedFinishId ?? suggestedFinishIds[0] ?? null;
+        const suggestedFinish = getSuggestedFinish(suggestedFinishId);
+        if (suggestedFinishId && !suggestedFinish) {
+          throw new ShopError(400, "اللون المقترح غير صالح.");
+        }
         const dimensions = parseStandardDimensions(product.standardDimensions);
         if (!dimensions) throw new ShopError(409, "أبعاد هذه القطعة الثابتة تحتاج إلى مراجعة من الإدارة.");
         const thicknessMm = item.thicknessMm ?? 18;
@@ -315,6 +329,9 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           colorHex: swatch.hex,
           handleColorNameAr: handleColor.nameAr,
           handleColorHex: handleColor.hex,
+          suggestedFinishId: suggestedFinish?.id ?? null,
+          suggestedFinishNameAr: suggestedFinish?.nameAr ?? null,
+          suggestedFinishHex: suggestedFinish?.hex ?? null,
           dimensionsText: `${dimensions.lengthCm} × ${dimensions.widthCm} × ${dimensions.heightCm} سم`,
           dimensions,
           notes: item.notes ?? "",
@@ -419,10 +436,20 @@ router.post("/orders/tracking", rateLimit("tracking", 30, 10 * 60 * 1000), async
     .where(and(match, eq(suknaOrderCycles.active, true)))
     .limit(1);
   if (!order) throw new ShopError(404, "لم نعثر على طلب مطابق.");
+  const items = await db.select({
+    productNameAr: suknaOrderItems.productNameAr,
+    suggestedFinishId: suknaOrderItems.suggestedFinishId,
+    suggestedFinishNameAr: suknaOrderItems.suggestedFinishNameAr,
+    suggestedFinishHex: suknaOrderItems.suggestedFinishHex,
+    quantity: suknaOrderItems.quantity,
+  }).from(suknaOrderItems)
+    .where(eq(suknaOrderItems.orderId, order.id))
+    .orderBy(asc(suknaOrderItems.id));
   res.set("Cache-Control", "no-store").json(GetOrderTrackingResponse.parse({
     orderId: formatDisplayOrderCode(order.displayNumber, order.id),
     currentStage: order.stage,
     updatedAt: order.updatedAt.toISOString(),
+    items,
   }));
 });
 

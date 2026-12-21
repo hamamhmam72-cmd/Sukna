@@ -99,6 +99,10 @@ import {
   ShopError,
 } from "../lib/sukna-service";
 import { rateLimit } from "../middlewares/shop-security";
+import {
+  isValidSuggestedFinishIds,
+  resolveSuggestedFinishIds,
+} from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
@@ -124,6 +128,7 @@ function productResponse(
     standardDimensions: row.standardDimensions,
     woodTypeAr: row.woodTypeAr,
     accessoryColors: normalizeApprovedAccessoryColors(row.id, row.slug, row.accessoryColors, row.variantImages),
+    suggestedFinishes: resolveSuggestedFinishIds(row.category, row.suggestedFinishes),
     thicknessMm: 18,
     thicknessOptionsMm: productThicknessOptions(row.thicknessOptionsMm, row.thicknessMm),
     available: row.available,
@@ -189,6 +194,9 @@ async function mapAdminOrders(orders: Array<typeof suknaOrders.$inferSelect>) {
       colorHex: item.colorHex,
       handleColorNameAr: item.handleColorNameAr ?? null,
       handleColorHex: item.handleColorHex ?? null,
+      suggestedFinishId: item.suggestedFinishId ?? null,
+      suggestedFinishNameAr: item.suggestedFinishNameAr ?? null,
+      suggestedFinishHex: item.suggestedFinishHex ?? null,
       dimensionsText: item.dimensionsText,
       dimensions: item.dimensions,
       notes: item.notes,
@@ -857,8 +865,9 @@ router.post("/admin/products", async (req, res): Promise<void> => {
   const parsed = CreateProductBody.safeParse(req.body);
   if (!parsed.success) throw new ShopError(400, "راجع اسم القطعة وسعرها ومواصفاتها.");
   const input = parsed.data;
-  if (!hasUniqueAccessoryColors(input.accessoryColors) || !parseStandardDimensions(input.standardDimensions)) {
-    throw new ShopError(400, "أدخل أبعاداً ثابتة صحيحة وثلاثة أبعاد واضحة، وتحقق من ألوان الإكسسوارات.");
+  if (!hasUniqueAccessoryColors(input.accessoryColors) || !parseStandardDimensions(input.standardDimensions)
+    || !isValidSuggestedFinishIds(input.suggestedFinishes)) {
+    throw new ShopError(400, "أدخل أبعاداً ثابتة صحيحة وتحقق من ألوان الإكسسوارات والألوان المقترحة.");
   }
   const now = new Date();
   const productId = randomUUID();
@@ -891,6 +900,7 @@ router.post("/admin/products", async (req, res): Promise<void> => {
       standardDimensions: input.standardDimensions.trim(),
       woodTypeAr: input.woodTypeAr.trim(),
       accessoryColors: input.accessoryColors,
+      suggestedFinishes: input.suggestedFinishes,
       variantImages,
       thicknessMm: 18,
       thicknessOptionsMm: [18],
@@ -916,8 +926,9 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
   if (
     (update.accessoryColors !== undefined && !hasUniqueAccessoryColors(update.accessoryColors))
     || (update.standardDimensions !== undefined && !parseStandardDimensions(update.standardDimensions))
+    || (update.suggestedFinishes !== undefined && !isValidSuggestedFinishIds(update.suggestedFinishes))
   ) {
-    throw new ShopError(400, "أدخل أبعاداً ثابتة صحيحة وثلاثة أبعاد واضحة، وتحقق من ألوان الإكسسوارات.");
+    throw new ShopError(400, "أدخل أبعاداً ثابتة صحيحة وتحقق من ألوان الإكسسوارات والألوان المقترحة.");
   }
   const now = new Date();
   const result = await db.transaction(async (tx) => {
@@ -970,6 +981,7 @@ router.patch("/admin/products/:productId", async (req, res): Promise<void> => {
       ...(update.standardDimensions !== undefined ? { standardDimensions: update.standardDimensions.trim() } : {}),
       ...(update.woodTypeAr !== undefined ? { woodTypeAr: update.woodTypeAr.trim() } : {}),
       ...(update.accessoryColors !== undefined ? { accessoryColors: update.accessoryColors } : {}),
+      ...(update.suggestedFinishes !== undefined ? { suggestedFinishes: update.suggestedFinishes } : {}),
       variantImages,
       thicknessMm: 18,
       thicknessOptionsMm: [18],

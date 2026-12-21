@@ -50,6 +50,7 @@ export * from './orderItemInputThicknessMm';
 export * from './orderStage';
 export * from './orderStageInput';
 export * from './orderTracking';
+export * from './orderTrackingItemsItem';
 export * from './product';
 export * from './productCategory';
 export * from './productInput';

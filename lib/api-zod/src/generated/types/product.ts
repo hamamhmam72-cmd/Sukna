@@ -36,6 +36,12 @@ export interface Product {
      * @maxItems 8
      */
   accessoryColors: AccessoryColor[];
+  /**
+     * @maxItems 14
+     * @items.minLength 1
+     * @items.maxLength 40
+     */
+  suggestedFinishes: string[];
   thicknessMm: ProductThicknessMm;
   /**
      * @minItems 1

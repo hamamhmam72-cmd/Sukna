@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderStage } from './orderStage';
+import type { OrderTrackingItemsItem } from './orderTrackingItemsItem';
 
 export interface OrderTracking {
   orderId: string;
   currentStage: OrderStage;
   updatedAt: Date;
+  items: OrderTrackingItemsItem[];
 }

@@ -9,7 +9,14 @@ import { MAX_PRODUCT_IMAGE_SOURCE_BYTES, MAX_PRODUCT_IMAGE_UPLOAD_BYTES, optimiz
 import { DEFAULT_WHATSAPP_PHONE, formatOrderWhatsAppMessage, whatsappUrl } from '@/lib/order-whatsapp';
 import { PRODUCT_IMAGE_PRESETS } from '@/lib/product-image-presets';
 import { FINISHES } from '@/components/showroom/palette';
+import { FinishPicker } from '@/components/finishes/FinishPicker';
 import { WinterSnowfall } from '@/components/WinterSnowfall';
+import {
+  getDefaultSuggestedFinishIds,
+  getSuggestedFinish,
+  isSuggestedFinishId,
+  SUGGESTED_FINISHES,
+} from '@workspace/api-zod';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import {
   ArrowLeft, Armchair, Check, ChevronDown, ChevronUp, FileDown, ImagePlus, LoaderCircle, LockKeyhole, Menu, MessageCircle,
@@ -54,6 +61,9 @@ type CartItem = Omit<OrderItemInput, 'handleColorId'> & {
   handleColorId?: string;
   handleColorNameAr?: string;
   handleColorHex?: string;
+  suggestedFinishId?: string;
+  suggestedFinishNameAr?: string;
+  suggestedFinishHex?: string;
 };
 type DimensionsCm = { lengthCm: number; widthCm: number; heightCm: number };
 type AccessoryColor = Product['accessoryColors'][number];
@@ -135,6 +145,7 @@ function readCartItemsFromStorage(): CartItem[] {
         typeof item.nameAr === 'string' && typeof item.colorNameAr === 'string' &&
         (!item.dimensions || validDimensions(item.dimensions)) &&
         (!item.handleColorId || (typeof item.handleColorId === 'string' && item.handleColorId.length <= 40)) &&
+        (!item.suggestedFinishId || isSuggestedFinishId(item.suggestedFinishId)) &&
         Number.isInteger(item.quantity) && Number(item.quantity) >= 1 && Number(item.quantity) <= 10;
     });
     const cleanItems = items.map((item) => ({
@@ -149,6 +160,13 @@ function readCartItemsFromStorage(): CartItem[] {
       handleColorId: item.handleColorId,
       handleColorNameAr: item.handleColorNameAr,
       handleColorHex: item.handleColorHex,
+      ...(isSuggestedFinishId(item.suggestedFinishId) && getSuggestedFinish(item.suggestedFinishId)
+        ? {
+            suggestedFinishId: item.suggestedFinishId,
+            suggestedFinishNameAr: getSuggestedFinish(item.suggestedFinishId)!.nameAr,
+            suggestedFinishHex: getSuggestedFinish(item.suggestedFinishId)!.hex,
+          }
+        : {}),
       thicknessMm: 18 as const,
       ...(item.dimensions ? { dimensions: item.dimensions } : {}),
       notes: item.notes,
@@ -399,6 +417,13 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
   const quantityLimit = currentProduct.stockQuantity ?? 10;
   const swatch = defaultSwatch(currentProduct) ?? LATTE_SWATCH;
   const selectedThickness = 18;
+  const [suggestedFinishId, setSuggestedFinishId] = useState<string>(
+    product.suggestedFinishes[0] ?? '',
+  );
+  const suggestedFinishes = SUGGESTED_FINISHES.filter((finish) =>
+    currentProduct.suggestedFinishes.includes(finish.id),
+  );
+  const selectedSuggestedFinish = getSuggestedFinish(suggestedFinishId);
   const [accessoryColor, setAccessoryColor] = useState<AccessoryColor>(
     product.accessoryColors[0] ?? ACCESSORY_COLOR_PRESETS[0],
   );
@@ -430,6 +455,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
   }, []);
   const add = () => {
     if (!swatch || !accessoryColor) return;
+    if (suggestedFinishes.length && !selectedSuggestedFinish) return;
     if (!dimensions || soldOut || quantity > quantityLimit) return;
     const item: CartItem = {
       key: `${currentProduct.id}-${Date.now()}`,
@@ -443,6 +469,11 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
       handleColorId: accessoryColor.id,
       handleColorNameAr: accessoryColor.nameAr,
       handleColorHex: accessoryColor.hex,
+      ...(selectedSuggestedFinish ? {
+        suggestedFinishId: selectedSuggestedFinish.id,
+        suggestedFinishNameAr: selectedSuggestedFinish.nameAr,
+        suggestedFinishHex: selectedSuggestedFinish.hex,
+      } : {}),
       thicknessMm: selectedThickness,
       dimensions,
       notes: notes.trim().slice(0,1000),
@@ -468,6 +499,11 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
           </div>}
         </div>
         <div className="arabic p-6 md:p-8">{productQuery.isLoading&&<p role="status" className="mb-2 text-xs text-[#766b5c]">جارٍ تحديث مواصفات القطعة…</p>}<p className="text-sm text-[#a87943]">{currentProduct.woodTypeAr} · التشطيب لاتيه · سماكة 18 ملم{currentProduct.stockQuantity !== null && currentProduct.stockQuantity !== undefined ? ` · المتاح ${currentProduct.stockQuantity} قطعة` : ' · متاحة للطلب'}</p><h3 className="mt-2 text-2xl font-semibold">{currentProduct.nameAr}</h3><p className="mt-3 text-sm leading-7 text-[#71695f]">{currentProduct.descriptionAr}</p>
+          <FinishPicker
+            finishes={suggestedFinishes}
+            selectedIds={suggestedFinishId ? [suggestedFinishId] : []}
+            onChange={(ids) => setSuggestedFinishId(ids[0] ?? '')}
+          />
           <fieldset className="mt-5"><legend className="text-sm font-semibold">ألوان الإكسسوارات / الأيادي</legend><div className="mt-2 flex flex-wrap gap-2">{currentProduct.accessoryColors.map((color) => <button key={color.id} type="button" aria-pressed={accessoryColor.id === color.id} onClick={() => { setAccessoryColor(color); setManualImageOverride(null); }} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm shadow-sm transition-all hover:-translate-y-px hover:shadow-md ${accessoryColor.id === color.id ? 'border-[#203b5e] bg-[#eee4d4] ring-1 ring-[#203b5e]/20' : 'border-[#d8cdbb] bg-white'}`}><span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: color.hex }} />{color.nameAr}</button>)}</div></fieldset>
           <fieldset className="mt-5"><legend className="text-sm font-semibold">سماكة الخشب</legend><div className="mt-2"><span className="inline-flex rounded-full border border-[#203b5e] bg-[#203b5e] px-4 py-2 text-sm text-white shadow-sm">18 ملم</span></div></fieldset>
             <div className="mt-6 rounded-xl border border-[#e1d7c7] bg-white/75 p-4">
@@ -483,7 +519,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
             {(currentProduct.discountPercent ?? 0) > 0 && <div className="mt-2 flex items-center justify-between gap-3 text-[#8c7761]"><span>خصم السعر الأساسي</span><span>{money((currentProduct.basePriceJod - discountedPrice(currentProduct)) * quantity)}</span></div>}
             <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#e8dfd2] pt-3 font-semibold text-[#203b5e]"><span>الإجمالي</span><span>{money(discountedPrice(currentProduct) * quantity)}</span></div>
           </div>
-          <button onClick={add} disabled={!dimensions || !swatch || !accessoryColor || soldOut || quantity > quantityLimit} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{!dimensions?'الأبعاد قيد المراجعة':soldOut?'غير متاح حالياً':'أضف إلى السلة'} <ShoppingBag size={17} /></button>
+          <button onClick={add} disabled={!dimensions || !swatch || !accessoryColor || (suggestedFinishes.length > 0 && !selectedSuggestedFinish) || soldOut || quantity > quantityLimit} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{!dimensions?'الأبعاد قيد المراجعة':soldOut?'غير متاح حالياً':'أضف إلى السلة'} <ShoppingBag size={17} /></button>
         </div>
       </div>
     </section>
@@ -572,6 +608,11 @@ function CartPage() {
   const liveCart = useMemo(() => cart.map((item) => {
     const product = productList.find((candidate) => candidate.id === item.productId);
     const accessory = product?.accessoryColors.find((color) => color.id === item.handleColorId) ?? product?.accessoryColors[0];
+    const finishIds = product?.suggestedFinishes ?? [];
+    const finishId = item.suggestedFinishId && finishIds.includes(item.suggestedFinishId)
+      ? item.suggestedFinishId
+      : finishIds[0];
+    const suggestedFinish = getSuggestedFinish(finishId);
     return product ? {
       ...item,
       price: discountedPrice(product),
@@ -585,6 +626,9 @@ function CartPage() {
       handleColorId: accessory?.id ?? item.handleColorId,
       handleColorNameAr: accessory?.nameAr ?? item.handleColorNameAr,
       handleColorHex: accessory?.hex ?? item.handleColorHex,
+      suggestedFinishId: suggestedFinish?.id,
+      suggestedFinishNameAr: suggestedFinish?.nameAr,
+      suggestedFinishHex: suggestedFinish?.hex,
     } : item;
   }),[cart,productList]);
   const dimensionProblems = Array.isArray(cartProducts.data) && cart.some((item) => {
@@ -668,6 +712,7 @@ function CartPage() {
           colorNameAr: item.colorNameAr,
           colorHex: item.colorHex,
           handleColorId: item.handleColorId ?? item.handleColorNameAr ?? '',
+          ...(item.suggestedFinishId ? { suggestedFinishId: item.suggestedFinishId } : {}),
           thicknessMm: item.thicknessMm,
           notes: item.notes,
           quantity: item.quantity,
@@ -708,7 +753,7 @@ function CartPage() {
         <p className="mt-3 text-sm text-[#5e594f]">طريقة الدفع: {confirmation.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}{confirmation.cliqReference ? ` · مرجع ${confirmation.cliqReference}` : ''}</p>
         <div className="mt-4 divide-y divide-[#e6ddcf]">{confirmation.items.map((item,index) => <article key={`${item.productNameAr}-${index}`} className="flex gap-4 py-4">
           {sameOriginImageUrl(item.imageUrl) ? <SafeProductImage src={sameOriginImageUrl(item.imageUrl)} alt={item.productNameAr} className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-xs text-[#766b5c]">لا توجد صورة</div>}
-          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.productNameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · المقاس الثابت {item.dimensions ? formatDimensions(item.dimensions) : 'الأبعاد غير متاحة'}</p><p className="mt-1 text-xs text-[#766b5c]">لون الإكسسوارات / الأيادي: {item.handleColorNameAr || '—'}</p><p className="mt-2 text-sm">سعر القطعة: {money(item.priceJod)} × {item.quantity} = <b>{money(item.priceJod * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
+          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.productNameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · المقاس الثابت {item.dimensions ? formatDimensions(item.dimensions) : 'الأبعاد غير متاحة'}</p><p className="mt-1 text-xs text-[#766b5c]">اللون المقترح: {item.suggestedFinishNameAr || '—'}</p><p className="mt-1 text-xs text-[#766b5c]">لون الإكسسوارات / الأيادي: {item.handleColorNameAr || '—'}</p><p className="mt-2 text-sm">سعر القطعة: {money(item.priceJod)} × {item.quantity} = <b>{money(item.priceJod * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
         </article>)}</div>
         <p className="mt-4 border-t border-[#e6ddcf] pt-4 text-sm">ملاحظات للورشة: {confirmation.notes?.trim() || '—'}</p>
       </section>
@@ -724,6 +769,7 @@ function CartPage() {
         {cart.length === 0 ? <div className="py-14 text-center"><ShoppingBag className="mx-auto text-[#b7864a]" size={32} /><p className="mt-4">سلتك فارغة حالياً.</p><Link href="/#showroom" className="mt-5 inline-block rounded-full bg-[#203b5e] px-5 py-3 text-white">اكتشف المعرض</Link></div> : <div className="mt-5 divide-y divide-[#e6ddcf]">{liveCart.map(item => <article key={item.key} className="flex gap-4 py-5">
             {sameOriginImageUrl(item.image) ? <SafeProductImage src={sameOriginImageUrl(item.image)} alt={item.nameAr} className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-xs text-[#766b5c]">لا توجد صورة</div>}<div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · ${item.thicknessMm} ملم`:''}</p></div><button type="button" onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
             <p className="mt-2 text-xs text-[#766b5c]">الأبعاد الثابتة: {item.dimensions ? formatDimensions(item.dimensions) : 'غير متاحة'}</p>
+            <p className="mt-1 flex items-center gap-2 text-xs text-[#766b5c]"><span aria-hidden="true" className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: item.suggestedFinishHex || '#e8ddcb' }} />اللون المقترح: {item.suggestedFinishNameAr || '—'}</p>
             <p className="mt-1 flex items-center gap-2 text-xs text-[#766b5c]"><span aria-hidden="true" className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: item.handleColorHex || '#b9bec4' }} />لون الإكسسوارات / الأيادي: {item.handleColorNameAr || '—'}</p>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-1.5"><button type="button" onClick={() => updateQuantity(item.key,Math.max(1,item.quantity-1))} aria-label="تقليل الكمية"><Minus size={14} /></button><span>{item.quantity}</span><button type="button" onClick={() => updateQuantity(item.key,Math.min(10,item.quantity+1))} aria-label="زيادة الكمية"><Plus size={14} /></button></div><div className="text-left text-sm"><p>سعر القطعة: <b>{money(item.price)}</b></p><p className="mt-1">مجموع القطعة: <b>{money(item.price*item.quantity)}</b></p></div></div>{item.notes?.trim() && <p className="mt-2 text-xs text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
         </article>)}</div>}
@@ -754,7 +800,7 @@ function CartPage() {
 }
 function escapeHtml(value: string) { return value.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch] || ch)); }
 function buildOrderReceiptHtml(order: OrderConfirmationView) {
-  return `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(order.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px}.line img{width:110px;height:110px;object-fit:contain;background:#fff}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(order.fullName)}</p><p>رقم التواصل: ${escapeHtml(order.phone)}</p><p>طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}</p>${order.items.map(item => { const image = sameOriginImageUrl(item.imageUrl); return `<div class="line">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(item.productNameAr)}">` : ''}<span><b>${escapeHtml(item.productNameAr)}</b><br><small>التشطيب الثابت: ${escapeHtml(item.colorNameAr)} · لون الإكسسوارات / الأيادي: ${escapeHtml(item.handleColorNameAr || '—')} · سماكة ${item.thicknessMm ? `${item.thicknessMm} ملم` : '—'} · المقاس الثابت ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.priceJod)} · مجموع القطعة ${money(item.priceJod * item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes || '—')}</small></span></div>`; }).join('')}<h2>المجموع الكلي: ${money(order.grandTotalJod)}</h2><p>ملاحظات للورشة: ${escapeHtml(order.notes || '—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
+  return `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(order.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px}.line img{width:110px;height:110px;object-fit:contain;background:#fff}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(order.fullName)}</p><p>رقم التواصل: ${escapeHtml(order.phone)}</p><p>طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}</p>${order.items.map(item => { const image = sameOriginImageUrl(item.imageUrl); return `<div class="line">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(item.productNameAr)}">` : ''}<span><b>${escapeHtml(item.productNameAr)}</b><br><small>التشطيب الثابت: ${escapeHtml(item.colorNameAr)} · اللون المقترح: ${escapeHtml(item.suggestedFinishNameAr || '—')} · لون الإكسسوارات / الأيادي: ${escapeHtml(item.handleColorNameAr || '—')} · سماكة ${item.thicknessMm ? `${item.thicknessMm} ملم` : '—'} · المقاس الثابت ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.priceJod)} · مجموع القطعة ${money(item.priceJod * item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes || '—')}</small></span></div>`; }).join('')}<h2>المجموع الكلي: ${money(order.grandTotalJod)}</h2><p>ملاحظات للورشة: ${escapeHtml(order.notes || '—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
 }
 
 function TrackingPage() {

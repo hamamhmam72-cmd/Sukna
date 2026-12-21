@@ -16,6 +16,12 @@ export type OrderConfirmationItemsItem = {
   handleColorNameAr: string | null;
   /** @nullable */
   handleColorHex: string | null;
+  /** @nullable */
+  suggestedFinishId: string | null;
+  /** @nullable */
+  suggestedFinishNameAr: string | null;
+  /** @nullable */
+  suggestedFinishHex: string | null;
   dimensions: OrderConfirmationItemsItemDimensions;
   notes: string;
   woodTypeAr: string;

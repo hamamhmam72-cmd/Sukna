@@ -710,6 +710,14 @@ components:
           maxItems: 8
           items:
             $ref: "#/components/schemas/AccessoryColor"
+        suggestedFinishes:
+          type: array
+          maxItems: 14
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
         thicknessMm:
           type: integer
           enum: [18]
@@ -755,6 +763,7 @@ components:
         - standardDimensions
         - woodTypeAr
         - accessoryColors
+        - suggestedFinishes
         - thicknessMm
         - thicknessOptionsMm
         - available
@@ -810,6 +819,14 @@ components:
           maxItems: 8
           items:
             $ref: "#/components/schemas/AccessoryColor"
+        suggestedFinishes:
+          type: array
+          maxItems: 14
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
         thicknessMm:
           type: ["number", "null"]
           enum: [18, null]
@@ -849,6 +866,7 @@ components:
         - standardDimensions
         - woodTypeAr
         - accessoryColors
+        - suggestedFinishes
         - available
         - visible
         - discountPercent
@@ -993,6 +1011,14 @@ components:
           maxItems: 8
           items:
             $ref: "#/components/schemas/AccessoryColor"
+        suggestedFinishes:
+          type: array
+          maxItems: 14
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
         thicknessMm:
           type: ["number", "null"]
           enum: [18, null]
@@ -1057,6 +1083,10 @@ components:
           type: string
           pattern: "^#[0-9A-Fa-f]{6}$"
         handleColorId:
+          type: string
+          minLength: 1
+          maxLength: 40
+        suggestedFinishId:
           type: string
           minLength: 1
           maxLength: 40
@@ -1138,6 +1168,12 @@ components:
                 type: ["string", "null"]
               handleColorHex:
                 type: ["string", "null"]
+              suggestedFinishId:
+                type: ["string", "null"]
+              suggestedFinishNameAr:
+                type: ["string", "null"]
+              suggestedFinishHex:
+                type: ["string", "null"]
               dimensions:
                 type: object
                 properties:
@@ -1161,7 +1197,7 @@ components:
                 type: integer
               imageUrl:
                 type: ["string", "null"]
-            required: [productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensions, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
+            required: [productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, suggestedFinishId, suggestedFinishNameAr, suggestedFinishHex, dimensions, notes, woodTypeAr, thicknessMm, priceJod, quantity, imageUrl]
         orderId:
           type: string
         status:
@@ -1196,7 +1232,23 @@ components:
         updatedAt:
           type: string
           format: date-time
-      required: [orderId, currentStage, updatedAt]
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productNameAr:
+                type: string
+              suggestedFinishId:
+                type: ["string", "null"]
+              suggestedFinishNameAr:
+                type: ["string", "null"]
+              suggestedFinishHex:
+                type: ["string", "null"]
+              quantity:
+                type: integer
+            required: [productNameAr, suggestedFinishId, suggestedFinishNameAr, suggestedFinishHex, quantity]
+      required: [orderId, currentStage, updatedAt, items]
     TrackingLookupInput:
       type: object
       properties:
@@ -1363,6 +1415,12 @@ components:
                 type: ["string", "null"]
               handleColorHex:
                 type: ["string", "null"]
+              suggestedFinishId:
+                type: ["string", "null"]
+              suggestedFinishNameAr:
+                type: ["string", "null"]
+              suggestedFinishHex:
+                type: ["string", "null"]
               dimensionsText:
                 type: string
               dimensions:
@@ -1388,7 +1446,7 @@ components:
               thicknessMm:
                 type: integer
                 enum: [18]
-            required: [productId, productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, dimensionsText, dimensions, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
+            required: [productId, productNameAr, colorNameAr, colorHex, handleColorNameAr, handleColorHex, suggestedFinishId, suggestedFinishNameAr, suggestedFinishHex, dimensionsText, dimensions, notes, priceJod, quantity, imageUrl, woodTypeAr, thicknessMm]
         grandTotalJod:
           type: number
         stage:

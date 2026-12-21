@@ -22,6 +22,11 @@ export interface OrderItemInput {
      * @maxLength 40
      */
   handleColorId: string;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  suggestedFinishId?: string;
   /** @nullable */
   thicknessMm?: OrderItemInputThicknessMm;
   /** @maxLength 1000 */

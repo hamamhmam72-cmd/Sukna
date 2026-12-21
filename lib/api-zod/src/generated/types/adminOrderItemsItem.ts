@@ -17,6 +17,12 @@ export type AdminOrderItemsItem = {
   handleColorNameAr: string | null;
   /** @nullable */
   handleColorHex: string | null;
+  /** @nullable */
+  suggestedFinishId: string | null;
+  /** @nullable */
+  suggestedFinishNameAr: string | null;
+  /** @nullable */
+  suggestedFinishHex: string | null;
   dimensionsText: string;
   dimensions: AdminOrderItemsItemDimensions;
   notes: string;
