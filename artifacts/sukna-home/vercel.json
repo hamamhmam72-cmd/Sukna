@@ -4,6 +4,10 @@
   "framework": "vite",
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://sukna-home.replit.app/api/:path*"
+    },
+    {
       "source": "/cart",
       "destination": "/index.html"
     },
