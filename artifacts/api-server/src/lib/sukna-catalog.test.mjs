@@ -59,10 +59,11 @@ test("fixed product dimensions parse three positive centimeter values and reject
   assert.equal(parseStandardDimensions("200 × 120"), null);
 });
 
-test("accessory color options require unique IDs and at least one choice", () => {
+test("accessory color options allow none and otherwise require unique IDs", () => {
   assert.equal(hasUniqueAccessoryColors([{ id: "gold" }, { id: "black" }]), true);
   assert.equal(hasUniqueAccessoryColors([{ id: "gold" }, { id: "gold" }]), false);
-  assert.equal(hasUniqueAccessoryColors([]), false);
+  assert.equal(hasUniqueAccessoryColors([]), true);
+  assert.equal(hasUniqueAccessoryColors(Array.from({ length: 9 }, (_, index) => ({ id: `color-${index}` }))), false);
 });
 
 test("CliQ becomes available only when both alias and instructions are present", () => {

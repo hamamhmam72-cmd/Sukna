@@ -21,7 +21,7 @@ export interface OrderItemInput {
      * @minLength 1
      * @maxLength 40
      */
-  handleColorId: string;
+  handleColorId?: string;
   /**
      * @minLength 1
      * @maxLength 40

@@ -187,3 +187,16 @@ test("public product mapping backfills approved media for legacy database rows",
     "gold", "matte-black", "silver", "bronze",
   ]);
 });
+
+test("an explicitly empty accessory list stays disabled for approved products", () => {
+  const productWithoutAccessories = {
+    id: "shoe-cabinet",
+    slug: "shoe-cabinet",
+    imagePaths: [],
+    swatches: [],
+    accessoryColors: [],
+    variantImages: [],
+  };
+  const mapped = applyApprovedCatalogDefaults(productWithoutAccessories);
+  assert.deepEqual(mapped.accessoryColors, []);
+});

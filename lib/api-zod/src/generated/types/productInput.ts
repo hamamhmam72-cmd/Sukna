@@ -51,10 +51,7 @@ export interface ProductInput {
   standardDimensions: string;
   /** @maxLength 80 */
   woodTypeAr: string;
-  /**
-     * @minItems 1
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   accessoryColors: AccessoryColor[];
   /**
      * @maxItems 14

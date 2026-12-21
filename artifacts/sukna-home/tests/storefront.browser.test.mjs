@@ -22,7 +22,7 @@ const products = [
     category: "beds",
     descriptionAr: "سرير عملي بلوح خلفي ورفوف مدمجة.",
     imageUrl: "/assets/bed-white.webp",
-    images: ["/assets/bed-white.webp"],
+    images: ["/assets/bed-white.webp", "/assets/preset-bed-headboard.webp", "/assets/preset-bed-frame.webp"],
     basePriceJod: 220,
     discountPercent: 0,
     standardDimensions: "200 × 120 × 110",
@@ -144,6 +144,8 @@ let page;
 let cliqAvailable = true;
 let seasonalTheme = "default";
 let winterSnowEnabled = false;
+let mockAdminAuthenticated = false;
+let lastAdminProductUpdate = null;
 
 async function waitForServer() {
   const deadline = Date.now() + 30_000;
@@ -173,6 +175,61 @@ before(async () => {
   page = await context.newPage();
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname.endsWith("/api/admin/session")) {
+      await route.fulfill({ status: mockAdminAuthenticated ? 200 : 401, json: { authenticated: mockAdminAuthenticated } });
+      return;
+    }
+    if (url.pathname.endsWith("/api/admin/login")) {
+      mockAdminAuthenticated = true;
+      await route.fulfill({ json: { authenticated: true } });
+      return;
+    }
+    if (url.pathname.endsWith("/api/admin/products")) {
+      if (method === "GET") await route.fulfill({ json: products });
+      else if (method === "POST") {
+        lastAdminProductUpdate = route.request().postDataJSON();
+        await route.fulfill({ status: 201, json: products[0] });
+      }
+      return;
+    }
+    if (/\/api\/admin\/products\/[^/]+$/.test(url.pathname)) {
+      lastAdminProductUpdate = route.request().postDataJSON();
+      await route.fulfill({ status: 200, json: products[0] });
+      return;
+    }
+    if (url.pathname.endsWith("/api/admin/dashboard")) {
+      await route.fulfill({ json: { totalOrders: 0, pendingOrders: 0, totalProducts: products.length } });
+      return;
+    }
+    if (url.pathname.endsWith("/api/admin/orders")) {
+      await route.fulfill({ json: [] });
+      return;
+    }
+    if (url.pathname.endsWith("/api/admin/order-cycles/current")) {
+      await route.fulfill({ json: {
+        cycleId: "00000000-0000-4000-8000-000000000001",
+        startedAt: "2026-12-01T00:00:00.000Z",
+        orderCount: 0,
+        grossTotalJod: 0,
+        deliveredCount: 0,
+        pendingCount: 0,
+        stageCounts: [],
+        monthOrderCount: 0,
+        monthTotalJod: 0,
+        monthStartAt: "2026-12-01T00:00:00.000Z",
+        monthEndAt: "2027-01-01T00:00:00.000Z",
+      } });
+      return;
+    }
+    if (url.pathname.endsWith("/api/admin/settings")) {
+      await route.fulfill({ json: { whatsappPhone: "962798857367", cliqAlias: "", cliqInstructionsAr: "", deliveryLeadTimeAr: "", heroImageUrl: null, seasonalTheme: "default", winterSnowEnabled: false } });
+      return;
+    }
+    if (url.pathname.startsWith("/api/admin/")) {
+      await route.fulfill({ json: {} });
+      return;
+    }
     if (url.pathname.endsWith("/api/public/config")) {
       await route.fulfill({ json: { backendReady: true, whatsappPhone: "962798857367", cliqInstructionsAr: cliqAvailable ? "تواصل مع الورشة لتأكيد الدفع." : "", cliqAlias: cliqAvailable ? "SUKNA" : "", cliqAvailable, heroImageUrl: null, seasonalTheme, winterSnowEnabled } });
       return;
@@ -261,6 +318,53 @@ test("the new shelf product and its uploaded image appear in the gallery", async
   assert.equal(await productCard.getByText("لاتيه · 18 ملم").count(), 1);
 });
 
+test("products without accessories hide color selection and keep cart details clean", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(baseUrl);
+  await page.evaluate(() => localStorage.removeItem("sukna-cart"));
+  await page.reload();
+  const productCard = page.getByTestId("card-product-shelf-winter-display");
+  await productCard.getByRole("button", { name: "خصص القطعة", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });
+  await dialog.waitFor();
+  assert.equal(await dialog.getByRole("group", { name: "ألوان الإكسسوارات / الأيادي" }).count(), 0);
+  assert.equal(await dialog.getByText("لا يوجد إكسسوار أو لون إضافي لهذه القطعة.").count(), 1);
+  await dialog.getByRole("button", { name: "أضف إلى السلة", exact: true }).click();
+
+  const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("sukna-cart") || "[]"));
+  assert.equal(cart.length, 1);
+  assert.equal("handleColorId" in cart[0], false);
+  assert.equal("handleColorNameAr" in cart[0], false);
+  await page.goto(`${baseUrl}/cart`);
+  assert.equal(await page.getByText("لا يوجد إكسسوار", { exact: false }).count(), 1);
+});
+
+test("admin can disable accessory colors for an individual product", async () => {
+  mockAdminAuthenticated = false;
+  lastAdminProductUpdate = null;
+  await page.goto(`${baseUrl}/admin-portal`);
+  await page.getByLabel("البريد الإلكتروني").fill("admin@example.test");
+  await page.getByLabel("كلمة المرور").fill("test-only-password-123");
+  await page.getByRole("button", { name: "دخول آمن" }).click();
+  await page.getByRole("heading", { name: "صباح الخير، أهل الورشة." }).waitFor();
+  await page.locator('nav[aria-label="أقسام الورشة"] button').nth(1).click();
+  await page.getByRole("heading", { name: "كتالوج المنتجات" }).waitFor();
+  await page.getByRole("button", { name: "تعديل", exact: true }).first().click();
+
+  const accessoriesToggle = page.locator("label").filter({ hasText: "يتوفر إكسسوار لهذه القطعة" }).getByRole("checkbox");
+  assert.equal(await accessoriesToggle.isChecked(), true);
+  await accessoriesToggle.uncheck();
+  assert.equal(await page.getByText("تم إيقاف الإكسسوارات لهذه القطعة؛ لن يظهر للعميل اختيار لون إضافي.").count(), 1);
+  const updateResponse = page.waitForResponse((response) =>
+    response.url().includes("/api/admin/products/") && response.request().method() === "PATCH",
+  );
+  await page.getByRole("button", { name: "حفظ القطعة" }).click();
+  await updateResponse;
+  assert.deepEqual(lastAdminProductUpdate?.accessoryColors, []);
+  assert.ok(lastAdminProductUpdate?.variantImages.every((image) => image.accessoryColorId === null));
+  mockAdminAuthenticated = false;
+});
+
 test("seasonal theme is applied and winter snow respects screen and motion preferences", async () => {
   seasonalTheme = "winter";
   winterSnowEnabled = false;
@@ -306,6 +410,8 @@ test("seasonal theme is applied and winter snow respects screen and motion prefe
 test("product detail keeps fixed dimensions, handle choice, and Latte in cart", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(baseUrl);
+  await page.evaluate(() => localStorage.removeItem("sukna-cart"));
+  await page.reload();
   const productCard = page.getByTestId("card-product-shelf-bed");
   await page.getByRole("button", { name: "خصص القطعة", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "خصّص قطعتك" });

@@ -57,7 +57,7 @@ export function buildProductionSheetHtml(order: AdminOrder, origin = window.loca
           <h2>${escapeHtml(item.productNameAr)}</h2>
           <p><b>المقاسات:</b> الطول ${dimensions.lengthCm} × العرض ${dimensions.widthCm} × الارتفاع ${dimensions.heightCm} سم</p>
           <p><b>التشطيب الثابت:</b> <span class="swatch" style="background:${swatchColor}"></span>${escapeHtml(item.colorNameAr)} <span dir="ltr">(${escapeHtml(item.colorHex)})</span></p>
-          <p><b>لون الإكسسوارات / الأيادي:</b> ${escapeHtml(item.handleColorNameAr || "—")} <span dir="ltr">(${escapeHtml(item.handleColorHex || "")})</span></p>
+          <p><b>لون الإكسسوارات / الأيادي:</b> ${escapeHtml(item.handleColorNameAr || "لا يوجد إكسسوار")} <span dir="ltr">(${escapeHtml(item.handleColorHex || "")})</span></p>
           <p><b>اللون المقترح:</b> ${escapeHtml(item.suggestedFinishNameAr || "—")} <span dir="ltr">(${escapeHtml(item.suggestedFinishHex || "")})</span></p>
           <p><b>الخشب:</b> ${escapeHtml(item.woodTypeAr)} · <b>السماكة:</b> ${item.thicknessMm ? `${item.thicknessMm} ملم` : "تحددها الورشة"}</p>
           <p><b>رقم المنتج:</b> <span dir="ltr">${escapeHtml(item.productId)}</span></p>
@@ -149,7 +149,7 @@ export function buildOrderPdfSections(
     sections.push(
       { type: "spacer", height: 10 },
       text(`${item.productNameAr} — ${item.quantity} قطعة`, true),
-      text(`التشطيب الثابت: ${item.colorNameAr} | اللون المقترح: ${item.suggestedFinishNameAr || "—"} | الإكسسوارات / الأيادي: ${item.handleColorNameAr || "—"} | السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "—"} | نوع الخشب: ${item.woodTypeAr}`),
+      text(`التشطيب الثابت: ${item.colorNameAr} | اللون المقترح: ${item.suggestedFinishNameAr || "—"} | الإكسسوارات / الأيادي: ${item.handleColorNameAr || "لا يوجد إكسسوار"} | السماكة: ${item.thicknessMm ? `${item.thicknessMm} ملم` : "—"} | نوع الخشب: ${item.woodTypeAr}`),
       text(`الأبعاد الثابتة: ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم`),
       text(`سعر القطعة: ${item.priceJod.toFixed(2)} د.أ | المجموع: ${(item.priceJod * item.quantity).toFixed(2)} د.أ`),
       text(`ملاحظات القطعة: ${item.notes?.trim() || "—"}`),

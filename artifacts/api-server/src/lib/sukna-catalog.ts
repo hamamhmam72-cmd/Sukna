@@ -22,7 +22,7 @@ export function parseStandardDimensions(value: string): { lengthCm: number; widt
 }
 
 export function hasUniqueAccessoryColors(colors: readonly { id: string }[]): boolean {
-  return colors.length >= 1 && colors.length <= 8 && new Set(colors.map((color) => color.id)).size === colors.length;
+  return colors.length <= 8 && new Set(colors.map((color) => color.id)).size === colors.length;
 }
 export function productThicknessOptions(
   _configured: readonly number[] | null | undefined,

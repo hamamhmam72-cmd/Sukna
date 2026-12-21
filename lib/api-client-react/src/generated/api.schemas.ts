@@ -113,10 +113,7 @@ export interface Product {
   discountPercent: number;
   standardDimensions: string;
   woodTypeAr: string;
-  /**
-     * @minItems 1
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   accessoryColors: AccessoryColor[];
   /**
      * @maxItems 14
@@ -201,10 +198,7 @@ export interface ProductInput {
   standardDimensions: string;
   /** @maxLength 80 */
   woodTypeAr: string;
-  /**
-     * @minItems 1
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   accessoryColors: AccessoryColor[];
   /**
      * @maxItems 14
@@ -343,10 +337,7 @@ export interface ProductUpdate {
   standardDimensions?: string;
   /** @maxLength 80 */
   woodTypeAr?: string;
-  /**
-     * @minItems 1
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   accessoryColors?: AccessoryColor[];
   /**
      * @maxItems 14
@@ -411,7 +402,7 @@ export interface OrderItemInput {
      * @minLength 1
      * @maxLength 40
      */
-  handleColorId: string;
+  handleColorId?: string;
   /**
      * @minLength 1
      * @maxLength 40

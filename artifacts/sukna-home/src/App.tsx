@@ -379,7 +379,7 @@ function Home() {
           <div className="arabic mb-5 inline-flex items-center gap-2 rounded-full border border-[#ded2bf] bg-white/75 px-4 py-2 text-xs text-[#80623c] shadow-sm"><Sparkles size={14} /> ورشة أردنية · مقاسات معتمدة</div>
           <p className="arabic text-sm text-[#8d6e47]">أثاث بمواصفات واضحة</p>
           <h1 className="arabic mt-3 text-4xl font-semibold leading-[1.35] md:text-6xl">تصميم هادئ،<br className="hidden sm:block" /> جاهز لبيتك.</h1>
-          <p className="arabic mt-5 max-w-md text-sm leading-8 text-[#5f625f] md:text-base">اختر قطعة بمقاس وسعر ثابتين، وحدد لون الأيادي، واترك تنفيذها لحرفيي سكنى في عمّان.</p>
+          <p className="arabic mt-5 max-w-md text-sm leading-8 text-[#5f625f] md:text-base">اختر قطعة بمقاس وسعر ثابتين، وحدد لون الأيادي إذا كانت القطعة مزودة بإكسسوار، واترك تنفيذها لحرفيي سكنى في عمّان.</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <a href="#showroom" className="arabic inline-flex items-center gap-3 rounded-full bg-[#203b5e] px-6 py-3.5 font-semibold text-white shadow-sm transition-all hover:-translate-y-px hover:bg-[#2d5078] hover:shadow-md active:translate-y-0">تصفّح القطع <ArrowLeft size={16} /></a>
           </div>
@@ -405,7 +405,7 @@ function Home() {
     </section>
     <section className="mx-auto max-w-[1440px] px-5 pb-20 md:px-10">
       <div className="grid overflow-hidden rounded-[2rem] bg-[#e8ddcb] md:grid-cols-[1.1fr_.9fr]">
-        <div className="arabic flex flex-col justify-center p-8 md:p-14"><p className="text-xs font-semibold tracking-widest text-[#a87943]">تفاصيل قبل الطلب</p><h2 className="mt-3 text-3xl font-semibold leading-relaxed text-[#203b5e] md:text-4xl">مقاس معروف.<br />وتفاصيل واضحة.</h2><p className="mt-4 max-w-lg leading-8 text-[#615c54]">تصفّح أبعاد كل قطعة وسعرها، ثم اختر لون الأيادي قبل إضافتها إلى السلة. التشطيب المعتمد لاتيه بسماكة 18 ملم.</p><a href="#showroom" className="mt-7 inline-flex w-fit items-center gap-2 rounded-full bg-[#203b5e] px-6 py-3 text-white">اختر قطعة <ArrowLeft size={16} /></a></div>
+        <div className="arabic flex flex-col justify-center p-8 md:p-14"><p className="text-xs font-semibold tracking-widest text-[#a87943]">تفاصيل قبل الطلب</p><h2 className="mt-3 text-3xl font-semibold leading-relaxed text-[#203b5e] md:text-4xl">مقاس معروف.<br />وتفاصيل واضحة.</h2><p className="mt-4 max-w-lg leading-8 text-[#615c54]">تصفّح أبعاد كل قطعة وسعرها، واختر لون الإكسسوار إذا كان متاحاً. التشطيب المعتمد لاتيه بسماكة 18 ملم.</p><a href="#showroom" className="mt-7 inline-flex w-fit items-center gap-2 rounded-full bg-[#203b5e] px-6 py-3 text-white">اختر قطعة <ArrowLeft size={16} /></a></div>
         <img src={`${ASSET}bed-white.webp`} alt="سرير أبيض بتصميم تخزين مدمج" className="h-full min-h-72 w-full object-cover" />
       </div>
     </section>
@@ -432,13 +432,16 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
       setSuggestedFinishId(currentProduct.suggestedFinishes[0] ?? "");
     }
   }, [finishOptionsKey, suggestedFinishId]);
-  const [accessoryColor, setAccessoryColor] = useState<AccessoryColor>(
-    product.accessoryColors[0] ?? ACCESSORY_COLOR_PRESETS[0],
+  const [accessoryColor, setAccessoryColor] = useState<AccessoryColor | null>(
+    product.accessoryColors[0] ?? null,
   );
+  const selectedAccessoryColor = currentProduct.accessoryColors.find((color) => color.id === accessoryColor?.id)
+    ?? currentProduct.accessoryColors[0]
+    ?? null;
   const productImages = Array.from(new Set([currentProduct.imageUrl, ...(currentProduct.images ?? [])].filter((image): image is string => Boolean(image))));
   const [activeImage, setActiveImage] = useState<string | null>(productImages[0] ?? null);
   const [manualImageOverride, setManualImageOverride] = useState<string | null>(null);
-  const mappedImage = variantImageFor(currentProduct, swatch?.id, accessoryColor?.id ?? '');
+  const mappedImage = variantImageFor(currentProduct, swatch?.id, selectedAccessoryColor?.id ?? null);
   const displayImage = manualImageOverride ?? mappedImage ?? activeImage ?? productImages[0] ?? null;
   const dimensions = productDimensions(currentProduct);
   const [notes, setNotes] = useState('');
@@ -462,7 +465,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
     return () => { document.removeEventListener('keydown', keydown); previous?.focus(); };
   }, []);
   const add = () => {
-    if (!swatch || !accessoryColor) return;
+    if (!swatch || (currentProduct.accessoryColors.length > 0 && !selectedAccessoryColor)) return;
     if (suggestedFinishes.length && !selectedSuggestedFinish) return;
     if (!dimensions || soldOut || quantity > quantityLimit) return;
     const item: CartItem = {
@@ -474,9 +477,11 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
       woodTypeAr: currentProduct.woodTypeAr,
       colorNameAr: swatch.nameAr,
       colorHex: swatch.hex,
-      handleColorId: accessoryColor.id,
-      handleColorNameAr: accessoryColor.nameAr,
-      handleColorHex: accessoryColor.hex,
+      ...(selectedAccessoryColor ? {
+        handleColorId: selectedAccessoryColor.id,
+        handleColorNameAr: selectedAccessoryColor.nameAr,
+        handleColorHex: selectedAccessoryColor.hex,
+      } : {}),
       ...(selectedSuggestedFinish ? {
         suggestedFinishId: selectedSuggestedFinish.id,
         suggestedFinishNameAr: selectedSuggestedFinish.nameAr,
@@ -499,7 +504,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
       <div className="grid md:grid-cols-[.9fr_1.1fr]">
         <div className="p-4 md:p-6">
         <div className="relative aspect-square overflow-hidden rounded-2xl border border-[#ece7df] bg-white shadow-[0_4px_18px_rgba(43,51,62,.06)]">
-            {displayImage ? <><SafeProductImage key={displayImage} src={displayImage} alt={currentProduct.nameAr} className="product-variant-fade h-full w-full object-contain" /><span aria-live="polite" className="arabic absolute left-3 top-3 inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/95 px-3 py-2 text-xs text-[#203b5e] shadow-sm"><span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: accessoryColor.hex }} />الأيادي: {accessoryColor.nameAr}</span></> : <div className="grid h-full place-items-center text-[#766b5c]"><Armchair size={56} strokeWidth={1} /><span className="sr-only">صورة المنتج غير متوفرة</span></div>}
+            {displayImage ? <><SafeProductImage key={displayImage} src={displayImage} alt={currentProduct.nameAr} className="product-variant-fade h-full w-full object-contain" />{selectedAccessoryColor&&<span aria-live="polite" className="arabic absolute left-3 top-3 inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/95 px-3 py-2 text-xs text-[#203b5e] shadow-sm"><span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: selectedAccessoryColor.hex }} />الأيادي: {selectedAccessoryColor.nameAr}</span>}</> : <div className="grid h-full place-items-center text-[#766b5c]"><Armchair size={56} strokeWidth={1} /><span className="sr-only">صورة المنتج غير متوفرة</span></div>}
           </div>
           <div className="arabic mt-3 flex items-center justify-between rounded-xl border border-[#e4dbce] bg-white p-3 text-sm"><span>التشطيب الثابت</span><b>لاتيه · 18 ملم</b></div>
           {productImages.length > 1 && <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5" aria-label="صور المنتج">
@@ -512,7 +517,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
             selectedIds={suggestedFinishId ? [suggestedFinishId] : []}
             onChange={(ids) => setSuggestedFinishId(ids[0] ?? '')}
           />
-          <fieldset className="mt-5"><legend className="text-sm font-semibold">ألوان الإكسسوارات / الأيادي</legend><div className="mt-2 flex flex-wrap gap-2">{currentProduct.accessoryColors.map((color) => <button key={color.id} type="button" aria-pressed={accessoryColor.id === color.id} onClick={() => { setAccessoryColor(color); setManualImageOverride(null); }} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm shadow-sm transition-all hover:-translate-y-px hover:shadow-md ${accessoryColor.id === color.id ? 'border-[#203b5e] bg-[#eee4d4] ring-1 ring-[#203b5e]/20' : 'border-[#d8cdbb] bg-white'}`}><span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: color.hex }} />{color.nameAr}</button>)}</div></fieldset>
+          {currentProduct.accessoryColors.length > 0 ? <fieldset className="mt-5"><legend className="text-sm font-semibold">ألوان الإكسسوارات / الأيادي</legend><div className="mt-2 flex flex-wrap gap-2">{currentProduct.accessoryColors.map((color) => <button key={color.id} type="button" aria-pressed={selectedAccessoryColor?.id === color.id} onClick={() => { setAccessoryColor(color); setManualImageOverride(null); }} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm shadow-sm transition-all hover:-translate-y-px hover:shadow-md ${selectedAccessoryColor?.id === color.id ? 'border-[#203b5e] bg-[#eee4d4] ring-1 ring-[#203b5e]/20' : 'border-[#d8cdbb] bg-white'}`}><span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: color.hex }} />{color.nameAr}</button>)}</div></fieldset> : <p className="mt-5 rounded-lg border border-dashed border-[#d8cdbb] px-3 py-2 text-sm text-[#766b5c]">لا يوجد إكسسوار أو لون إضافي لهذه القطعة.</p>}
           <fieldset className="mt-5"><legend className="text-sm font-semibold">سماكة الخشب</legend><div className="mt-2"><span className="inline-flex rounded-full border border-[#203b5e] bg-[#203b5e] px-4 py-2 text-sm text-white shadow-sm">18 ملم</span></div></fieldset>
             <div className="mt-6 rounded-xl border border-[#e1d7c7] bg-white/75 p-4">
               <p className="text-sm font-semibold">الأبعاد الثابتة</p>
@@ -527,7 +532,7 @@ function CustomizeDialog({ product, onClose }: { product: Product; onClose: () =
             {(currentProduct.discountPercent ?? 0) > 0 && <div className="mt-2 flex items-center justify-between gap-3 text-[#8c7761]"><span>خصم السعر الأساسي</span><span>{money((currentProduct.basePriceJod - discountedPrice(currentProduct)) * quantity)}</span></div>}
             <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#e8dfd2] pt-3 font-semibold text-[#203b5e]"><span>الإجمالي</span><span>{money(discountedPrice(currentProduct) * quantity)}</span></div>
           </div>
-          <button onClick={add} disabled={!dimensions || !swatch || !accessoryColor || (suggestedFinishes.length > 0 && !selectedSuggestedFinish) || soldOut || quantity > quantityLimit} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{!dimensions?'الأبعاد قيد المراجعة':soldOut?'غير متاح حالياً':'أضف إلى السلة'} <ShoppingBag size={17} /></button>
+          <button onClick={add} disabled={!dimensions || !swatch || (currentProduct.accessoryColors.length > 0 && !selectedAccessoryColor) || (suggestedFinishes.length > 0 && !selectedSuggestedFinish) || soldOut || quantity > quantityLimit} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#203b5e] px-5 py-3.5 font-semibold text-white hover:bg-[#2e5077] disabled:opacity-40">{!dimensions?'الأبعاد قيد المراجعة':soldOut?'غير متاح حالياً':'أضف إلى السلة'} <ShoppingBag size={17} /></button>
         </div>
       </div>
     </section>
@@ -616,6 +621,9 @@ function CartPage() {
   const liveCart = useMemo(() => cart.map((item) => {
     const product = productList.find((candidate) => candidate.id === item.productId);
     const accessory = product?.accessoryColors.find((color) => color.id === item.handleColorId) ?? product?.accessoryColors[0];
+    const hasAccessories = product
+      ? product.accessoryColors.length > 0
+      : Boolean(item.handleColorId || item.handleColorNameAr);
     const finishIds = product?.suggestedFinishes ?? [];
     const finishId = item.suggestedFinishId && finishIds.includes(item.suggestedFinishId)
       ? item.suggestedFinishId
@@ -625,15 +633,15 @@ function CartPage() {
       ...item,
       price: discountedPrice(product),
       nameAr: product.nameAr,
-      image: variantImageFor(product, LATTE_SWATCH.id, accessory?.id ?? '') || product.imageUrl || product.images[0] || null,
+      image: variantImageFor(product, LATTE_SWATCH.id, accessory?.id ?? null) || product.imageUrl || product.images[0] || null,
       woodTypeAr: product.woodTypeAr,
       colorNameAr: LATTE_SWATCH.nameAr,
       colorHex: LATTE_SWATCH.hex,
       thicknessMm: 18 as const,
       dimensions: productDimensions(product) ?? undefined,
-      handleColorId: accessory?.id ?? item.handleColorId,
-      handleColorNameAr: accessory?.nameAr ?? item.handleColorNameAr,
-      handleColorHex: accessory?.hex ?? item.handleColorHex,
+      handleColorId: hasAccessories ? accessory?.id ?? item.handleColorId : undefined,
+      handleColorNameAr: hasAccessories ? accessory?.nameAr ?? item.handleColorNameAr : undefined,
+      handleColorHex: hasAccessories ? accessory?.hex ?? item.handleColorHex : undefined,
       suggestedFinishId: suggestedFinish?.id,
       suggestedFinishNameAr: suggestedFinish?.nameAr,
       suggestedFinishHex: suggestedFinish?.hex,
@@ -719,7 +727,7 @@ function CartPage() {
           productId: item.productId,
           colorNameAr: item.colorNameAr,
           colorHex: item.colorHex,
-          handleColorId: item.handleColorId ?? item.handleColorNameAr ?? '',
+          ...(item.handleColorId ? { handleColorId: item.handleColorId } : {}),
           ...(item.suggestedFinishId ? { suggestedFinishId: item.suggestedFinishId } : {}),
           thicknessMm: item.thicknessMm,
           notes: item.notes,
@@ -761,7 +769,7 @@ function CartPage() {
         <p className="mt-3 text-sm text-[#5e594f]">طريقة الدفع: {confirmation.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}{confirmation.cliqReference ? ` · مرجع ${confirmation.cliqReference}` : ''}</p>
         <div className="mt-4 divide-y divide-[#e6ddcf]">{confirmation.items.map((item,index) => <article key={`${item.productNameAr}-${index}`} className="flex gap-4 py-4">
           {sameOriginImageUrl(item.imageUrl) ? <SafeProductImage src={sameOriginImageUrl(item.imageUrl)} alt={item.productNameAr} className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-xs text-[#766b5c]">لا توجد صورة</div>}
-          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.productNameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · المقاس الثابت {item.dimensions ? formatDimensions(item.dimensions) : 'الأبعاد غير متاحة'}</p><p className="mt-1 text-xs text-[#766b5c]">اللون المقترح: {item.suggestedFinishNameAr || '—'}</p><p className="mt-1 text-xs text-[#766b5c]">لون الإكسسوارات / الأيادي: {item.handleColorNameAr || '—'}</p><p className="mt-2 text-sm">سعر القطعة: {money(item.priceJod)} × {item.quantity} = <b>{money(item.priceJod * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
+          <div className="min-w-0 flex-1"><h3 className="font-semibold">{item.productNameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · المقاس الثابت {item.dimensions ? formatDimensions(item.dimensions) : 'الأبعاد غير متاحة'}</p><p className="mt-1 text-xs text-[#766b5c]">اللون المقترح: {item.suggestedFinishNameAr || '—'}</p><p className="mt-1 text-xs text-[#766b5c]">لون الإكسسوارات / الأيادي: {item.handleColorNameAr || 'لا يوجد إكسسوار'}</p><p className="mt-2 text-sm">سعر القطعة: {money(item.priceJod)} × {item.quantity} = <b>{money(item.priceJod * item.quantity)}</b></p>{item.notes?.trim() && <p className="mt-1 text-sm text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
         </article>)}</div>
         <p className="mt-4 border-t border-[#e6ddcf] pt-4 text-sm">ملاحظات للورشة: {confirmation.notes?.trim() || '—'}</p>
       </section>
@@ -778,7 +786,7 @@ function CartPage() {
             {sameOriginImageUrl(item.image) ? <SafeProductImage src={sameOriginImageUrl(item.image)} alt={item.nameAr} className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain" /> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-xs text-[#766b5c]">لا توجد صورة</div>}<div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="font-semibold">{item.nameAr}</h3><p className="mt-1 text-xs text-[#766b5c]">{item.colorNameAr} · {item.woodTypeAr}{item.thicknessMm?` · ${item.thicknessMm} ملم`:''}</p></div><button type="button" onClick={() => remove(item.key)} aria-label={`احذف ${item.nameAr}`} className="h-fit rounded-full p-2 text-[#766b5c] hover:bg-[#eee4d4]"><Trash2 size={17} /></button></div>
             <p className="mt-2 text-xs text-[#766b5c]">الأبعاد الثابتة: {item.dimensions ? formatDimensions(item.dimensions) : 'غير متاحة'}</p>
             <p className="mt-1 flex items-center gap-2 text-xs text-[#766b5c]"><span aria-hidden="true" className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: item.suggestedFinishHex || '#e8ddcb' }} />اللون المقترح: {item.suggestedFinishNameAr || '—'}</p>
-            <p className="mt-1 flex items-center gap-2 text-xs text-[#766b5c]"><span aria-hidden="true" className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: item.handleColorHex || '#b9bec4' }} />لون الإكسسوارات / الأيادي: {item.handleColorNameAr || '—'}</p>
+            <p className="mt-1 flex items-center gap-2 text-xs text-[#766b5c]"><span aria-hidden="true" className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: item.handleColorHex || '#b9bec4' }} />لون الإكسسوارات / الأيادي: {item.handleColorNameAr || 'لا يوجد إكسسوار'}</p>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3 rounded-full border border-[#d8cdbb] px-3 py-1.5"><button type="button" onClick={() => updateQuantity(item.key,Math.max(1,item.quantity-1))} aria-label="تقليل الكمية"><Minus size={14} /></button><span>{item.quantity}</span><button type="button" onClick={() => updateQuantity(item.key,Math.min(10,item.quantity+1))} aria-label="زيادة الكمية"><Plus size={14} /></button></div><div className="text-left text-sm"><p>سعر القطعة: <b>{money(item.price)}</b></p><p className="mt-1">مجموع القطعة: <b>{money(item.price*item.quantity)}</b></p></div></div>{item.notes?.trim() && <p className="mt-2 text-xs text-[#766b5c]">ملاحظات القطعة: {item.notes}</p>}</div>
         </article>)}</div>}
       </section>
@@ -808,7 +816,11 @@ function CartPage() {
 }
 function escapeHtml(value: string) { return value.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch] || ch)); }
 function buildOrderReceiptHtml(order: OrderConfirmationView) {
-  return `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(order.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px}.line img{width:110px;height:110px;object-fit:contain;background:#fff}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(order.fullName)}</p><p>رقم التواصل: ${escapeHtml(order.phone)}</p><p>طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}</p>${order.items.map(item => { const image = sameOriginImageUrl(item.imageUrl); return `<div class="line">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(item.productNameAr)}">` : ''}<span><b>${escapeHtml(item.productNameAr)}</b><br><small>التشطيب الثابت: ${escapeHtml(item.colorNameAr)} · اللون المقترح: ${escapeHtml(item.suggestedFinishNameAr || '—')} · لون الإكسسوارات / الأيادي: ${escapeHtml(item.handleColorNameAr || '—')} · سماكة ${item.thicknessMm ? `${item.thicknessMm} ملم` : '—'} · المقاس الثابت ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.priceJod)} · مجموع القطعة ${money(item.priceJod * item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes || '—')}</small></span></div>`; }).join('')}<h2>المجموع الكلي: ${money(order.grandTotalJod)}</h2><p>ملاحظات للورشة: ${escapeHtml(order.notes || '—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
+  const lines = order.items.map((item) => {
+    const image = sameOriginImageUrl(item.imageUrl);
+    return `<div class="line">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(item.productNameAr)}">` : ''}<span><b>${escapeHtml(item.productNameAr)}</b><br><small>التشطيب الثابت: ${escapeHtml(item.colorNameAr)} · اللون المقترح: ${escapeHtml(item.suggestedFinishNameAr || '—')} · لون الإكسسوارات / الأيادي: ${escapeHtml(item.handleColorNameAr || 'لا يوجد إكسسوار')} · سماكة ${item.thicknessMm ? `${item.thicknessMm} ملم` : '—'} · المقاس الثابت ${item.dimensions.lengthCm} × ${item.dimensions.widthCm} × ${item.dimensions.heightCm} سم · عدد ${item.quantity}<br>سعر القطعة ${money(item.priceJod)} · مجموع القطعة ${money(item.priceJod * item.quantity)}<br>ملاحظات القطعة: ${escapeHtml(item.notes || '—')}</small></span></div>`;
+  }).join('');
+  return `<html dir="rtl"><meta charset="utf-8"><title>طلب سكنى ${escapeHtml(order.orderId)}</title><style>body{font-family:Arial,sans-serif;color:#203b5e;padding:40px;max-width:800px;margin:auto}h1{border-bottom:2px solid #c99a61;padding-bottom:14px}.line{padding:14px 0;border-bottom:1px solid #ddd;display:flex;gap:16px}.line img{width:110px;height:110px;object-fit:contain;background:#fff}small{color:#666}footer{margin-top:28px}</style><h1>سكنى هوم · ملخص الطلب</h1><p>رقم الطلب: ${escapeHtml(order.orderId)}</p><p>الاسم الثلاثي: ${escapeHtml(order.fullName)}</p><p>رقم التواصل: ${escapeHtml(order.phone)}</p><p>طريقة الدفع: ${order.paymentMethod === 'cliq' ? 'كليك' : 'كاش عند الاستلام'}</p>${lines}<h2>المجموع الكلي: ${money(order.grandTotalJod)}</h2><p>ملاحظات للورشة: ${escapeHtml(order.notes || '—')}</p><footer>سكنى هوم · عمّان، الأردن</footer><script>window.print()</script></html>`;
 }
 
 function TrackingPage() {
@@ -1085,7 +1097,7 @@ function AdminOrderCard({order,onStage}:{order:AdminOrder;onStage:(id:string,sta
     sheetWindow.document.close();
   };
   return <article className="arabic rounded-2xl border border-[#dbd2c4] bg-[#fbf8f1] p-5 md:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs text-[#9b7548]">طلب <b dir="ltr">{order.orderId}</b></p><h3 className="mt-1 text-lg font-semibold">{order.fullName}</h3><a href={`tel:${encodeURIComponent(order.phone)}`} className="mt-1 inline-block text-sm text-[#536276] underline">{order.phone}</a></div><div className="flex flex-wrap gap-2"><button onClick={printSpec} className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><FileDown size={15}/> ورقة الإنتاج · طباعة / PDF</button>{order.receiptPath&&<a href={order.receiptPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-[#cfc2af] px-3 py-2 text-sm"><ImagePlus size={15}/> إيصال كليك</a>}</div></div>
-        <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><SafeProductImage src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg bg-white object-contain"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · التشطيب: {item.colorNameAr} · اللون المقترح: {item.suggestedFinishNameAr || '—'} · الأيادي: {item.handleColorNameAr || '—'} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
+        <div className="mt-4 grid gap-3 border-y border-[#e5dccf] py-4 sm:grid-cols-2">{order.items.map((item,index)=><div key={`${item.productId}-${index}`} className="flex gap-3 text-sm"><SafeProductImage src={item.imageUrl||`${ASSET}bed-white.webp`} alt="" className="h-14 w-14 rounded-lg bg-white object-contain"/><div><b>{item.productNameAr} · ×{item.quantity}</b><p className="text-xs text-[#766b5c]">{item.dimensionsText} · التشطيب: {item.colorNameAr} · اللون المقترح: {item.suggestedFinishNameAr || '—'} · الأيادي: {item.handleColorNameAr || 'لا يوجد إكسسوار'} · {item.woodTypeAr}{item.thicknessMm?` · سماكة ${item.thicknessMm} ملم`:''}</p></div></div>)}</div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm"><b>{money(order.grandTotalJod)}</b><span className="mr-3 text-[#766b5c]">{order.paymentMethod==='cliq'?'كليك':'كاش'}{order.cliqReference?` · ${order.cliqReference}`:''}</span></div><label className="text-sm">المرحلة <select value={stage} onChange={e=>onStage(order.internalOrderId,e.target.value as OrderStage)} className="mr-2 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] p-2">{stages.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label></div>
     {order.notes&&<p className="mt-3 rounded-lg bg-[#eee8dd] p-3 text-sm"><b>ملاحظات:</b> {order.notes}</p>}
   </article>;
@@ -1099,7 +1111,8 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replaceTargetRef = useRef<string|null>(null);
   const [swatches,setSwatches] = useState(form.swatches);
-  const [accessoryColors,setAccessoryColors] = useState<AccessoryColor[]>(form.accessoryColors?.length ? form.accessoryColors : ACCESSORY_COLOR_PRESETS);
+  const [accessoryEnabled,setAccessoryEnabled] = useState((form.accessoryColors ?? []).length > 0);
+  const [accessoryColors,setAccessoryColors] = useState<AccessoryColor[]>(form.accessoryColors ?? []);
   const [variantImages,setVariantImages] = useState<NonNullable<ProductInput['variantImages']>>(form.variantImages ?? []);
   const [accessoryError,setAccessoryError] = useState('');
   const [imageDragActive,setImageDragActive] = useState(false);
@@ -1220,6 +1233,19 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
     setAccessoryColors((current) => current.filter((color) => color.id !== colorId));
     setVariantImages((current) => current.filter((image) => image.accessoryColorId !== colorId));
   };
+  const accessoryDisabledMappings = (mappings: NonNullable<ProductInput['variantImages']>) => {
+    const seenSwatches = new Set<string>();
+    return mappings.flatMap((image) => {
+      if (image.swatchId === null || seenSwatches.has(image.swatchId)) return [];
+      seenSwatches.add(image.swatchId);
+      return [{ ...image, accessoryColorId: null }];
+    });
+  };
+  const setAccessoriesEnabled = (enabled: boolean) => {
+    setAccessoryEnabled(enabled);
+    if (enabled && !accessoryColors.length) setAccessoryColors([...ACCESSORY_COLOR_PRESETS]);
+    if (!enabled) setVariantImages((current) => accessoryDisabledMappings(current));
+  };
   const setSwatchPreset = (index: number, finishId: string) => {
     const preset = FINISHES.find((finish) => finish.id === finishId);
     if (!preset) return;
@@ -1251,18 +1277,23 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
     setAccessoryError('');
   };
   const addVariantImage = () => {
-    if (!previewImages.length || !swatches.length || !accessoryColors.length) {
-      setSwatchError('أضف صورة وتشطيباً ولون أيادٍ قبل ربط الصور بالتوليفات.');
+    if (!previewImages.length || !swatches.length || (accessoryEnabled && !accessoryColors.length)) {
+      setSwatchError('أضف صورة وتشطيباً، وأضف لون إكسسوار إذا كانت القطعة تحتوي عليه.');
       return;
     }
     const existing = new Set(variantImages.map((image) => `${image.swatchId}:${image.accessoryColorId ?? '*'}`));
-    const swatch = swatches.find((item) => accessoryColors.some((color) => !existing.has(`${item.id}:${color.id}`)));
-    const accessory = swatch ? accessoryColors.find((color) => !existing.has(`${swatch.id}:${color.id}`)) : undefined;
-    if (!swatch || !accessory) {
+    const pair = swatches.flatMap((swatch) =>
+      (accessoryEnabled ? accessoryColors : [null]).map((color) => ({ swatch, color })),
+    ).find(({ swatch, color }) => !existing.has(`${swatch.id}:${color?.id ?? '*'}`));
+    if (!pair) {
       setSwatchError('كل التوليفات المتاحة مرتبطة بالفعل بصورة.');
       return;
     }
-    setVariantImages((current) => [...current, { imageUrl: previewImages[0], swatchId: swatch.id, accessoryColorId: accessory.id }]);
+    setVariantImages((current) => [...current, {
+      imageUrl: previewImages[0],
+      swatchId: pair.swatch.id,
+      accessoryColorId: pair.color?.id ?? null,
+    }]);
     setSwatchError('');
   };
   const submit = (e:FormEvent) => {
@@ -1273,20 +1304,22 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
     if(!swatches.length || swatches.some(s=>!s.nameAr||!/^#[0-9A-Fa-f]{6}$/.test(s.hex)||!s.finish)) {
       e.preventDefault(); setSwatchError('اختر تشطيباً واحداً على الأقل من لوحة الألوان.'); return;
     }
-     if(!accessoryColors.length || accessoryColors.length > 8 || accessoryColors.some(color => !/^[a-z0-9-]{1,40}$/.test(color.id) || !color.nameAr.trim() || !/^#[0-9A-Fa-f]{6}$/.test(color.hex)) || new Set(accessoryColors.map(color=>color.id)).size !== accessoryColors.length) {
+     const accessoriesToSave = accessoryEnabled ? accessoryColors : [];
+     const variantsToSave = accessoryEnabled ? variantImages : accessoryDisabledMappings(variantImages);
+     if(accessoryEnabled && (!accessoryColors.length || accessoryColors.length > 8 || accessoryColors.some(color => !/^[a-z0-9-]{1,40}$/.test(color.id) || !color.nameAr.trim() || !/^#[0-9A-Fa-f]{6}$/.test(color.hex)) || new Set(accessoryColors.map(color=>color.id)).size !== accessoryColors.length)) {
        e.preventDefault(); setAccessoryError('أدخل اسماً واضحاً لكل لون وتأكد من عدم تكرار الخيارات.'); return;
     }
-    const combinations = variantImages.map((image) => `${image.swatchId ?? '*'}:${image.accessoryColorId ?? '*'}`);
-    if (variantImages.length > 80 || variantImages.some((image) =>
+     const combinations = variantsToSave.map((image) => `${image.swatchId ?? '*'}:${image.accessoryColorId ?? '*'}`);
+     if (variantsToSave.length > 80 || variantsToSave.some((image) =>
       !previewImages.includes(image.imageUrl)
       || (image.swatchId === null && image.accessoryColorId === null)
       || (image.swatchId !== null && !swatches.some((swatch) => swatch.id === image.swatchId))
-      || (image.accessoryColorId !== null && !accessoryColors.some((color) => color.id === image.accessoryColorId))
+       || (image.accessoryColorId !== null && !accessoriesToSave.some((color) => color.id === image.accessoryColorId))
     ) || new Set(combinations).size !== combinations.length) {
-      e.preventDefault(); setSwatchError('اربط الصورة بتشطيب أو لون أيادٍ، واختر صورة وخيارات موجودة دون تكرار.'); return;
+       e.preventDefault(); setSwatchError('اربط الصورة بتشطيب أو لون إكسسوار موجود واختر صورة وخيارات دون تكرار.'); return;
     }
     setSwatchError('');
-    onSubmit(e,swatches,accessoryColors,variantImages);
+     onSubmit(e,swatches,accessoriesToSave,variantsToSave);
   };
   const previewImages = [...new Set([form.imageUrl, ...(form.images ?? [])].filter((value): value is string => Boolean(value)))];
   const presetImages = PRODUCT_IMAGE_PRESETS.filter((preset) => preset.category === form.category);
@@ -1322,13 +1355,28 @@ function ProductFormModal({form,setForm,editing,onClose,onSubmit,busy}:{form:Pro
        mode="multiple"
        showSelectedName={false}
      />
+     <label className="mt-5 flex items-start gap-3 rounded-lg border border-[#d8cdbb] bg-white/60 p-3 text-sm">
+       <input type="checkbox" checked={accessoryEnabled} onChange={(event)=>setAccessoriesEnabled(event.target.checked)} className="mt-1 h-4 w-4"/>
+       <span><b>يتوفر إكسسوار لهذه القطعة</b><small className="mt-1 block text-xs text-[#766b5c]">عند التفعيل تظهر ألوان الإكسسوارات / الأيادي للعميل. أوقفه إذا كانت القطعة بلا إكسسوار.</small></span>
+     </label>
     <fieldset className="mt-4 rounded-xl border border-[#ded4c3] bg-white/55 p-4"><legend className="px-2 text-sm font-semibold">ألوان وتشطيبات القطعة</legend><p className="mb-3 text-xs text-[#766b5c]">اختر الاسم العربي؛ يربط النظام اللون المعتمد تلقائياً دون إدخال رمز HEX.</p>
       <div className="space-y-2">{swatches.map((swatch,index)=>{const preset=FINISHES.find(f=>f.hex.toLowerCase()===swatch.hex.toLowerCase());return <div key={swatch.id} className="grid gap-2 rounded-lg border border-[#e8dfd2] bg-white p-2 sm:grid-cols-[1fr_130px_auto] sm:items-center"><label className="flex min-w-0 items-center gap-2 text-xs"><span className="h-6 w-6 shrink-0 rounded-full border border-black/10" style={{background:swatch.hex}}/><select aria-label={`اللون ${index+1}`} value={preset?.id??''} onChange={e=>setSwatchPreset(index,e.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2">{!preset&&<option value="">تشطيب سابق · {swatch.nameAr}</option>}{FINISHES.map(f=><option key={f.id} value={f.id}>{f.nameAr}</option>)}</select></label><select aria-label={`نوع التشطيب ${index+1}`} value={swatch.finish} onChange={e=>setSwatches(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,finish:e.target.value}:item))} className="h-10 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2 text-xs">{!['مطفي','ساتان','ملمس خشبي'].includes(swatch.finish)&&<option value={swatch.finish}>{swatch.finish}</option>}{['مطفي','ساتان','ملمس خشبي'].map(value=><option key={value} value={value}>{value}</option>)}</select><button type="button" onClick={()=>removeSwatch(swatch.id)} aria-label={`إزالة ${swatch.nameAr}`} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-xs text-[#8e362f]">إزالة</button></div>;})}</div>
       <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_130px_auto]"><select aria-label="اختر لوناً لإضافته" value={finishToAdd} onChange={e=>setFinishToAdd(e.target.value)} className="h-10 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-sm">{FINISHES.map(f=><option key={f.id} value={f.id}>{f.nameAr}</option>)}</select><select aria-label="نوع التشطيب الجديد" value={swatchFinish} onChange={e=>setSwatchFinish(e.target.value)} className="h-10 rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-3 text-sm">{['مطفي','ساتان','ملمس خشبي'].map(value=><option key={value} value={value}>{value}</option>)}</select><button type="button" onClick={addSwatch} className="rounded-lg bg-[#203b5e] px-4 py-2 text-sm text-white">إضافة لون</button></div>
     </fieldset>
      {swatchError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{swatchError}</p>}
-     <fieldset className="mt-4 rounded-xl border border-[#ded4c3] bg-white/55 p-4"><legend className="px-2 text-sm font-semibold">صور التوليفات</legend><p className="mb-3 text-xs leading-5 text-[#766b5c]">اربط صورة بتشطيب خشب محدد، أو بلون أيادٍ لتسري على كل التشطيبات. عند غياب صورة مخصصة يبقى المنتج واضحاً وتظهر معاينة اللون.</p><div className="space-y-2">{variantImages.map((image,index)=><div key={`${image.swatchId??'all'}-${image.accessoryColorId??'all'}-${index}`} className="grid gap-2 rounded-lg border border-[#e8dfd2] bg-white p-3 sm:grid-cols-[1.2fr_1fr_1fr_auto] sm:items-end"><label className="text-xs">الصورة<select aria-label={`الصورة للتوليفة ${index+1}`} value={image.imageUrl} onChange={event=>setVariantImages(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,imageUrl:event.target.value}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2">{previewImages.map((path,pathIndex)=><option key={path} value={path}>{PRODUCT_IMAGE_PRESETS.find(preset=>preset.path===path)?.labelAr??`الصورة ${pathIndex+1}`}</option>)}</select></label><label className="text-xs">تشطيب الخشب<select aria-label={`تشطيب الخشب للتوليفة ${index+1}`} value={image.swatchId??''} onChange={event=>setVariantImages(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,swatchId:event.target.value||null}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2"><option value="">كل التشطيبات</option>{swatches.map(swatch=><option key={swatch.id} value={swatch.id}>{swatch.nameAr}</option>)}</select></label><label className="text-xs">لون الأيادي<select aria-label={`لون الأيادي للتوليفة ${index+1}`} value={image.accessoryColorId??''} onChange={event=>setVariantImages(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,accessoryColorId:event.target.value||null}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2"><option value="">أي لون</option>{accessoryColors.map(color=><option key={color.id} value={color.id}>{color.nameAr}</option>)}</select></label><button type="button" onClick={()=>setVariantImages(current=>current.filter((_,itemIndex)=>itemIndex!==index))} aria-label={`إزالة التوليفة ${index+1}`} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-xs text-[#8e362f]">إزالة</button></div>)}</div><button type="button" disabled={!previewImages.length||!swatches.length||!accessoryColors.length||variantImages.length>=80} onClick={addVariantImage} className="mt-3 rounded-lg bg-[#203b5e] px-4 py-2 text-sm text-white disabled:opacity-40">ربط صورة بتوليفة</button>{!previewImages.length&&<p className="mt-2 text-xs text-[#766b5c]">أضف صورة للمعرض أولاً.</p>}</fieldset>
-      <fieldset className="mt-4 rounded-xl border border-[#ded4c3] bg-white/55 p-4"><legend className="px-2 text-sm font-semibold">ألوان الإكسسوارات / الأيادي</legend><p className="mb-3 text-xs text-[#766b5c]">اكتب اسم اللون بالعربية واختر لونه من لوحة الألوان. لا تحتاج إلى إدخال رموز.</p><div className="space-y-2">{accessoryColors.map((color,index)=><div key={`${color.id}-${index}`} className="grid gap-2 rounded-lg border border-[#e8dfd2] bg-white p-3 sm:grid-cols-[1fr_1fr_120px_auto] sm:items-center"><label className="text-xs">اسم اللون بالعربية<input aria-label={`اسم لون الإكسسوارات ${index+1}`} maxLength={40} value={color.nameAr} onChange={event=>setAccessoryColors(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,nameAr:event.target.value}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] px-2"/></label><label className="text-xs">لون جاهز<select aria-label={`اختيار لون جاهز ${index+1}`} value={ACCESSORY_COLOR_PRESETS.some(preset=>preset.id===color.id)?color.id:''} onChange={event=>{const preset=ACCESSORY_COLOR_PRESETS.find(item=>item.id===event.target.value);if(!preset)return;if(accessoryColors.some(item=>item.id===preset.id&&item.id!==color.id)){setAccessoryError('هذا اللون مستخدم بالفعل.');return;}setAccessoryColors(current=>current.map((item,itemIndex)=>itemIndex===index?{...preset,nameAr:preset.nameAr}:item));setVariantImages(current=>current.map(image=>image.accessoryColorId===color.id?{...image,accessoryColorId:preset.id}:image));setAccessoryError('');}} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2"><option value="">لون مخصص</option>{ACCESSORY_COLOR_PRESETS.filter(preset=>!accessoryColors.some(item=>item.id===preset.id&&item.id!==color.id)).map(preset=><option key={preset.id} value={preset.id}>{preset.nameAr}</option>)}</select></label><label className="text-xs">معاينة اللون<span className="mt-1 flex h-10 items-center rounded-lg border border-[#d8cdbb] bg-white px-2"><input aria-label={`لون العرض ${index+1}`} type="color" value={color.hex} onChange={event=>setAccessoryColors(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,hex:event.target.value}:item))} className="h-8 w-full cursor-pointer border-0 bg-transparent p-0"/></span></label><button type="button" onClick={()=>removeAccessoryColor(color.id)} aria-label={`إزالة لون ${color.nameAr}`} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-xs text-[#8e362f]">إزالة</button></div>)}</div><button type="button" onClick={addAccessoryColor} className="mt-3 rounded-lg bg-[#203b5e] px-4 py-2 text-sm text-white">إضافة لون إكسسوار</button></fieldset>
+     <fieldset className="mt-4 rounded-xl border border-[#ded4c3] bg-white/55 p-4">
+       <legend className="px-2 text-sm font-semibold">صور التوليفات</legend>
+       <p className="mb-3 text-xs leading-5 text-[#766b5c]">اربط صورة بتشطيب خشب محدد{accessoryEnabled ? ' أو بلون أيادٍ' : ''}. تبقى الصور متاحة في معرض القطعة.</p>
+       <div className="space-y-2">{variantImages.map((image,index)=><div key={`${image.swatchId??'all'}-${image.accessoryColorId??'all'}-${index}`} className={`grid gap-2 rounded-lg border border-[#e8dfd2] bg-white p-3 ${accessoryEnabled?'sm:grid-cols-[1.2fr_1fr_1fr_auto]':'sm:grid-cols-[1.2fr_1fr_auto]'} sm:items-end`}>
+         <label className="text-xs">الصورة<select aria-label={`الصورة للتوليفة ${index+1}`} value={image.imageUrl} onChange={event=>setVariantImages(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,imageUrl:event.target.value}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2">{previewImages.map((path,pathIndex)=><option key={path} value={path}>{PRODUCT_IMAGE_PRESETS.find(preset=>preset.path===path)?.labelAr??`الصورة ${pathIndex+1}`}</option>)}</select></label>
+         <label className="text-xs">تشطيب الخشب<select aria-label={`تشطيب الخشب للتوليفة ${index+1}`} value={image.swatchId??''} onChange={event=>setVariantImages(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,swatchId:event.target.value||null}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2"><option value="">كل التشطيبات</option>{swatches.map(swatch=><option key={swatch.id} value={swatch.id}>{swatch.nameAr}</option>)}</select></label>
+         {accessoryEnabled&&<label className="text-xs">لون الأيادي<select aria-label={`لون الأيادي للتوليفة ${index+1}`} value={image.accessoryColorId??''} onChange={event=>setVariantImages(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,accessoryColorId:event.target.value||null}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2"><option value="">أي لون</option>{accessoryColors.map(color=><option key={color.id} value={color.id}>{color.nameAr}</option>)}</select></label>}
+         <button type="button" onClick={()=>setVariantImages(current=>current.filter((_,itemIndex)=>itemIndex!==index))} aria-label={`إزالة التوليفة ${index+1}`} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-xs text-[#8e362f]">إزالة</button>
+       </div>)}</div>
+       <button type="button" disabled={!previewImages.length||!swatches.length||(accessoryEnabled&&!accessoryColors.length)||variantImages.length>=80} onClick={addVariantImage} className="mt-3 rounded-lg bg-[#203b5e] px-4 py-2 text-sm text-white disabled:opacity-40">ربط صورة بتوليفة</button>
+       {!previewImages.length&&<p className="mt-2 text-xs text-[#766b5c]">أضف صورة للمعرض أولاً.</p>}
+     </fieldset>
+     {accessoryEnabled ? <fieldset className="mt-4 rounded-xl border border-[#ded4c3] bg-white/55 p-4"><legend className="px-2 text-sm font-semibold">ألوان الإكسسوارات / الأيادي</legend><p className="mb-3 text-xs text-[#766b5c]">اكتب اسم اللون بالعربية واختر لونه من لوحة الألوان. لا تحتاج إلى إدخال رموز.</p><div className="space-y-2">{accessoryColors.map((color,index)=><div key={`${color.id}-${index}`} className="grid gap-2 rounded-lg border border-[#e8dfd2] bg-white p-3 sm:grid-cols-[1fr_1fr_120px_auto] sm:items-center"><label className="text-xs">اسم اللون بالعربية<input aria-label={`اسم لون الإكسسوارات ${index+1}`} maxLength={40} value={color.nameAr} onChange={event=>setAccessoryColors(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,nameAr:event.target.value}:item))} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] px-2"/></label><label className="text-xs">لون جاهز<select aria-label={`اختيار لون جاهز ${index+1}`} value={ACCESSORY_COLOR_PRESETS.some(preset=>preset.id===color.id)?color.id:''} onChange={event=>{const preset=ACCESSORY_COLOR_PRESETS.find(item=>item.id===event.target.value);if(!preset)return;if(accessoryColors.some(item=>item.id===preset.id&&item.id!==color.id)){setAccessoryError('هذا اللون مستخدم بالفعل.');return;}setAccessoryColors(current=>current.map((item,itemIndex)=>itemIndex===index?{...preset,nameAr:preset.nameAr}:item));setVariantImages(current=>current.map(image=>image.accessoryColorId===color.id?{...image,accessoryColorId:preset.id}:image));setAccessoryError('');}} className="mt-1 h-10 w-full rounded-lg border border-[#d8cdbb] bg-[#fffdf8] px-2"><option value="">لون مخصص</option>{ACCESSORY_COLOR_PRESETS.filter(preset=>!accessoryColors.some(item=>item.id===preset.id&&item.id!==color.id)).map(preset=><option key={preset.id} value={preset.id}>{preset.nameAr}</option>)}</select></label><label className="text-xs">معاينة اللون<span className="mt-1 flex h-10 items-center rounded-lg border border-[#d8cdbb] bg-white px-2"><input aria-label={`لون العرض ${index+1}`} type="color" value={color.hex} onChange={event=>setAccessoryColors(current=>current.map((item,itemIndex)=>itemIndex===index?{...item,hex:event.target.value}:item))} className="h-8 w-full cursor-pointer border-0 bg-transparent p-0"/></span></label><button type="button" onClick={()=>removeAccessoryColor(color.id)} aria-label={`إزالة لون ${color.nameAr}`} className="rounded-lg border border-[#ddc1b8] px-3 py-2 text-xs text-[#8e362f]">إزالة</button></div>)}</div><button type="button" onClick={addAccessoryColor} className="mt-3 rounded-lg bg-[#203b5e] px-4 py-2 text-sm text-white">إضافة لون إكسسوار</button></fieldset> : <p className="mt-3 rounded-lg border border-dashed border-[#d8cdbb] px-3 py-3 text-sm text-[#766b5c]">تم إيقاف الإكسسوارات لهذه القطعة؛ لن يظهر للعميل اختيار لون إضافي.</p>}
      {accessoryError&&<p role="alert" className="mt-2 text-sm text-[#a53932]">{accessoryError}</p>}
     <div className="mt-4 flex flex-wrap gap-5 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.available} onChange={e=>setForm({...form,available:e.target.checked})}/>متاح للطلب</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.visible} onChange={e=>setForm({...form,visible:e.target.checked})}/>ظاهر في المعرض</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={e=>setForm({...form,featured:e.target.checked})}/>اختيار الورشة</label></div>
     </fieldset>

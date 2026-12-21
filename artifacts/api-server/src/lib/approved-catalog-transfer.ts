@@ -205,6 +205,7 @@ export function normalizeApprovedAccessoryColors(
   currentColors: ApprovedCatalogProduct["accessoryColors"][number][],
   currentMappings: readonly ApprovedCatalogVariantImage[],
 ) {
+  if (currentColors.length === 0) return [];
   const defaults = approvedCatalogDefaults(productId, slug);
   if (!defaults) return currentColors;
 

@@ -304,9 +304,13 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           ? fallbackSwatch
           : undefined);
         if (!swatch) throw new ShopError(400, "لون غير متاح للقطعة المختارة.");
-        const handleColor = product.accessoryColors.find((entry) => entry.id === item.handleColorId)
-          ?? defaults?.accessoryColors.find((entry) => entry.id === item.handleColorId);
-        if (!handleColor) throw new ShopError(400, "لون الإكسسوارات غير متاح للقطعة المختارة.");
+        const hasAccessories = product.accessoryColors.length > 0;
+        const handleColor = hasAccessories
+          ? product.accessoryColors.find((entry) => entry.id === item.handleColorId)
+            ?? defaults?.accessoryColors.find((entry) => entry.id === item.handleColorId)
+          : null;
+        if (hasAccessories && !handleColor) throw new ShopError(400, "لون الإكسسوارات غير متاح للقطعة المختارة.");
+        if (!hasAccessories && item.handleColorId) throw new ShopError(400, "هذه القطعة لا تحتوي على إكسسوارات.");
         const suggestedFinishIds = resolveSuggestedFinishIds(product.category, product.suggestedFinishes);
         if (item.suggestedFinishId && !suggestedFinishIds.includes(item.suggestedFinishId as (typeof suggestedFinishIds)[number])) {
           throw new ShopError(400, "اللون المقترح غير متاح للقطعة المختارة.");
@@ -327,8 +331,8 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           productNameAr: product.nameAr,
           colorNameAr: swatch.nameAr,
           colorHex: swatch.hex,
-          handleColorNameAr: handleColor.nameAr,
-          handleColorHex: handleColor.hex,
+          handleColorNameAr: handleColor?.nameAr ?? null,
+          handleColorHex: handleColor?.hex ?? null,
           suggestedFinishId: suggestedFinish?.id ?? null,
           suggestedFinishNameAr: suggestedFinish?.nameAr ?? null,
           suggestedFinishHex: suggestedFinish?.hex ?? null,
@@ -340,7 +344,7 @@ router.post("/orders", rateLimit("orders", 5, 60 * 60 * 1000), async (req, res):
           imageUrl: publicImageUrl(findVariantImage(
             mergeApprovedVariantImages(product.variantImages, defaults?.variantImages ?? []),
             swatch.id,
-            handleColor.id,
+            handleColor?.id ?? "",
           )) ?? publicImageUrl(product.imageUrl),
           woodTypeAr: product.woodTypeAr,
           thicknessMm,

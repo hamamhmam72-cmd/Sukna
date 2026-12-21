@@ -110,7 +110,7 @@ export const ListProductsResponseItem = zod.object({
   "id": zod.string().min(1).max(listProductsResponseAccessoryColorsItemIdMax).regex(listProductsResponseAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(listProductsResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(listProductsResponseAccessoryColorsItemHexRegExp)
-})).min(1).max(listProductsResponseAccessoryColorsMax),
+})).max(listProductsResponseAccessoryColorsMax),
   "suggestedFinishes": zod.array(zod.string().min(1).max(listProductsResponseSuggestedFinishesItemMax)).max(listProductsResponseSuggestedFinishesMax),
   "thicknessMm": zod.literal(18),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(listProductsResponseThicknessOptionsMmMax),
@@ -201,7 +201,7 @@ export const GetProductResponse = zod.object({
   "id": zod.string().min(1).max(getProductResponseAccessoryColorsItemIdMax).regex(getProductResponseAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(getProductResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(getProductResponseAccessoryColorsItemHexRegExp)
-})).min(1).max(getProductResponseAccessoryColorsMax),
+})).max(getProductResponseAccessoryColorsMax),
   "suggestedFinishes": zod.array(zod.string().min(1).max(getProductResponseSuggestedFinishesItemMax)).max(getProductResponseSuggestedFinishesMax),
   "thicknessMm": zod.literal(18),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(getProductResponseThicknessOptionsMmMax),
@@ -289,7 +289,7 @@ export const GetShowroomSummaryResponse = zod.object({
   "id": zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemIdMax).regex(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsItemHexRegExp)
-})).min(1).max(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsMax),
+})).max(getShowroomSummaryResponseFeaturedProductsItemAccessoryColorsMax),
   "suggestedFinishes": zod.array(zod.string().min(1).max(getShowroomSummaryResponseFeaturedProductsItemSuggestedFinishesItemMax)).max(getShowroomSummaryResponseFeaturedProductsItemSuggestedFinishesMax),
   "thicknessMm": zod.literal(18),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(getShowroomSummaryResponseFeaturedProductsItemThicknessOptionsMmMax),
@@ -359,7 +359,7 @@ export const CreateOrderBody = zod.object({
   "productId": zod.string().min(1).max(createOrderBodyItemsItemProductIdMax),
   "colorNameAr": zod.string().max(createOrderBodyItemsItemColorNameArMax),
   "colorHex": zod.string().regex(createOrderBodyItemsItemColorHexRegExp),
-  "handleColorId": zod.string().min(1).max(createOrderBodyItemsItemHandleColorIdMax),
+  "handleColorId": zod.string().min(1).max(createOrderBodyItemsItemHandleColorIdMax).optional(),
   "suggestedFinishId": zod.string().min(1).max(createOrderBodyItemsItemSuggestedFinishIdMax).optional(),
   "thicknessMm": zod.union([zod.literal(18),zod.literal(null)]).nullish(),
   "notes": zod.string().max(createOrderBodyItemsItemNotesMax).optional(),
@@ -914,7 +914,7 @@ export const ListAdminProductsResponseItem = zod.object({
   "id": zod.string().min(1).max(listAdminProductsResponseAccessoryColorsItemIdMax).regex(listAdminProductsResponseAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(listAdminProductsResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(listAdminProductsResponseAccessoryColorsItemHexRegExp)
-})).min(1).max(listAdminProductsResponseAccessoryColorsMax),
+})).max(listAdminProductsResponseAccessoryColorsMax),
   "suggestedFinishes": zod.array(zod.string().min(1).max(listAdminProductsResponseSuggestedFinishesItemMax)).max(listAdminProductsResponseSuggestedFinishesMax),
   "thicknessMm": zod.literal(18),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(listAdminProductsResponseThicknessOptionsMmMax),
@@ -1017,7 +1017,7 @@ export const CreateProductBody = zod.object({
   "id": zod.string().min(1).max(createProductBodyAccessoryColorsItemIdMax).regex(createProductBodyAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(createProductBodyAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(createProductBodyAccessoryColorsItemHexRegExp)
-})).min(1).max(createProductBodyAccessoryColorsMax),
+})).max(createProductBodyAccessoryColorsMax),
   "suggestedFinishes": zod.array(zod.string().min(1).max(createProductBodySuggestedFinishesItemMax)).max(createProductBodySuggestedFinishesMax),
   "thicknessMm": zod.union([zod.literal(18),zod.literal(null)]).nullish(),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(createProductBodyThicknessOptionsMmMax),
@@ -1094,7 +1094,7 @@ export const CreateProductResponse = zod.object({
   "id": zod.string().min(1).max(createProductResponseAccessoryColorsItemIdMax).regex(createProductResponseAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(createProductResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(createProductResponseAccessoryColorsItemHexRegExp)
-})).min(1).max(createProductResponseAccessoryColorsMax),
+})).max(createProductResponseAccessoryColorsMax),
   "suggestedFinishes": zod.array(zod.string().min(1).max(createProductResponseSuggestedFinishesItemMax)).max(createProductResponseSuggestedFinishesMax),
   "thicknessMm": zod.literal(18),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(createProductResponseThicknessOptionsMmMax),
@@ -1204,7 +1204,7 @@ export const UpdateProductBody = zod.object({
   "id": zod.string().min(1).max(updateProductBodyAccessoryColorsItemIdMax).regex(updateProductBodyAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(updateProductBodyAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(updateProductBodyAccessoryColorsItemHexRegExp)
-})).min(1).max(updateProductBodyAccessoryColorsMax).optional(),
+})).max(updateProductBodyAccessoryColorsMax).optional(),
   "suggestedFinishes": zod.array(zod.string().min(1).max(updateProductBodySuggestedFinishesItemMax)).max(updateProductBodySuggestedFinishesMax).optional(),
   "thicknessMm": zod.union([zod.literal(18),zod.literal(null)]).nullish(),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(updateProductBodyThicknessOptionsMmMax).optional(),
@@ -1281,7 +1281,7 @@ export const UpdateProductResponse = zod.object({
   "id": zod.string().min(1).max(updateProductResponseAccessoryColorsItemIdMax).regex(updateProductResponseAccessoryColorsItemIdRegExp),
   "nameAr": zod.string().min(1).max(updateProductResponseAccessoryColorsItemNameArMax),
   "hex": zod.string().regex(updateProductResponseAccessoryColorsItemHexRegExp)
-})).min(1).max(updateProductResponseAccessoryColorsMax),
+})).max(updateProductResponseAccessoryColorsMax),
   "suggestedFinishes": zod.array(zod.string().min(1).max(updateProductResponseSuggestedFinishesItemMax)).max(updateProductResponseSuggestedFinishesMax),
   "thicknessMm": zod.literal(18),
   "thicknessOptionsMm": zod.array(zod.literal(18)).min(1).max(updateProductResponseThicknessOptionsMmMax),

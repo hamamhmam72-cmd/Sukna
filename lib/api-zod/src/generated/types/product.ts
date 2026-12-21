@@ -31,10 +31,7 @@ export interface Product {
   discountPercent: number;
   standardDimensions: string;
   woodTypeAr: string;
-  /**
-     * @minItems 1
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   accessoryColors: AccessoryColor[];
   /**
      * @maxItems 14
